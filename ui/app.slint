@@ -62,6 +62,8 @@ export global Datos {
     in property <[string]> temas;
     in property <[string]> rangos;
     in property <[string]> razas;
+    // Fila de la lista de razas que es un título y no se puede elegir.
+    in property <int> separador-razas: -1;
     in property <[string]> fuentes;
 
     in property <image> vista;
@@ -292,6 +294,7 @@ component Lista inherits Rectangle {
     in property <string> pista;
     in property <[string]> opciones;
     in property <bool> fijo;
+    in property <int> separador: -1;
     callback editado();
     callback elegido(int);
     height: 36px;
@@ -333,21 +336,25 @@ component Lista inherits Rectangle {
                 content-width: self.width - 14px;
                 content-height: root.opciones.length * 30px;
                 for o[n] in root.opciones: Rectangle {
+                    property <bool> titulo: n == root.separador;
                     y: n * 30px;
                     height: 30px;
                     border-radius: 4px;
-                    background: to.has-hover ? Tono.hover : transparent;
+                    background: to.has-hover && !titulo ? Tono.hover : transparent;
                     Text {
                         x: 8px;
                         width: parent.width - 16px;
                         height: parent.height;
                         text: o;
-                        color: Tono.texto;
+                        color: parent.titulo ? Tono.rotulo : Tono.texto;
+                        font-family: parent.titulo ? Tono.titulo : "";
                         font-size: 13px;
+                        horizontal-alignment: parent.titulo ? center : left;
                         overflow: elide;
                         vertical-alignment: center;
                     }
                     to := TouchArea {
+                        enabled: !parent.titulo;
                         clicked => {
                             root.text = o;
                             root.elegido(n);
@@ -465,7 +472,7 @@ component PagIdentidad inherits VerticalLayout {
     Lista { pista: "Guerrera, aprendiz, líder…"; opciones: Datos.rangos; text <=> Datos.rango; editado => { Datos.cambio(); } }
     Rectangle { height: 6px; }
     Seccion { text: "3 · Raza"; }
-    Lista { pista: "Bosque de Noruega"; opciones: Datos.razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
+    Lista { pista: "Bosque de Noruega"; opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
     Rectangle { height: 6px; }
     Seccion { text: "Retrato"; }
     HorizontalLayout {

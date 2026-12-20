@@ -40,6 +40,8 @@ struct Estado {
     almacen: Almacen,
     ajustes: Ajustes,
     mis_stickers: Vec<PathBuf>,
+    /// Índice en EMOJIS de cada emoji que se muestra.
+    emojis: Vec<usize>,
     miniaturas: Rc<VecModel<slint::Image>>,
     personajes: Rc<VecModel<PersonajeFila>>,
     stickers: Rc<VecModel<StickerFila>>,
@@ -56,6 +58,8 @@ struct Ctx {
     dibujar: Timer,
     /// Guarda el personaje cuando se deja de editar.
     guardado: Timer,
+    /// Espera a que la ventana termine de cambiar de tamaño.
+    vista: Timer,
 }
 
 type C = Rc<Ctx>;
@@ -271,8 +275,11 @@ impl Ctx {
         let e = self.e.borrow();
         let filas: Vec<_> =
             e.ficha.stats.iter().map(|s| StatFila { nombre: (&s.nombre).into(), valor: s.valor as i32 }).collect();
-        e.stats.set_vec(filas);
         drop(e);
+        // Lista nueva y no `set_vec`: así se rehacen las filas y ninguna conserva lo escrito en otra.
+        let m = Rc::new(VecModel::from(filas));
+        self.e.borrow_mut().stats = m.clone();
+        self.app().global::<Datos>().set_stats(m.into());
         self.mostrar_puntos();
     }
 
@@ -333,6 +340,7 @@ impl Ctx {
         // Las miniaturas sólo hacen falta con la pestaña Estilo abierta.
         if self.app().get_pagina() == PAG_ESTILO {
             self.mostrar_banners();
+            self.mostrar_colores();
         }
     }
 
@@ -642,7 +650,7 @@ fn conectar(c: &C) {
         let i = i as usize;
         let mut e = c.e.borrow_mut();
         let ok = e.ficha.poner_stat(i, v.clamp(1, 5) as u8);
-        let s = &e.ficha.stats[i];
+        let Some(s) = e.ficha.stats.get(i) else { return };
         let (f, stats) = (StatFila { nombre: (&s.nombre).into(), valor: s.valor as i32 }, e.stats.clone());
         drop(e);
         stats.set_row_data(i, f);
@@ -676,7 +684,13 @@ fn conectar(c: &C) {
         }
     });
     al!(d, c, on_stat_quitar, move |i| {
-        c.e.borrow_mut().ficha.stats.remove(i as usize);
+        {
+            let stats = &mut c.e.borrow_mut().ficha.stats;
+            if (i as usize) >= stats.len() {
+                return;
+            }
+            stats.remove(i as usize);
+        }
         // Se difiere: el botón que disparó esto pertenece a la fila que desaparece.
         let c = c.clone();
         Timer::single_shot(Duration::ZERO, move || {
@@ -695,9 +709,11 @@ fn conectar(c: &C) {
 
     al!(d, c, on_cargar_retrato, move || match c.pedir_imagen(1400) {
         Some(Ok(i)) => {
-            let f = &mut c.e.borrow_mut().ficha;
-            f.mini = i.miniatura(88);
-            f.retrato = Some(i);
+            {
+                let f = &mut c.e.borrow_mut().ficha;
+                f.mini = i.miniatura(88);
+                f.retrato = Some(i);
+            }
             c.app().global::<Datos>().set_tiene_retrato(true);
             c.cambio();
         }
@@ -705,8 +721,10 @@ fn conectar(c: &C) {
         None => {}
     });
     al!(d, c, on_quitar_retrato, move || {
-        let f = &mut c.e.borrow_mut().ficha;
-        (f.retrato, f.mini) = (None, None);
+        {
+            let f = &mut c.e.borrow_mut().ficha;
+            (f.retrato, f.mini) = (None, None);
+        }
         c.app().global::<Datos>().set_tiene_retrato(false);
         c.cambio();
     });
@@ -754,7 +772,8 @@ fn conectar(c: &C) {
         }
     });
     al!(d, c, on_emoji_sticker, move |i| {
-        let pm = c.e.borrow_mut().fuentes.emoji(EMOJIS[i as usize], 320);
+        let Some(&n) = c.e.borrow().emojis.get(i as usize) else { return };
+        let pm = c.e.borrow_mut().fuentes.emoji(EMOJIS[n], 320);
         if let Some(Ok(img)) = pm.map(|p| Imagen::desde_rgba(320, 320, p.take_demultiplied())) {
             c.agregar_sticker(img, 120.0);
         }
@@ -913,7 +932,7 @@ fn conectar(c: &C) {
     al!(d, c, on_tam_vista, move |ancho| {
         // Diferido: en el arranque la ventana todavía no conoce su escala.
         let c2 = c.clone();
-        c.dibujar.start(TimerMode::SingleShot, Duration::from_millis(60), move || {
+        c.vista.start(TimerMode::SingleShot, Duration::from_millis(60), move || {
             let px = (ancho * c2.app().window().scale_factor()).round().clamp(200.0, 2000.0) as u32;
             c2.e.borrow_mut().ancho_px = px;
             c2.redibujar();
@@ -985,15 +1004,15 @@ fn main() -> Result<(), slint::PlatformError> {
     d.set_partes_historia(partes.clone().into());
     d.set_temas(lista(tema::TEMAS.iter().map(|t| t.nombre)));
     d.set_rangos(lista(tema::RANGOS.iter().copied()));
-    d.set_razas(lista(tema::RAZAS.iter().copied()));
+    let razas = tema::RAZAS.iter().chain([&tema::TITULO_GRANDES]).chain(tema::RAZAS_GRANDES).copied();
+    d.set_razas(lista(razas));
+    d.set_separador_razas(tema::RAZAS.len() as i32);
 
     let mut fuentes = Fuentes::new();
-    let emojis: Vec<slint::Image> = EMOJIS
-        .iter()
-        .filter_map(|e| fuentes.emoji(e, 60))
-        .map(|p| a_slint(&p))
-        .collect();
-    d.set_emojis(ModelRc::new(VecModel::from(emojis)));
+    // Sólo los que el sistema sabe dibujar; `emojis` recuerda a cuál de EMOJIS corresponde cada uno.
+    let (emojis, vistas): (Vec<usize>, Vec<slint::Image>) =
+        EMOJIS.iter().enumerate().filter_map(|(n, e)| Some((n, a_slint(&fuentes.emoji(e, 60)?)))).unzip();
+    d.set_emojis(ModelRc::new(VecModel::from(vistas)));
 
     let c: C = Rc::new(Ctx {
         app: app.as_weak(),
@@ -1008,6 +1027,7 @@ fn main() -> Result<(), slint::PlatformError> {
             almacen,
             ajustes,
             mis_stickers,
+            emojis,
             miniaturas,
             personajes,
             stickers,
@@ -1018,6 +1038,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }),
         dibujar: Timer::default(),
         guardado: Timer::default(),
+        vista: Timer::default(),
     });
     conectar(&c);
     c.mostrar();

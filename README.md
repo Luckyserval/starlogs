@@ -7,8 +7,15 @@ habilidades, gustos, apariencia e historia, y las exporta como imagen o PDF, o c
 
 ## Descargar
 
-Baja `WarriorCatsSheetMaker.exe` desde la página de **Releases** y ábrelo: es un solo archivo, no necesita
-instalación. Funciona en Windows 10 y 11 de 64 bits. Como el programa no está firmado, Windows puede mostrar
+### 👉 [Ir a la página de descarga](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest)
+
+1. Entra en el enlace de arriba.
+2. En **Assets**, haz clic en **WarriorCatsSheetMaker.exe** y se descarga.
+3. Ábrelo y listo: no hace falta instalar nada, ni Rust ni ningún otro programa.
+
+¿Prefieres bajarlo sin pasos? [⬇ Descarga directa del .exe](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest/download/WarriorCatsSheetMaker.exe)
+
+Funciona en Windows 10 y 11 de 64 bits. Como el programa no está firmado, Windows puede mostrar
 «Windows protegió su PC»; para abrirlo igual, elige **Más información → Ejecutar de todas formas**.
 
 ## Qué hace
@@ -34,9 +41,9 @@ Cada afiliación tiene su paisaje, y también se puede usar una imagen propia.
 
 ![Banners de cada clan](docs/banners.png)
 
-## Compilar
+## Compilar (solo para programadores)
 
-Hace falta [Rust](https://rustup.rs). En Windows, `compilar.ps1` compila con el toolchain GNU sin Visual Studio
+Para usar la app no hace falta nada de esto. Para compilarla desde el código hace falta [Rust](https://rustup.rs). En Windows, `compilar.ps1` compila con el toolchain GNU sin Visual Studio
 y deja `WarriorCatsSheetMaker.exe` en la carpeta de arriba:
 
 `powershell -ExecutionPolicy Bypass -File compilar.ps1`
