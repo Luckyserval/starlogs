@@ -1,0 +1,41 @@
+[package]
+name = "warrior-cats-sheet-maker"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+arboard = "3.7.0"
+base64 = "0.23.1"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+memmap2 = "0.9.12"
+rfd = "0.18.0"
+rustybuzz = "0.20.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+slint = { version = "1.19.1", default-features = false, features = ["compat-1-2", "std", "backend-winit", "renderer-software", "raw-window-handle-06"] }
+tiny-skia = "0.12.0"
+
+[build-dependencies]
+slint-build = "1.19.1"
+
+# Binario pequeño y rápido
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# El rasterizador y los códecs sí se compilan para velocidad
+[profile.release.package.tiny-skia]
+opt-level = 3
+[profile.release.package.tiny-skia-path]
+opt-level = 3
+[profile.release.package.i-slint-renderer-software]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.miniz_oxide]
+opt-level = 3

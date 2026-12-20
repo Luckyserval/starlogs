@@ -1,0 +1,60 @@
+# Warrior Cats Sheet Maker
+
+Editor liviano de fichas de rol inspiradas en *Warrior Cats*, hecho en Rust. Crea fichas con estadísticas,
+habilidades, gustos, apariencia e historia, y las exporta como imagen o PDF, o como texto listo para Discord.
+
+![Ficha de ejemplo](docs/ficha.png)
+
+## Descargar
+
+Baja `WarriorCatsSheetMaker.exe` desde la página de **Releases** y ábrelo: es un solo archivo, no necesita
+instalación. Funciona en Windows 10 y 11 de 64 bits. Como el programa no está firmado, Windows puede mostrar
+«Windows protegió su PC»; para abrirlo igual, elige **Más información → Ejecutar de todas formas**.
+
+## Qué hace
+
+- **Personajes** guarda a todos tus personajes solo, mientras escribes. «Guardar copia» crea un archivo `.ficha`
+  con todo adentro, incluidas las imágenes, para compartir o respaldar.
+- **Importar sticker** agrega imágenes a la ficha y las recuerda en «Mis stickers».
+- **Estilo** cambia el banner (un paisaje por clan o una imagen propia) y los colores de la ficha con una rueda
+  de color; «Volver todos a los del clan» deshace los cambios.
+- **Ventana** cambia el tema del programa (cuatro clanes, Clan Estelar y Tribu) en modo claro u oscuro.
+- **Imagen PNG** y **PDF** exportan la ficha sin la historia. El PNG siempre pesa menos de 10 MB.
+- **Copiar imagen** la deja lista para pegar en Discord con Ctrl+V.
+- **Texto Discord** copia la ficha con formato, en mensajes de hasta 2000 caracteres.
+- **Historia** se divide sola en partes de hasta 2000 caracteres, cada una con su botón.
+- Los datos se guardan en `%APPDATA%\WarriorCatsSheetMaker`. Los personajes borrados quedan en la carpeta `papelera`.
+
+Atajos: Ctrl+N nuevo, Ctrl+O importar ficha, Ctrl+S guardar ya, Ctrl+E exportar PNG, Ctrl+V pegar un sticker
+(con la ficha tocada), Supr borrar la imagen seleccionada.
+
+## Banners
+
+Cada afiliación tiene su paisaje, y también se puede usar una imagen propia.
+
+![Banners de cada clan](docs/banners.png)
+
+## Compilar
+
+Hace falta [Rust](https://rustup.rs). En Windows, `compilar.ps1` compila con el toolchain GNU sin Visual Studio
+y deja `WarriorCatsSheetMaker.exe` en la carpeta de arriba:
+
+`powershell -ExecutionPolicy Bypass -File compilar.ps1`
+
+Con otro toolchain alcanza con `cargo build --release`.
+
+| Archivo | Contenido |
+|---|---|
+| `ui/app.slint` | Interfaz |
+| `src/main.rs` | Estado y acciones |
+| `src/dibujo.rs` | Dibujo de la ficha |
+| `src/dibujo/escena.rs` | Paisajes de los banners |
+| `src/texto.rs` | Tipografías, cortes de línea y emojis |
+| `src/exportar.rs` | PNG, PDF y texto de Discord |
+| `src/tema.rs` | Colores, emblemas, rangos y razas |
+| `src/modelo.rs` | Datos y archivo `.ficha` |
+| `src/almacen.rs` | Personajes, stickers y ajustes guardados |
+| `src/ventana.rs` | Temas de la ventana |
+
+Interfaz hecha con [Slint](https://slint.dev). Tipografías con licencia SIL OFL (`assets/fonts/licencias`).
+Proyecto de fans, sin relación oficial con Erin Hunter ni con sus editoriales.

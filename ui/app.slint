@@ -1,0 +1,1088 @@
+import { ScrollView, Palette } from "std-widgets.slint";
+import "../assets/fonts/Metamorphous-Regular.ttf";
+
+export struct StatFila { nombre: string, valor: int }
+// Centro, ancho y alto en unidades de la ficha (1000 de ancho).
+export struct StickerFila { x: float, y: float, ancho: float, alto: float }
+
+export struct ParteFila { inicio: string, largo: int, copiada: bool }
+
+export struct TemaFila { nombre: string, emblema: image, fondo: color, acento: color }
+export struct PersonajeFila { id: string, nombre: string, detalle: string, imagen: image, actual: bool }
+
+export struct ColorFila { nombre: string, valor: color, propio: bool }
+export struct BannerFila { nombre: string, vista: image, elegido: bool, del-clan: bool }
+
+export global Datos {
+    in property <[BannerFila]> banners;
+    in property <bool> banner-propio;
+    in-out property <float> banner-encuadre: 50;
+    in-out property <float> banner-sombra: 45;
+    in property <[ColorFila]> colores;
+    in property <image> rueda;
+    in-out property <int> color-elegido;
+    in-out property <float> color-tono;
+    in-out property <float> color-saturacion;
+    in-out property <float> color-brillo: 100;
+    in-out property <string> color-hex;
+    callback ver-estilo();
+    callback elegir-banner(int);
+    callback cargar-banner();
+    callback quitar-banner();
+    callback elegir-color(int);
+    callback tocar-rueda(float, float);
+    callback color-hsv();
+    callback color-escrito();
+    callback color-del-clan(bool);
+    in-out property <string> nombre;
+    in-out property <string> afiliacion;
+    in-out property <string> rango;
+    in-out property <string> raza;
+    in-out property <string> habilidades;
+    in-out property <string> debilidades;
+    in-out property <string> gustos;
+    in-out property <string> disgustos;
+    in-out property <string> altura;
+    in-out property <string> peso;
+    in-out property <string> apariencia;
+    in-out property <string> historia;
+    in-out property <string> tema;
+    in-out property <string> fuente-nombre;
+    in-out property <string> fuente-titulos;
+    in-out property <string> fuente-texto;
+    in-out property <int> tam-texto: 21;
+    in-out property <bool> papel-oscuro;
+    in-out property <int> limite: 24;
+    in property <int> puntos;
+    in property <bool> tiene-retrato;
+    in property <[StatFila]> stats;
+    in property <[StickerFila]> stickers;
+    in property <[image]> emojis;
+
+    in property <[string]> temas;
+    in property <[string]> rangos;
+    in property <[string]> razas;
+    in property <[string]> fuentes;
+
+    in property <image> vista;
+    in property <float> vista-alto: 1180;
+    in property <string> aviso;
+    in property <bool> aviso-error;
+
+    in-out property <int> elegido: -1;
+    in-out property <float> giro;
+    in-out property <float> tam-sticker;
+    in-out property <bool> detras;
+
+    in-out property <bool> ver-discord;
+    in-out property <bool> un-mensaje;
+    in-out property <int> parte;
+    in property <int> partes: 1;
+    in property <string> texto-discord;
+    in property <int> largo-discord;
+    in-out property <bool> ver-confirmar;
+    in property <string> nombre-borrar;
+    in property <[PersonajeFila]> personajes;
+    in property <[image]> mis-stickers;
+    // Centro de la parte visible de la ficha: ahí caen los stickers nuevos.
+    in-out property <float> centro-y: 400;
+
+    in property <[ParteFila]> partes-historia;
+    callback cambio();
+    callback cambio-historia();
+    callback copiar-historia(int);
+    callback elegir-tema(int);
+    callback stat-valor(int, int);
+    callback stat-nombre(int, string);
+    callback stat-agregar();
+    callback stat-quitar(int);
+    callback cambiar-limite(int);
+    callback cargar-retrato();
+    callback quitar-retrato();
+    callback cargar-sticker();
+    callback pegar-sticker();
+    callback emoji-sticker(int);
+    callback mover(int, float, float);
+    callback seleccionar(int);
+    callback ajustar-sticker();
+    callback borrar-sticker();
+    callback al-frente();
+    callback cargar-fuente();
+    callback nuevo();
+    callback elegir-personaje(string);
+    callback duplicar(string);
+    callback pedir-borrar(string);
+    callback confirmar(bool);
+    callback importar-ficha();
+    callback exportar-ficha();
+    callback guardar();
+    callback mi-sticker(int);
+    callback quitar-mi-sticker(int);
+    callback exportar-png();
+    callback exportar-pdf();
+    callback copiar-imagen();
+    callback discord();
+    callback copiar-texto();
+    callback tam-vista(length);
+}
+
+export global Tono {
+    in property <bool> claro;
+    in property <color> fondo;
+    in property <color> panel;
+    in property <color> lateral;
+    in property <color> visor;
+    in property <color> campo;
+    in property <color> tarjeta;
+    in property <color> hover;
+    in property <color> elegida;
+    in property <color> borde;
+    in property <color> texto;
+    in property <color> suave;
+    in property <color> acento;
+    in property <color> rotulo;
+    in property <color> sobre-acento;
+    in property <color> error;
+    out property <string> titulo: "Metamorphous";
+
+    in-out property <bool> modo-claro;
+    in-out property <int> elegido;
+    in property <[TemaFila]> temas;
+    in property <[image]> iconos;
+    callback cambio();
+}
+
+component Boton inherits Rectangle {
+    in property <string> text;
+    in property <bool> principal;
+    in property <bool> activo: true;
+    callback clicked;
+    height: 34px;
+    min-width: 34px;
+    horizontal-stretch: 0;
+    border-radius: 6px;
+    border-width: 1px;
+    opacity: activo ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { if (root.activo) { root.clicked(); } }
+    border-color: t.has-hover || f.has-focus || principal ? Tono.acento : Tono.borde;
+    background: principal ? (t.pressed ? Tono.acento.darker(20%) : t.has-hover ? Tono.acento.brighter(12%) : Tono.acento)
+        : (t.pressed ? Tono.campo : t.has-hover ? Tono.hover : Tono.tarjeta);
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: root.text;
+            color: root.principal ? Tono.sobre-acento : Tono.texto;
+            font-size: 13px;
+            font-weight: root.principal ? 700 : 400;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    f := FocusScope {
+        enabled: root.activo;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    t := TouchArea {
+        enabled: root.activo;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Rotulo inherits Text {
+    color: Tono.suave;
+    font-size: 12px;
+}
+
+component Seccion inherits Text {
+    color: Tono.rotulo;
+    font-family: Tono.titulo;
+    font-size: 17px;
+}
+
+component Ayuda inherits Text {
+    color: Tono.suave;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+component Campo inherits Rectangle {
+    in-out property <string> text <=> i.text;
+    in property <string> pista;
+    callback editado();
+    height: 36px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: i.has-focus ? Tono.acento : Tono.borde;
+    background: Tono.campo;
+    clip: true;
+    if i.text == "" && i.preedit-text == "": Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.pista;
+        color: Tono.suave;
+        font-size: 14px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    i := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        color: Tono.texto;
+        font-size: 14px;
+        single-line: true;
+        vertical-alignment: center;
+        selection-background-color: Tono.acento;
+        selection-foreground-color: Tono.sobre-acento;
+        accessible-label: root.pista;
+        edited => { root.editado(); }
+    }
+}
+
+// Crece con el contenido: sólo hay una barra de desplazamiento, la del formulario.
+component Area inherits Rectangle {
+    in-out property <string> text <=> i.text;
+    in property <string> pista;
+    in property <length> minimo: 130px;
+    callback editado();
+    height: max(minimo, i.preferred-height + 22px);
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: i.has-focus ? Tono.acento : Tono.borde;
+    background: Tono.campo;
+    clip: true;
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { i.focus(); } }
+    if i.text == "" && i.preedit-text == "": Text {
+        x: 10px;
+        y: 10px;
+        width: parent.width - 20px;
+        text: root.pista;
+        color: Tono.suave;
+        font-size: 14px;
+        wrap: word-wrap;
+    }
+    i := TextInput {
+        x: 10px;
+        y: 10px;
+        width: parent.width - 20px;
+        height: max(self.preferred-height, root.minimo - 22px);
+        color: Tono.texto;
+        font-size: 14px;
+        single-line: false;
+        wrap: word-wrap;
+        selection-background-color: Tono.acento;
+        selection-foreground-color: Tono.sobre-acento;
+        accessible-label: root.pista;
+        edited => { root.editado(); }
+    }
+}
+
+// Campo con sugerencias. `fijo`: sólo se puede elegir de la lista.
+component Lista inherits Rectangle {
+    in-out property <string> text;
+    in property <string> pista;
+    in property <[string]> opciones;
+    in property <bool> fijo;
+    callback editado();
+    callback elegido(int);
+    height: 36px;
+    c := Campo {
+        text <=> root.text;
+        pista: root.pista;
+        editado => { root.editado(); }
+    }
+    Rectangle {
+        x: parent.width - 34px;
+        y: 1px;
+        width: 33px;
+        height: parent.height - 2px;
+        border-radius: 6px;
+        background: ta.has-hover ? Tono.hover : Tono.campo;
+        Text { text: "▾"; color: Tono.acento; font-size: 18px; font-family: "Segoe UI Symbol"; }
+    }
+    ta := TouchArea {
+        x: root.fijo ? 0px : parent.width - 34px;
+        width: root.fijo ? parent.width : 34px;
+        mouse-cursor: pointer;
+        clicked => { p.show(); }
+    }
+    p := PopupWindow {
+        y: root.height + 2px;
+        width: root.width;
+        height: min(250px, root.opciones.length * 30px + 8px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Tono.tarjeta;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Tono.acento;
+            ScrollView {
+                x: 4px;
+                y: 4px;
+                width: parent.width - 8px;
+                height: parent.height - 8px;
+                content-width: self.width - 14px;
+                content-height: root.opciones.length * 30px;
+                for o[n] in root.opciones: Rectangle {
+                    y: n * 30px;
+                    height: 30px;
+                    border-radius: 4px;
+                    background: to.has-hover ? Tono.hover : transparent;
+                    Text {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        height: parent.height;
+                        text: o;
+                        color: Tono.texto;
+                        font-size: 13px;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    to := TouchArea {
+                        clicked => {
+                            root.text = o;
+                            root.elegido(n);
+                            root.editado();
+                            p.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Interruptor inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled();
+    height: 30px;
+    accessible-role: checkbox;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => { ti.clicked(); }
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 38px;
+                height: 20px;
+                border-radius: 10px;
+                background: root.checked ? Tono.acento : Tono.borde;
+                Rectangle {
+                    x: root.checked ? 20px : 2px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 8px;
+                    background: root.checked ? Tono.sobre-acento : Tono.suave;
+                }
+            }
+        }
+        Text { text: root.text; color: Tono.texto; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+    }
+    ti := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.checked = !root.checked; root.toggled(); }
+    }
+}
+
+component Deslizador inherits Rectangle {
+    in-out property <float> value;
+    in property <float> minimum;
+    in property <float> maximum;
+    callback changed-by-user();
+    property <float> parte: clamp((value - minimum) / (maximum - minimum), 0, 1);
+    height: 24px;
+    Rectangle { y: 10px; height: 4px; border-radius: 2px; background: Tono.borde; }
+    Rectangle { x: 0; y: 10px; height: 4px; width: parent.width * root.parte; border-radius: 2px; background: Tono.acento; }
+    Rectangle {
+        x: (parent.width - 16px) * root.parte;
+        y: 4px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Tono.texto;
+    }
+    td := TouchArea {
+        function poner() {
+            root.value = root.minimum + clamp((self.mouse-x - 8px) / (self.width - 16px), 0, 1) * (root.maximum - root.minimum);
+            root.changed-by-user();
+        }
+        pointer-event(e) => { if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { self.poner(); } }
+        moved => { self.poner(); }
+    }
+}
+
+component Contador inherits HorizontalLayout {
+    in property <int> value;
+    callback pedir(int);
+    spacing: 8px;
+    Boton { text: "−"; clicked => { root.pedir(root.value - 1); } }
+    Text { text: root.value; color: Tono.texto; font-size: 18px; font-weight: 700; width: 34px; horizontal-alignment: center; vertical-alignment: center; }
+    Boton { text: "+"; clicked => { root.pedir(root.value + 1); } }
+}
+
+component Pestana inherits Rectangle {
+    in property <string> text;
+    in property <image> icono;
+    in property <bool> elegida;
+    callback clicked;
+    height: 42px;
+    border-radius: 6px;
+    background: elegida ? Tono.elegida : tp.has-hover ? Tono.hover : transparent;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    if root.elegida: Rectangle { x: 0; y: 8px; width: 3px; height: 26px; border-radius: 1.5px; background: Tono.acento; }
+    Image { x: 14px; width: 18px; height: 18px; source: root.icono; colorize: root.elegida ? Tono.rotulo : Tono.suave; }
+    Text { x: 42px; height: parent.height; text: root.text; color: root.elegida ? Tono.texto : Tono.suave; font-size: 13px; vertical-alignment: center; }
+    tp := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// ───────────── Páginas del formulario ─────────────
+
+component PagIdentidad inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: "1 · Nombre"; }
+    Campo { pista: "Zarpa de Ámbar"; text <=> Datos.nombre; editado => { Datos.cambio(); } }
+    Rectangle { height: 6px; }
+    Seccion { text: "2 · Afiliación"; }
+    Lista { pista: "Clan, tribu o grupo"; opciones: Datos.temas; text <=> Datos.afiliacion; elegido(n) => { Datos.elegir-tema(n); } editado => { Datos.cambio(); } }
+    Ayuda { text: "Elegir un clan cambia también los colores y el emblema. Puedes escribir encima para inventar el tuyo."; }
+    Rotulo { text: "Rango"; }
+    Lista { pista: "Guerrera, aprendiz, líder…"; opciones: Datos.rangos; text <=> Datos.rango; editado => { Datos.cambio(); } }
+    Rectangle { height: 6px; }
+    Seccion { text: "3 · Raza"; }
+    Lista { pista: "Bosque de Noruega"; opciones: Datos.razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
+    Rectangle { height: 6px; }
+    Seccion { text: "Retrato"; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Boton { text: Datos.tiene-retrato ? "Cambiar imagen…" : "Cargar imagen…"; clicked => { Datos.cargar-retrato(); } }
+        if Datos.tiene-retrato: Boton { text: "Quitar"; clicked => { Datos.quitar-retrato(); } }
+    }
+}
+
+component PagStats inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: "4 · Estadísticas"; }
+    Rectangle {
+        border-radius: 6px;
+        background: Tono.tarjeta;
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: "Límite de puntos"; color: Tono.texto; font-size: 14px; }
+                Text {
+                    text: Datos.puntos > Datos.limite ? "Te pasaste por " + (Datos.puntos - Datos.limite)
+                        : "Usados " + Datos.puntos + ", quedan " + (Datos.limite - Datos.puntos);
+                    color: Datos.puntos > Datos.limite ? Tono.error : Tono.suave;
+                    font-size: 12px;
+                }
+            }
+            Contador { value: Datos.limite; pedir(v) => { Datos.cambiar-limite(v); } }
+        }
+    }
+    for s[n] in Datos.stats: HorizontalLayout {
+        spacing: 8px;
+        Campo { text: s.nombre; pista: "Estadística"; horizontal-stretch: 1; editado => { Datos.stat-nombre(n, self.text); } }
+        HorizontalLayout {
+            for e in 5: TouchArea {
+                width: 27px;
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: s.nombre + " " + (e + 1);
+                accessible-action-default => { self.clicked(); }
+                clicked => { Datos.stat-valor(n, e + 1); }
+                Text { text: e < s.valor ? "★" : "☆"; color: e < s.valor ? Tono.acento : Tono.suave; font-size: 23px; font-family: "Segoe UI Symbol"; }
+            }
+        }
+        Boton { text: "×"; activo: Datos.stats.length > 1; clicked => { Datos.stat-quitar(n); } }
+    }
+    HorizontalLayout { alignment: start; Boton { text: "+ Agregar estadística"; clicked => { Datos.stat-agregar(); } } }
+    Ayuda { text: "Cada estadística va de 1 a 5 estrellas y el nombre se puede cambiar."; }
+}
+
+component PagHabilidades inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: "5 · Habilidades"; }
+    Area { minimo: 190px; pista: "Rastreo: sigue un olor aun después de la lluvia.\nSalto del trueno: cae sobre su presa desde lo alto."; text <=> Datos.habilidades; editado => { Datos.cambio(); } }
+    Rectangle { height: 6px; }
+    Seccion { text: "Debilidades"; }
+    Area { minimo: 190px; pista: "Agua profunda: entra en pánico.\nOído izquierdo dañado"; text <=> Datos.debilidades; editado => { Datos.cambio(); } }
+    Ayuda { text: "Una por renglón. Lo que va antes de los dos puntos sale en negrita."; }
+}
+
+component PagPersonajes inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: "Mis personajes"; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Boton { text: "+ Nuevo"; principal: true; clicked => { Datos.nuevo(); } }
+        Boton { text: "Importar ficha…"; clicked => { Datos.importar-ficha(); } }
+        Boton { text: "Guardar copia…"; clicked => { Datos.exportar-ficha(); } }
+    }
+    Ayuda { text: "Todo se guarda solo mientras escribes. «Guardar copia» crea un archivo para compartir o respaldar."; }
+    for p in Datos.personajes: Rectangle {
+        height: 60px;
+        border-radius: 8px;
+        border-width: p.actual ? 1.5px : 1px;
+        border-color: p.actual ? Tono.acento : Tono.borde;
+        background: tf.has-hover ? Tono.hover : Tono.tarjeta;
+        accessible-role: button;
+        accessible-label: p.nombre;
+        accessible-action-default => { Datos.elegir-personaje(p.id); }
+        tf := TouchArea { mouse-cursor: pointer; clicked => { Datos.elegir-personaje(p.id); } }
+        HorizontalLayout {
+            padding: 8px;
+            spacing: 10px;
+            Rectangle {
+                width: 44px;
+                border-radius: 8px;
+                clip: true;
+                Image { width: 100%; height: 100%; source: p.imagen; image-fit: cover; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text { text: p.nombre; color: Tono.texto; font-size: 15px; overflow: elide; min-width: 0; }
+                Text { text: p.detalle; color: Tono.suave; font-size: 12px; overflow: elide; min-width: 0; }
+            }
+            VerticalLayout { alignment: center; Boton { text: "Duplicar"; clicked => { Datos.duplicar(p.id); } } }
+            VerticalLayout { alignment: center; Boton { text: "×"; clicked => { Datos.pedir-borrar(p.id); } } }
+        }
+    }
+}
+
+component PagVentana inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: "Tema de la ventana"; }
+    Ayuda { text: "Cambia el aspecto del programa. Los colores de la ficha están en Estilo."; }
+    Interruptor { text: "Modo claro"; checked <=> Tono.modo-claro; toggled => { Tono.cambio(); } }
+    for t[n] in Tono.temas: Rectangle {
+        height: 64px;
+        border-radius: 8px;
+        border-width: 2px;
+        border-color: Tono.elegido == n ? t.acento : tv.has-hover ? t.acento.darker(40%) : transparent;
+        background: t.fondo;
+        accessible-role: button;
+        accessible-label: t.nombre;
+        accessible-action-default => { tv.clicked(); }
+        Image { x: 12px; width: 44px; height: 44px; source: t.emblema; }
+        Text { x: 70px; width: parent.width - 110px; text: t.nombre; color: #f6efdf; font-family: Tono.titulo; font-size: 16px; overflow: elide; }
+        if Tono.elegido == n: Text { x: parent.width - 34px; text: "✓"; color: t.acento; font-size: 20px; font-family: "Segoe UI Symbol"; }
+        tv := TouchArea { mouse-cursor: pointer; clicked => { Tono.elegido = n; Tono.cambio(); } }
+    }
+}
+
+component PagGustos inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: "6 · Gustos y disgustos"; }
+    Rotulo { text: "Gustos (uno por renglón)"; }
+    Area { pista: "Las siestas al sol"; text <=> Datos.gustos; editado => { Datos.cambio(); } }
+    Rotulo { text: "Disgustos (uno por renglón)"; }
+    Area { pista: "Los perros"; text <=> Datos.disgustos; editado => { Datos.cambio(); } }
+}
+
+component PagApariencia inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: "7 · Apariencia"; }
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout { spacing: 4px; horizontal-stretch: 1; Rotulo { text: "Altura"; } Campo { pista: "32 cm"; text <=> Datos.altura; editado => { Datos.cambio(); } } }
+        VerticalLayout { spacing: 4px; horizontal-stretch: 1; Rotulo { text: "Peso"; } Campo { pista: "5,4 kg"; text <=> Datos.peso; editado => { Datos.cambio(); } } }
+    }
+    Rotulo { text: "Descripción física"; }
+    Area { minimo: 200px; pista: "Pelaje, ojos, cicatrices…"; text <=> Datos.apariencia; editado => { Datos.cambio(); } }
+}
+
+component PagHistoria inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: "Historia"; }
+    Ayuda { text: "No sale en la imagen ni en el PDF. Se divide sola en mensajes de hasta 2000 caracteres para pegarlos en orden en un hilo de Discord."; }
+    for p[n] in Datos.partes-historia: Rectangle {
+        height: 46px;
+        border-radius: 6px;
+        background: Tono.tarjeta;
+        HorizontalLayout {
+            padding: 6px;
+            padding-left: 10px;
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text { text: "Parte " + (n + 1) + " de " + Datos.partes-historia.length + " · " + p.largo + " / 2000"; color: Tono.texto; font-size: 13px; }
+                Text { text: p.inicio; color: Tono.suave; font-size: 11px; overflow: elide; min-width: 0; }
+            }
+            Boton { text: p.copiada ? "✓ Copiada" : "Copiar"; principal: !p.copiada; clicked => { Datos.copiar-historia(n); } }
+        }
+    }
+    Area { minimo: 380px; pista: "Nació durante la peor estación sin hojas…"; text <=> Datos.historia; editado => { Datos.cambio-historia(); } }
+}
+
+component PagImagenes inherits VerticalLayout {
+    in property <length> ancho;
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: "Imágenes y stickers"; }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Boton { text: "Importar…"; principal: true; clicked => { Datos.cargar-sticker(); } }
+        Boton { text: "Pegar copiada"; clicked => { Datos.pegar-sticker(); } }
+    }
+    Ayuda { text: "Aparecen en la parte de la ficha que estás viendo y se arrastran a cualquier lugar. El cuadradito de la esquina cambia el tamaño. También puedes tocar la ficha y pegar con Ctrl+V."; }
+    if Datos.mis-stickers.length > 0: Rotulo { text: "Mis stickers (tócalos para pegarlos)"; }
+    if Datos.mis-stickers.length > 0: Rectangle {
+        property <length> paso: root.ancho / 5;
+        height: ceil(Datos.mis-stickers.length / 5) * paso;
+        for e[n] in Datos.mis-stickers: Rectangle {
+            x: mod(n, 5) * parent.paso;
+            y: floor(n / 5) * parent.paso;
+            width: parent.paso;
+            height: parent.paso;
+            border-radius: 6px;
+            background: tm.has-hover || tq.has-hover ? Tono.elegida : transparent;
+            Image { source: e; width: parent.width - 14px; height: parent.height - 14px; image-fit: contain; }
+            tm := TouchArea { mouse-cursor: pointer; clicked => { Datos.mi-sticker(n); } }
+            if tm.has-hover || tq.has-hover: Rectangle {
+                x: parent.width - 22px;
+                y: 2px;
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: Tono.tarjeta;
+                Text { text: "×"; color: Tono.texto; font-size: 14px; }
+            }
+            tq := TouchArea { x: parent.width - 22px; y: 2px; width: 20px; height: 20px; mouse-cursor: pointer; clicked => { Datos.quitar-mi-sticker(n); } }
+        }
+    }
+    Rotulo { text: "Emojis"; }
+    Rectangle {
+        property <int> columnas: 8;
+        property <length> paso: root.ancho / columnas;
+        height: ceil(Datos.emojis.length / columnas) * paso;
+        for e[n] in Datos.emojis: Rectangle {
+            x: mod(n, parent.columnas) * parent.paso;
+            y: floor(n / parent.columnas) * parent.paso;
+            width: parent.paso;
+            height: parent.paso;
+            border-radius: 6px;
+            background: te.has-hover ? Tono.elegida : transparent;
+            Image { source: e; width: 30px; height: 30px; }
+            te := TouchArea { mouse-cursor: pointer; clicked => { Datos.emoji-sticker(n); } }
+        }
+    }
+    Ayuda { text: "En los textos puedes abrir el panel de emojis de Windows con Win + punto."; }
+    if Datos.elegido >= 0: Rectangle {
+        border-radius: 6px;
+        background: Tono.tarjeta;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            Text { text: "Imagen seleccionada"; color: Tono.texto; font-size: 14px; }
+            Rotulo { text: "Tamaño"; }
+            Deslizador { minimum: 30; maximum: 900; value <=> Datos.tam-sticker; changed-by-user => { Datos.ajustar-sticker(); } }
+            Rotulo { text: "Giro: " + round(Datos.giro) + "°"; }
+            Deslizador { minimum: -180; maximum: 180; value <=> Datos.giro; changed-by-user => { Datos.ajustar-sticker(); } }
+            Interruptor { text: "Detrás del texto"; checked <=> Datos.detras; toggled => { Datos.ajustar-sticker(); } }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Boton { text: "Traer al frente"; clicked => { Datos.al-frente(); } }
+                Boton { text: "Borrar"; clicked => { Datos.borrar-sticker(); } }
+            }
+        }
+    }
+}
+
+component GrillaBanners inherits Rectangle {
+    property <length> paso: self.width / 3;
+    property <length> alto: 74px;
+    height: ceil(Datos.banners.length / 3) * alto;
+    for b[n] in Datos.banners: Rectangle {
+        x: mod(n, 3) * root.paso;
+        y: floor(n / 3) * root.alto;
+        width: root.paso - 6px;
+        height: root.alto - 4px;
+        accessible-role: button;
+        accessible-label: "Banner " + b.nombre;
+        accessible-action-default => { Datos.elegir-banner(n); }
+        Rectangle {
+            y: 0;
+            height: 52px;
+            border-radius: 5px;
+            clip: true;
+            background: Tono.tarjeta;
+            Image { width: 100%; height: 100%; source: b.vista; image-fit: cover; }
+            if b.vista.width == 0: Text { text: "+"; color: Tono.rotulo; font-size: 26px; }
+        }
+        Rectangle {
+            y: 0;
+            height: 52px;
+            border-radius: 5px;
+            border-width: b.elegido ? 2.5px : 1px;
+            border-color: b.elegido || tb.has-hover ? Tono.acento : Tono.borde;
+        }
+        Text {
+            y: 53px;
+            width: 100%;
+            text: b.nombre + (b.del-clan ? " ★" : "");
+            color: b.elegido ? Tono.rotulo : Tono.suave;
+            font-size: 11px;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        tb := TouchArea { mouse-cursor: pointer; clicked => { Datos.elegir-banner(n); } }
+    }
+}
+
+component SelectorColor inherits Rectangle {
+    border-radius: 6px;
+    background: Tono.tarjeta;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Rectangle {
+            property <length> paso: self.width / 2;
+            height: 3 * 32px;
+            for c[n] in Datos.colores: Rectangle {
+                x: mod(n, 2) * parent.paso;
+                y: floor(n / 2) * 32px;
+                width: parent.paso - 4px;
+                height: 30px;
+                border-radius: 5px;
+                background: Datos.color-elegido == n ? Tono.elegida : tc.has-hover ? Tono.hover : transparent;
+                accessible-role: button;
+                accessible-label: c.nombre;
+                accessible-action-default => { Datos.elegir-color(n); }
+                Rectangle { x: 5px; width: 20px; height: 20px; border-radius: 10px; background: c.valor; border-width: 1px; border-color: Tono.suave; }
+                Text { x: 31px; width: parent.width - 34px; height: 100%; text: c.nombre + (c.propio ? " •" : ""); color: Tono.texto; font-size: 12px; overflow: elide; vertical-alignment: center; }
+                tc := TouchArea { mouse-cursor: pointer; clicked => { Datos.elegir-color(n); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                alignment: center;
+                rueda := Rectangle {
+                    width: 170px;
+                    height: 170px;
+                    Image { width: 100%; height: 100%; source: Datos.rueda; }
+                    Rectangle {
+                        property <length> r: Datos.color-saturacion * rueda.width / 2;
+                        x: rueda.width / 2 + r * cos(Datos.color-tono * 360deg) - 8px;
+                        y: rueda.height / 2 + r * sin(Datos.color-tono * 360deg) - 8px;
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 8px;
+                        border-width: 2px;
+                        border-color: #000000;
+                        Rectangle { width: 12px; height: 12px; border-radius: 6px; border-width: 2px; border-color: #ffffff; }
+                    }
+                    tr := TouchArea {
+                        mouse-cursor: crosshair;
+                        function mandar() { Datos.tocar-rueda(self.mouse-x / self.width * 2 - 1, self.mouse-y / self.height * 2 - 1); }
+                        pointer-event(e) => { if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) { self.mandar(); } }
+                        moved => { self.mandar(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                horizontal-stretch: 1;
+                Rotulo { text: "Brillo"; }
+                Deslizador { minimum: 0; maximum: 100; value <=> Datos.color-brillo; changed-by-user => { Datos.color-hsv(); } }
+                Rotulo { text: "Código"; }
+                Campo { pista: "#RRGGBB"; text <=> Datos.color-hex; editado => { Datos.color-escrito(); } }
+                Boton { text: "Color del clan"; activo: Datos.colores[Datos.color-elegido].propio; clicked => { Datos.color-del-clan(false); } }
+            }
+        }
+        Boton { text: "Volver todos a los del clan"; clicked => { Datos.color-del-clan(true); } }
+    }
+}
+
+component PagEstilo inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    init => { Datos.ver-estilo(); }
+    Seccion { text: "Estilo"; }
+    Rotulo { text: "Clan (colores y emblema)"; }
+    Lista { fijo: true; opciones: Datos.temas; text <=> Datos.tema; elegido(n) => { Datos.elegir-tema(n); } }
+    Interruptor { text: "Papel oscuro"; checked <=> Datos.papel-oscuro; toggled => { Datos.cambio(); } }
+    Rectangle { height: 4px; }
+    Seccion { text: "Banner"; }
+    GrillaBanners { }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Boton { text: Datos.banner-propio ? "Cambiar imagen…" : "Cargar imagen…"; clicked => { Datos.cargar-banner(); } }
+        if Datos.banner-propio: Boton { text: "Quitar imagen"; clicked => { Datos.quitar-banner(); } }
+    }
+    if Datos.banner-propio: Rotulo { text: "Encuadre"; }
+    if Datos.banner-propio: Deslizador { minimum: 0; maximum: 100; value <=> Datos.banner-encuadre; changed-by-user => { Datos.cambio(); } }
+    if Datos.banner-propio: Rotulo { text: "Oscurecer detrás del nombre"; }
+    if Datos.banner-propio: Deslizador { minimum: 0; maximum: 100; value <=> Datos.banner-sombra; changed-by-user => { Datos.cambio(); } }
+    if !Datos.banner-propio: Ayuda { text: "La imagen propia queda mejor si es ancha, por ejemplo de 2000 × 480."; }
+    Rectangle { height: 4px; }
+    Seccion { text: "Colores"; }
+    SelectorColor { }
+    Rectangle { height: 4px; }
+    Seccion { text: "Tipografías"; }
+    Rotulo { text: "Nombre del personaje"; }
+    Lista { fijo: true; opciones: Datos.fuentes; text <=> Datos.fuente-nombre; editado => { Datos.cambio(); } }
+    Rotulo { text: "Títulos de las secciones"; }
+    Lista { fijo: true; opciones: Datos.fuentes; text <=> Datos.fuente-titulos; editado => { Datos.cambio(); } }
+    Rotulo { text: "Textos"; }
+    Lista { fijo: true; opciones: Datos.fuentes; text <=> Datos.fuente-texto; editado => { Datos.cambio(); } }
+    HorizontalLayout {
+        Text { text: "Tamaño de los textos"; color: Tono.texto; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+        Contador { value: Datos.tam-texto; pedir(v) => { Datos.tam-texto = clamp(v, 14, 34); Datos.cambio(); } }
+    }
+    HorizontalLayout { alignment: start; Boton { text: "Cargar tipografía (.ttf, .otf)…"; clicked => { Datos.cargar-fuente(); } } }
+}
+
+// ───────────── Vista previa ─────────────
+
+component Visor inherits Rectangle {
+    in property <length> ancho: max(200px, self.width - 48px);
+    property <length> u: ancho / 1000;
+    changed ancho => { Datos.tam-vista(self.ancho); }
+    init => { Datos.tam-vista(self.ancho); }
+    background: Tono.visor;
+    clip: true;
+    callback tocado();
+    sv := ScrollView {
+        property <float> centro: clamp((self.visible-height / 2 - self.content-y - 20px) / root.u, 60, Datos.vista-alto - 60);
+        changed centro => { Datos.centro-y = self.centro; }
+        content-width: self.width - 14px;
+        content-height: Datos.vista-alto * root.u + 40px;
+        hoja := Rectangle {
+            x: 20px;
+            y: 20px;
+            width: root.ancho;
+            height: Datos.vista-alto * root.u;
+            TouchArea { clicked => { root.tocado(); Datos.seleccionar(-1); } }
+            Image { source: Datos.vista; width: 100%; height: 100%; image-fit: fill; }
+            for s[n] in Datos.stickers: Rectangle {
+                property <bool> sel: Datos.elegido == n;
+                x: (s.x - s.ancho / 2) * root.u;
+                y: (s.y - s.alto / 2) * root.u;
+                width: s.ancho * root.u;
+                height: s.alto * root.u;
+                border-width: sel || tm.has-hover ? 1.5px : 0px;
+                border-color: sel ? Tono.acento : #ffffff90;
+                tm := TouchArea {
+                    mouse-cursor: move;
+                    pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.tocado(); Datos.seleccionar(n); } }
+                    moved => { Datos.mover(n, (self.mouse-x - self.pressed-x) / root.u, (self.mouse-y - self.pressed-y) / root.u); }
+                }
+                if sel: Rectangle {
+                    x: parent.width - 8px;
+                    y: parent.height - 8px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Tono.sobre-acento;
+                    background: Tono.acento;
+                    tr := TouchArea {
+                        mouse-cursor: nwse-resize;
+                        moved => {
+                            Datos.tam-sticker = clamp(s.ancho + 2 * (self.mouse-x - self.pressed-x) / root.u, 30, 900);
+                            Datos.ajustar-sticker();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Dialogo inherits Rectangle {
+    in property <length> ancho: 560px;
+    in property <length> alto: 520px;
+    background: #000000a8;
+    TouchArea { }
+    Rectangle {
+        width: root.ancho;
+        height: root.alto;
+        border-radius: 10px;
+        border-width: 1px;
+        border-color: Tono.acento;
+        background: Tono.tarjeta;
+        @children
+    }
+}
+
+export component App inherits Window {
+    title: "Warrior Cats Sheet Maker";
+    icon: @image-url("../assets/icono.png");
+    preferred-width: 1240px;
+    preferred-height: 820px;
+    min-width: 900px;
+    min-height: 560px;
+    background: Tono.fondo;
+    default-font-family: "Segoe UI";
+    in-out property <int> pagina: 1;
+
+    function esquema() { Palette.color-scheme = Tono.claro ? ColorScheme.light : ColorScheme.dark; }
+    property <bool> claro: Tono.claro;
+    changed claro => { self.esquema(); }
+    init => { self.esquema(); }
+
+    teclas := FocusScope {
+        key-pressed(e) => {
+            if (e.modifiers.control && !e.modifiers.alt) {
+                if (e.text == "s") { Datos.guardar(); return accept; }
+                if (e.text == "o") { Datos.importar-ficha(); return accept; }
+                if (e.text == "v") { Datos.pegar-sticker(); return accept; }
+                if (e.text == "n") { Datos.nuevo(); return accept; }
+                if (e.text == "e") { Datos.exportar-png(); return accept; }
+            }
+            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-confirmar = false; return accept; }
+            if (e.text == Key.Delete && Datos.elegido >= 0) { Datos.borrar-sticker(); return accept; }
+            reject
+        }
+        VerticalLayout {
+            Rectangle {
+                height: 56px;
+                background: Tono.panel;
+                HorizontalLayout {
+                    padding: 11px;
+                    spacing: 7px;
+                    Image { width: 34px; source: Tono.temas[Tono.elegido].emblema; }
+                    Text { text: "Warrior Cats Sheet Maker"; font-family: Tono.titulo; font-size: 18px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 60px; }
+                    Boton { text: "Nuevo"; clicked => { Datos.nuevo(); } }
+                    Boton { text: "Importar sticker"; clicked => { Datos.cargar-sticker(); } }
+                    Rectangle { width: 1px; background: Tono.borde; }
+                    Boton { text: "Copiar imagen"; clicked => { Datos.copiar-imagen(); } }
+                    Boton { text: "PDF"; clicked => { Datos.exportar-pdf(); } }
+                    Boton { text: "Imagen PNG"; principal: true; clicked => { Datos.exportar-png(); } }
+                    Boton { text: "Texto Discord"; principal: true; clicked => { Datos.discord(); } }
+                }
+            }
+            HorizontalLayout {
+                Rectangle {
+                    width: 156px;
+                    background: Tono.lateral;
+                    // Emblema del tema en marca de agua.
+                    if parent.height > 610px: Image { y: parent.height - 130px; width: 110px; height: 110px; source: Tono.temas[Tono.elegido].emblema; opacity: 0.35; }
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 2px;
+                        alignment: start;
+                        for t[n] in ["Personajes", "Identidad", "Estadísticas", "Habilidades", "Gustos", "Apariencia", "Historia", "Imágenes", "Estilo", "Ventana"]:
+                            Pestana { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
+                    }
+                }
+                forma := ScrollView {
+                    property <length> util: 372px;
+                    width: 410px;
+                    content-width: 396px;
+                    content-height: pag.preferred-height;
+                    // Sólo existe la página visible: menos elementos, menos memoria.
+                    pag := VerticalLayout {
+                        x: 0;
+                        y: 0;
+                        width: 396px;
+                        padding: 14px;
+                        padding-right: 10px;
+                        if root.pagina == 0: PagPersonajes { }
+                        if root.pagina == 1: PagIdentidad { }
+                        if root.pagina == 2: PagStats { }
+                        if root.pagina == 3: PagHabilidades { }
+                        if root.pagina == 4: PagGustos { }
+                        if root.pagina == 5: PagApariencia { }
+                        if root.pagina == 6: PagHistoria { }
+                        if root.pagina == 7: PagImagenes { ancho: forma.util; }
+                        if root.pagina == 8: PagEstilo { }
+                        if root.pagina == 9: PagVentana { }
+                    }
+                }
+                Visor { horizontal-stretch: 1; tocado => { teclas.focus(); } }
+            }
+            Rectangle {
+                height: 26px;
+                background: Tono.panel;
+                Text { x: 12px; width: parent.width - 24px; height: parent.height; text: Datos.aviso; color: Datos.aviso-error ? Tono.error : Tono.suave; font-size: 12px; vertical-alignment: center; overflow: elide; }
+            }
+        }
+    }
+
+    if Datos.ver-discord: Dialogo {
+        VerticalLayout {
+            padding: 18px;
+            spacing: 10px;
+            Seccion { text: "Texto para Discord"; }
+            Rectangle {
+                vertical-stretch: 1;
+                background: Tono.campo;
+                border-radius: 6px;
+                clip: true;
+                ScrollView {
+                    content-width: self.width - 14px;
+                    content-height: td.preferred-height + 20px;
+                    td := Text { x: 10px; y: 10px; width: 480px; text: Datos.texto-discord; color: Tono.texto; font-size: 13px; wrap: word-wrap; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: Datos.largo-discord + " / 2000 caracteres"; color: Tono.suave; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                if Datos.partes > 1: Boton { text: "‹"; activo: Datos.parte > 0; clicked => { Datos.parte -= 1; Datos.discord(); } }
+                if Datos.partes > 1: Text { text: "Mensaje " + (Datos.parte + 1) + " de " + Datos.partes; color: Tono.texto; font-size: 13px; vertical-alignment: center; }
+                if Datos.partes > 1: Boton { text: "›"; activo: Datos.parte < Datos.partes - 1; clicked => { Datos.parte += 1; Datos.discord(); } }
+            }
+            Interruptor { text: "Recortar para que entre en un solo mensaje"; checked <=> Datos.un-mensaje; toggled => { Datos.parte = 0; Datos.discord(); } }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Boton { text: "Cerrar"; clicked => { Datos.ver-discord = false; } }
+                Boton { text: Datos.partes > 1 ? "Copiar mensaje " + (Datos.parte + 1) : "Copiar"; principal: true; clicked => { Datos.copiar-texto(); } }
+            }
+        }
+    }
+
+    if Datos.ver-confirmar: Dialogo {
+        ancho: 420px;
+        alto: 170px;
+        VerticalLayout {
+            padding: 18px;
+            spacing: 10px;
+            Seccion { text: "Borrar personaje"; }
+            Text { text: "¿Quitar a " + Datos.nombre-borrar + " de la lista? El archivo pasa a la carpeta «papelera» de la app."; color: Tono.texto; font-size: 14px; wrap: word-wrap; vertical-stretch: 1; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Boton { text: "Cancelar"; clicked => { Datos.confirmar(false); } }
+                Boton { text: "Borrar"; principal: true; clicked => { Datos.confirmar(true); } }
+            }
+        }
+    }
+}

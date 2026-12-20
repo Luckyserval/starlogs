@@ -1,0 +1,693 @@
+//! Composición y dibujo de la ficha. Todo se mide en unidades lógicas (ancho = 1000) y se
+//! multiplica por `esc`, así la vista previa y la exportación salen idénticas.
+
+mod escena;
+
+pub use escena::NOMBRES as ESCENAS;
+
+use crate::modelo::{Ficha, Imagen, Sticker};
+use crate::tema::{self, HUELLA, Tema, mezcla, rgb, trazado};
+use crate::texto::{Fuentes, Parrafo};
+use tiny_skia::*;
+
+pub const ANCHO: f32 = 1000.0;
+const ALTO_MIN: f32 = 1180.0;
+const CABECERA: f32 = 240.0;
+const MARGEN: f32 = 44.0;
+const SEP: f32 = 18.0;
+const BANDA: f32 = 40.0;
+const PAD: f32 = 18.0;
+
+struct Panel {
+    titulo: &'static str,
+    caja: [f32; 4],
+    extra: Option<String>,
+    cuerpo: Vec<(f32, f32, Parrafo, Tinta)>,
+    vinetas: Vec<(f32, f32)>,
+}
+
+#[derive(Clone, Copy)]
+enum Tinta {
+    Normal,
+    Suave,
+    Fuerte,
+}
+
+pub struct Disposicion {
+    pub alto: f32,
+    nombre: Parrafo,
+    subtitulo: Parrafo,
+    paneles: Vec<Panel>,
+    retrato: [f32; 4],
+    /// (y, valor) de cada fila de estrellas.
+    estrellas: Vec<(f32, u8)>,
+    estrellas_x: f32,
+}
+
+struct Colores {
+    t: Tema,
+    papel: u32,
+    noche: bool,
+    panel: Color,
+    tinta: u32,
+    suave: u32,
+    fuerte: u32,
+    /// Texto sobre las bandas de título.
+    rotulo: u32,
+}
+
+/// Colores del clan con los elegidos a mano encima. Los textos se ajustan para que se lean.
+fn colores(f: &Ficha) -> Colores {
+    let mut t = *tema::buscar(&f.tema);
+    let [medio, oscuro, acento, luna, papel, tinta] = f.colores;
+    t.medio = medio.unwrap_or(t.medio);
+    t.oscuro = oscuro.unwrap_or(t.oscuro);
+    t.acento = acento.unwrap_or(t.acento);
+    t.luna = luna.unwrap_or(t.luna);
+    let noche = papel.map_or(f.papel_oscuro, |p| tema::luz(p) < 0.2);
+    let papel = papel.unwrap_or(if noche { mezcla(0x1b1c1f, t.oscuro, 0.45) } else { mezcla(0xf0e2c2, t.medio, 0.05) });
+    // `fondo`: cómo se ve el panel, translúcido, sobre el papel.
+    let (panel, fondo, normal, suave, fuerte) = if noche {
+        let p = Color::from_rgba8(255, 255, 255, 16);
+        (p, mezcla(papel, 0xffffff, 0.063), 0xece3cf, 0xb3a98f, mezcla(t.acento, 0xffffff, 0.3))
+    } else {
+        let p = Color::from_rgba8(255, 251, 238, 165);
+        (p, mezcla(papel, 0xfffbee, 0.647), 0x2b2118, 0x75644c, mezcla(t.medio, 0x000000, 0.25))
+    };
+    Colores {
+        t,
+        papel,
+        noche,
+        panel,
+        tinta: tinta.unwrap_or_else(|| tema::legible(normal, fondo, 7.0)),
+        suave: tema::legible(tinta.map_or(suave, |c| mezcla(c, fondo, 0.3)), fondo, 3.0),
+        fuerte: tema::legible(fuerte, fondo, 4.5),
+        rotulo: tema::legible(mezcla(0xfdf5e0, t.acento, 0.08), mezcla(t.medio, 0, 0.12), 3.5),
+    }
+}
+
+/// Los seis colores en uso, en el orden de `modelo::COLORES`.
+pub fn paleta(f: &Ficha) -> [u32; 6] {
+    let c = colores(f);
+    [c.t.medio, c.t.oscuro, c.t.acento, c.t.luna, c.papel, c.tinta]
+}
+
+// ───────────────────────── Disposición ─────────────────────────
+
+/// Lista con viñetas: cada renglón es un ítem y lo que va antes de «:» se resalta.
+fn lista(p: &mut Panel, fu: &mut Fuentes, texto: &str, fuente: usize, tam: f32) -> f32 {
+    let [x, y, w, _] = p.caja;
+    let mut cy = y + BANDA + 14.0;
+    let inicio = cy;
+    for item in texto.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let item = item.trim_start_matches(['-', '•', '*']).trim_start();
+        let corte = item.find(':').filter(|&i| i < 48 && i + 1 < item.len()).map_or(0, |i| i + 1);
+        let par = fu.componer(&[(&item[..corte], true), (&item[corte..], false)], fuente, tam, w - 2.0 * PAD - 24.0);
+        p.vinetas.push((x + PAD + 6.0, cy + par.interlinea() * 0.52));
+        let h = par.alto();
+        p.cuerpo.push((x + PAD + 24.0, cy, par, Tinta::Normal));
+        cy += h + tam * 0.3;
+    }
+    if cy == inicio {
+        let par = fu.componer(&[("—", false)], fuente, tam, w);
+        cy += par.alto();
+        p.cuerpo.push((x + PAD, inicio, par, Tinta::Suave));
+    }
+    cy - y + 12.0
+}
+
+pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
+    let (f_nom, f_txt) = (fu.buscar(&f.fuente_nombre), fu.buscar(&f.fuente_texto));
+    let b = f.tam_texto as f32;
+    let o = |s: &str| if s.trim().is_empty() { "—".to_string() } else { s.trim().to_string() };
+    let nuevo = |titulo, caja| Panel { titulo, caja, extra: None, cuerpo: vec![], vinetas: vec![] };
+
+    let nom = if f.nombre.trim().is_empty() { "Sin nombre" } else { &f.nombre };
+    let nombre = fu.ajustar(nom, f_nom, 66.0, 34.0, 565.0);
+    let sub =
+        [f.rango.trim(), f.afiliacion.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
+    let subtitulo = fu.ajustar(&sub, f_txt, 29.0, 18.0, 590.0);
+
+    let util = ANCHO - 2.0 * MARGEN;
+    let (izq, der) = (330.0, util - 330.0 - SEP);
+    let x2 = MARGEN + izq + SEP;
+    let y0 = CABECERA + 30.0;
+    let mut paneles = Vec::new();
+
+    // A la derecha del retrato: afiliación y raza, y debajo las estadísticas.
+    let media = (der - SEP) / 2.0;
+    let mut alto = 0.0f32;
+    for (i, (titulo, grande, chico)) in
+        [("Afiliación", o(&f.afiliacion), f.rango.trim()), ("Raza", o(&f.raza), "")].into_iter().enumerate()
+    {
+        let x = x2 + i as f32 * (media + SEP);
+        let mut p = nuevo(titulo, [x, y0, media, 0.0]);
+        let par = fu.componer(&[(&grande, true)], f_txt, b * 1.1, media - 2.0 * PAD);
+        let mut h = BANDA + 12.0 + par.alto();
+        p.cuerpo.push((x + PAD, y0 + BANDA + 10.0, par, Tinta::Fuerte));
+        if !chico.is_empty() {
+            let par = fu.componer(&[(chico, false)], f_txt, b, media - 2.0 * PAD);
+            let alto = par.alto();
+            p.cuerpo.push((x + PAD, y0 + h, par, Tinta::Suave));
+            h += alto;
+        }
+        alto = alto.max(h + 12.0);
+        paneles.push(p);
+    }
+    paneles.iter_mut().for_each(|p| p.caja[3] = alto);
+
+    let ye = y0 + alto + SEP;
+    let fila = (b * 1.62).max(34.0);
+    let estrellas_x = x2 + der - PAD - 5.0 * 34.0;
+    let mut p = nuevo("Estadísticas", [x2, ye, der, BANDA + 22.0 + fila * f.stats.len() as f32]);
+    p.extra = Some(format!("{} / {} pts", f.puntos(), f.limite));
+    let mut estrellas = Vec::new();
+    for (i, s) in f.stats.iter().enumerate() {
+        let y = ye + BANDA + 11.0 + fila * i as f32;
+        let par = fu.ajustar(&o(&s.nombre), f_txt, b * 1.06, 12.0, estrellas_x - x2 - PAD - 14.0);
+        p.cuerpo.push((x2 + PAD, y + (fila - par.interlinea()) / 2.0, par, Tinta::Normal));
+        estrellas.push((y + fila / 2.0, s.valor));
+    }
+    // El retrato acompaña el alto de la columna, sin volverse una franja.
+    let columna = (alto + SEP + p.caja[3]).max(360.0);
+    p.caja[3] = columna - alto - SEP;
+    let retrato = [MARGEN, y0, izq, columna];
+    paneles.push(p);
+    let mut y = y0 + columna + SEP;
+
+    // Listas de a pares, con el mismo alto.
+    let mitad = (util - SEP) / 2.0;
+    for [(t1, v1), (t2, v2)] in [
+        [("Habilidades", &f.habilidades), ("Debilidades", &f.debilidades)],
+        [("Gustos", &f.gustos), ("Disgustos", &f.disgustos)],
+    ] {
+        let mut p1 = nuevo(t1, [MARGEN, y, mitad, 0.0]);
+        let mut p2 = nuevo(t2, [MARGEN + mitad + SEP, y, mitad, 0.0]);
+        let h = lista(&mut p1, fu, v1, f_txt, b).max(lista(&mut p2, fu, v2, f_txt, b));
+        p1.caja[3] = h;
+        p2.caja[3] = h;
+        y += h + SEP;
+        paneles.extend([p1, p2]);
+    }
+
+    // Apariencia: altura y peso destacados, luego la descripción.
+    let mut p = nuevo("Apariencia", [MARGEN, y, util, 0.0]);
+    let mut cy = y + BANDA + 12.0;
+    let mut alto_fila = 0.0f32;
+    for (i, (rotulo, v)) in [("Altura: ", &f.altura), ("Peso: ", &f.peso)].into_iter().enumerate() {
+        let par = fu.componer(&[(rotulo, true), (&o(v), false)], f_txt, b * 1.06, mitad - 2.0 * PAD);
+        alto_fila = alto_fila.max(par.alto());
+        p.cuerpo.push((MARGEN + PAD + i as f32 * (mitad + SEP), cy, par, Tinta::Fuerte));
+    }
+    cy += alto_fila + 8.0;
+    if !f.apariencia.trim().is_empty() {
+        let par = fu.componer(&[(f.apariencia.trim(), false)], f_txt, b, util - 2.0 * PAD);
+        let h = par.alto();
+        p.cuerpo.push((MARGEN + PAD, cy, par, Tinta::Normal));
+        cy += h + 8.0;
+    }
+    p.caja[3] = (cy - y + 6.0).max(ALTO_MIN - 50.0 - y);
+    y += p.caja[3];
+    paneles.push(p);
+
+    Disposicion { alto: (y + 50.0).ceil(), nombre, subtitulo, paneles, retrato, estrellas, estrellas_x }
+}
+
+// ───────────────────────── Pincel ─────────────────────────
+
+/// Atajos de dibujo en unidades lógicas.
+struct Pincel<'a, 'p> {
+    pm: &'a mut PixmapMut<'p>,
+    esc: f32,
+}
+
+fn liso(c: Color) -> Paint<'static> {
+    let mut p = Paint { anti_alias: true, ..Default::default() };
+    p.set_color(c);
+    p
+}
+fn alfa(c: u32, a: f32) -> Color {
+    let mut c = rgb(c);
+    c.set_alpha(a);
+    c
+}
+fn parada(p: f32, c: Color) -> GradientStop {
+    GradientStop::new(p, c)
+}
+
+impl Pincel<'_, '_> {
+    fn t(&self) -> Transform {
+        Transform::from_scale(self.esc, self.esc)
+    }
+    fn rellenar(&mut self, p: &Path, c: Color) {
+        self.pm.fill_path(p, &liso(c), FillRule::Winding, self.t(), None);
+    }
+    fn linea(&mut self, p: &Path, c: Color, width: f32) {
+        let s = Stroke { width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
+        self.pm.stroke_path(p, &liso(c), &s, self.t(), None);
+    }
+    /// Figura diseñada en caja 100×100, centrada en `c` con lado `l` y giro en grados.
+    fn figura(&mut self, rellenos: &[&str], lineas: &[&str], (x, y): (f32, f32), l: f32, giro: f32, c: Color) {
+        let t = self
+            .t()
+            .pre_translate(x, y)
+            .pre_concat(Transform::from_rotate(giro))
+            .pre_scale(l / 100.0, l / 100.0)
+            .pre_translate(-50.0, -50.0);
+        for d in rellenos {
+            self.pm.fill_path(&trazado(d), &liso(c), FillRule::Winding, t, None);
+        }
+        let s = Stroke { width: 8.0, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
+        for d in lineas {
+            self.pm.stroke_path(&trazado(d), &liso(c), &s, t, None);
+        }
+    }
+    fn degradado(&mut self, p: &Path, a: (f32, f32), b: (f32, f32), paradas: Vec<GradientStop>) {
+        if let Some(shader) = LinearGradient::new(a.into(), b.into(), paradas, SpreadMode::Pad, Transform::identity()) {
+            let pi = Paint { shader, anti_alias: true, ..Default::default() };
+            self.pm.fill_path(p, &pi, FillRule::Winding, self.t(), None);
+        }
+    }
+    fn halo(&mut self, x: f32, y: f32, r: f32, c: u32, a: f32) {
+        let paradas = vec![parada(0.0, alfa(c, a)), parada(1.0, alfa(c, 0.0))];
+        let o = Point::from_xy(x, y);
+        if let Some(shader) = RadialGradient::new(o, 0.0, o, r, paradas, SpreadMode::Pad, Transform::identity()) {
+            let pi = Paint { shader, anti_alias: true, ..Default::default() };
+            self.pm.fill_path(&circulo(x, y, r), &pi, FillRule::Winding, self.t(), None);
+        }
+    }
+}
+
+fn circulo(x: f32, y: f32, r: f32) -> Path {
+    PathBuilder::from_circle(x, y, r).unwrap()
+}
+fn rect(x: f32, y: f32, w: f32, h: f32) -> Path {
+    PathBuilder::from_rect(Rect::from_xywh(x, y, w.max(1.0), h.max(1.0)).unwrap())
+}
+fn poligono(puntos: &[(f32, f32)]) -> Path {
+    let mut p = PathBuilder::new();
+    p.move_to(puntos[0].0, puntos[0].1);
+    for q in &puntos[1..] {
+        p.line_to(q.0, q.1);
+    }
+    p.close();
+    p.finish().unwrap()
+}
+/// Rectángulo de esquinas cortadas.
+fn placa(x: f32, y: f32, w: f32, h: f32, c: f32) -> Path {
+    poligono(&[
+        (x + c, y),
+        (x + w - c, y),
+        (x + w, y + c),
+        (x + w, y + h - c),
+        (x + w - c, y + h),
+        (x + c, y + h),
+        (x, y + h - c),
+        (x, y + c),
+    ])
+}
+fn estrella(x: f32, y: f32, r: f32) -> Path {
+    let punta = |i: i32| {
+        let a = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
+        let k = if i % 2 == 0 { r } else { r * 0.45 };
+        (x + a.cos() * k, y + a.sin() * k)
+    };
+    poligono(&std::array::from_fn::<_, 10, _>(|i| punta(i as i32)))
+}
+fn pino(p: &mut PathBuilder, x: f32, base: f32, h: f32) {
+    let w = h * 0.23;
+    for (a, b, k) in [(0.0, 0.46, 0.55), (0.22, 0.72, 0.8), (0.46, 1.0, 1.0)] {
+        p.move_to(x, base - h * (1.0 - a));
+        p.line_to(x + w * k, base - h * (1.0 - b));
+        p.line_to(x - w * k, base - h * (1.0 - b));
+        p.close();
+    }
+}
+/// Pseudoaleatorio determinista en 0..1: el dibujo siempre sale igual.
+fn azar(n: u32) -> f32 {
+    let mut h = n.wrapping_mul(0x9E37_79B9) ^ 0x5bd1_e995;
+    h = (h ^ (h >> 15)).wrapping_mul(0x85eb_ca6b);
+    ((h ^ (h >> 13)) & 0xffff) as f32 / 65535.0
+}
+
+// ───────────────────────── Dibujo ─────────────────────────
+
+/// Papel, marco y escena de la cabecera (opaco).
+pub fn fondo(pm: &mut PixmapMut, esc: f32, f: &Ficha, d: &Disposicion) {
+    let c = colores(f);
+    let t = &c.t;
+    let h = CABECERA;
+    let alto = d.alto;
+    let mut p = Pincel { pm, esc };
+    match &f.banner_imagen {
+        Some(img) if f.escena() == "imagen" => banner(&mut p, img, f, t),
+        _ => escena::dibujar(&mut p, f.escena(), t),
+    }
+
+    // El papel va después: tapa lo que la escena deje caer por debajo.
+    let hoja = rect(0.0, h, ANCHO, alto - h + 1.0);
+    p.rellenar(&hoja, rgb(c.papel));
+    // Viñeteado suave y huellas en marca de agua.
+    let borde = if c.noche { 0x000000 } else { mezcla(c.papel, 0x24130a, 0.6) };
+    for (a, b) in [
+        ((0.0, 0.0), (150.0, 0.0)),
+        ((ANCHO, 0.0), (ANCHO - 150.0, 0.0)),
+        ((0.0, alto), (0.0, alto - 220.0)),
+    ] {
+        p.degradado(&hoja, a, b, vec![parada(0.0, alfa(borde, 0.22)), parada(1.0, alfa(borde, 0.0))]);
+    }
+    for i in 0..(alto / 130.0) as u32 {
+        let x = 90.0 + azar(i * 3) * 820.0;
+        let y = h + 70.0 + i as f32 * 130.0;
+        if y < alto - 60.0 {
+            p.figura(HUELLA, &[], (x, y), 70.0, azar(i * 3 + 1) * 80.0 - 40.0, alfa(c.suave, 0.09));
+        }
+    }
+
+    // Remate de la cabecera y marco.
+    let marco = mezcla(t.medio, 0x000000, 0.3);
+    p.rellenar(&rect(0.0, h, ANCHO, 5.0), rgb(t.acento));
+    p.rellenar(&rect(0.0, h + 5.0, ANCHO, 3.0), rgb(marco));
+    p.linea(&rect(6.0, 6.0, ANCHO - 12.0, alto - 12.0), rgb(marco), 12.0);
+    p.linea(&placa(19.0, 19.0, ANCHO - 38.0, alto - 38.0, 22.0), rgb(t.acento), 2.2);
+    for (x, y) in [(19.0, 19.0), (ANCHO - 19.0, 19.0), (19.0, alto - 19.0), (ANCHO - 19.0, alto - 19.0)] {
+        p.rellenar(&estrella(x, y, 10.0), rgb(t.acento));
+    }
+}
+
+/// Imagen propia en la cabecera, oscurecida hacia el nombre para que se lea.
+fn banner(p: &mut Pincel, img: &Imagen, f: &Ficha, t: &Tema) {
+    let (iw, ih) = (img.pix.width() as f32, img.pix.height() as f32);
+    let caja = rect(0.0, 0.0, ANCHO, CABECERA);
+    p.rellenar(&caja, rgb(t.oscuro)); // por si la imagen tiene transparencia
+    let k = (ANCHO / iw).max(CABECERA / ih);
+    let e = f.banner_encuadre / 100.0;
+    let tr = Transform::from_translate((ANCHO - iw * k) * e, (CABECERA - ih * k) * e).pre_scale(k, k);
+    let shader = Pattern::new((*img.pix).as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, 1.0, tr);
+    let base = p.t();
+    p.pm.fill_path(&caja, &Paint { shader, anti_alias: true, ..Default::default() }, FillRule::Winding, base, None);
+    let (c, a) = (mezcla(t.oscuro, 0, 0.5), f.banner_sombra / 100.0);
+    p.degradado(&caja, (0.0, 0.0), (ANCHO, 0.0), vec![parada(0.35, alfa(c, a)), parada(1.0, alfa(c, a * 0.35))]);
+}
+
+/// Miniatura de una escena con los colores de la ficha: sólo la mitad derecha, la más vistosa.
+pub fn miniatura_escena(f: &Ficha, id: &str, alto: u32) -> Option<Pixmap> {
+    let t = colores(f).t;
+    let esc = alto as f32 / CABECERA;
+    let mut pm = Pixmap::new((ANCHO * esc) as u32, alto)?;
+    let mut m = pm.as_mut();
+    let mut p = Pincel { pm: &mut m, esc };
+    match &f.banner_imagen {
+        Some(img) if id == "imagen" => banner(&mut p, img, f, &t),
+        _ => escena::dibujar(&mut p, id, &t),
+    }
+    let desde = (480.0 * esc) as i32;
+    pm.clone_rect(IntRect::from_xywh(desde, 0, pm.width() - desde as u32, alto)?)
+}
+
+/// Rueda de color: el ángulo es el tono y la distancia al centro, la saturación.
+pub fn rueda(lado: u32) -> Option<Pixmap> {
+    let mut pm = Pixmap::new(lado, lado)?;
+    let r = lado as f32 / 2.0;
+    for (i, px) in pm.pixels_mut().iter_mut().enumerate() {
+        let (x, y) = (i as u32 % lado, i as u32 / lado);
+        let (dx, dy) = (x as f32 + 0.5 - r, y as f32 + 0.5 - r);
+        let d = dx.hypot(dy);
+        let mut c = rgb(tema::de_hsv([dy.atan2(dx) / std::f32::consts::TAU, (d / r).min(1.0), 1.0]));
+        c.set_alpha((r - d).clamp(0.0, 1.0));
+        *px = c.premultiply().to_color_u8();
+    }
+    Some(pm)
+}
+
+/// Silueta de gato sentado mirando a la izquierda.
+fn gato(p: &mut Pincel, x: f32, y: f32, k: f32, c: Color) {
+    let t = p.t().pre_translate(x, y).pre_scale(k, k);
+    for d in [
+        "M17 36 C16 24 26 17 37 17 C48 17 53 25 52 33 C51 42 42 46 33 45 C25 45 18 43 17 36 Z",
+        "M23 25 L22 4 L37 18 Z",
+        "M36 18 L47 3 L51 27 Z",
+        "M32 40 C30 54 29 68 30 84 L26 110 L42 112 L46 94 C48 106 54 112 62 112 L82 112 C92 94 86 68 68 54 C58 46 53 40 51 30 Z",
+    ] {
+        p.pm.fill_path(&trazado(d), &liso(c), FillRule::Winding, t, None);
+    }
+    let s = Stroke { width: 8.5, line_cap: LineCap::Round, ..Default::default() };
+    p.pm.stroke_path(&trazado("M76 107 C102 112 112 92 101 76 C95 66 101 56 109 60"), &liso(c), &s, t, None);
+}
+
+/// Textos, paneles y retrato (sobre transparencia o sobre el fondo).
+pub fn frente(pm: &mut PixmapMut, esc: f32, f: &Ficha, d: &Disposicion, fu: &mut Fuentes) {
+    let c = colores(f);
+    let t = &c.t;
+    let f_tit = fu.buscar(&f.fuente_titulos);
+    // El nombre va claro, salvo que el cielo elegido también lo sea.
+    let detras = if f.escena() == "imagen" { 0 } else { mezcla(t.oscuro, t.medio, 0.4) };
+    let crema = tema::legible(mezcla(0xfdf5e0, t.acento, 0.08), detras, 4.0);
+    let contorno = if tema::luz(crema) > 0.3 { mezcla(t.oscuro, 0, 0.5) } else { mezcla(t.luna, 0xffffff, 0.5) };
+
+    // Medallón con el emblema.
+    let mut p = Pincel { pm, esc };
+    let (mx, my) = (122.0, 120.0);
+    p.halo(mx, my, 105.0, t.acento, 0.35);
+    p.rellenar(&circulo(mx, my, 66.0), rgb(mezcla(t.oscuro, 0x000000, 0.2)));
+    p.linea(&circulo(mx, my, 66.0), rgb(t.acento), 5.0);
+    p.linea(&circulo(mx, my, 57.0), alfa(t.acento, 0.6), 1.5);
+    p.figura(t.rellenos, t.lineas, (mx, my), 72.0, 0.0, rgb(mezcla(t.acento, t.luna, 0.45)));
+
+    // Nombre y subtítulo, con sombra para que se lean sobre la escena.
+    let total = d.nombre.alto() + d.subtitulo.alto();
+    let ny = (CABECERA - total) / 2.0 - 12.0;
+    let lema = tema::legible(mezcla(t.acento, 0xffffff, 0.55), detras, 3.5);
+    for (par, y, col) in [(&d.nombre, ny, crema), (&d.subtitulo, ny + d.nombre.alto() - 2.0, lema)] {
+        for (dx, dy) in [(0.0, 3.0), (2.0, 1.5), (-2.0, 1.5)] {
+            fu.dibujar(pm, esc, par, 212.0 + dx, y + dy, alfa(contorno, 0.6));
+        }
+        fu.dibujar(pm, esc, par, 212.0, y, rgb(col));
+    }
+
+    retrato(pm, esc, f, d.retrato, t);
+
+    for pa in &d.paneles {
+        let [x, y, w, h] = pa.caja;
+        let m = mezcla(t.medio, 0x000000, 0.12);
+        // El degradado se aleja del color del título, nunca se le acerca.
+        let extremo = if tema::luz(c.rotulo) > 0.3 { mezcla(m, 0, 0.3) } else { mezcla(m, 0xffffff, 0.3) };
+        let mut p = Pincel { pm, esc };
+        p.rellenar(&placa(x, y, w, h, 9.0), c.panel);
+        let banda = poligono(&[
+            (x + 9.0, y),
+            (x + w - 9.0, y),
+            (x + w, y + 9.0),
+            (x + w, y + BANDA),
+            (x, y + BANDA),
+            (x, y + 9.0),
+        ]);
+        p.degradado(&banda, (x, 0.0), (x + w, 0.0), vec![parada(0.0, rgb(extremo)), parada(1.0, rgb(m))]);
+        p.rellenar(&rect(x, y + BANDA, w, 2.5), rgb(t.acento));
+        p.linea(&placa(x, y, w, h, 9.0), rgb(mezcla(m, 0, 0.2)), 2.0);
+        p.figura(HUELLA, &[], (x + 24.0, y + BANDA / 2.0), 22.0, 0.0, rgb(mezcla(t.acento, 0xffffff, 0.25)));
+        for &v in &pa.vinetas {
+            p.figura(HUELLA, &[], v, 15.0, 0.0, rgb(t.acento));
+        }
+        let tit = fu.ajustar(pa.titulo, f_tit, 26.0, 12.0, w - 60.0);
+        fu.dibujar(pm, esc, &tit, x + 43.0, y + (BANDA - tit.alto()) / 2.0 - 1.0, rgb(c.rotulo));
+        if let Some(e) = &pa.extra {
+            let e = fu.ajustar(e, f_tit, 21.0, 12.0, 200.0);
+            let ex = x + w - PAD - e.lineas[0].ancho;
+            fu.dibujar(pm, esc, &e, ex, y + (BANDA - e.alto()) / 2.0 - 1.0, rgb(c.rotulo));
+        }
+        for (x, y, par, tinta) in &pa.cuerpo {
+            let col = match tinta {
+                Tinta::Normal => c.tinta,
+                Tinta::Suave => c.suave,
+                Tinta::Fuerte => c.fuerte,
+            };
+            fu.dibujar(pm, esc, par, *x, *y, rgb(col));
+        }
+    }
+
+    let mut p = Pincel { pm, esc };
+    for &(y, v) in &d.estrellas {
+        for i in 0..5u8 {
+            let e = estrella(d.estrellas_x + 17.0 + i as f32 * 34.0, y, 14.5);
+            if i < v {
+                p.rellenar(&e, rgb(t.acento));
+                p.linea(&e, rgb(mezcla(t.acento, 0, 0.45)), 1.4);
+            } else {
+                p.linea(&e, alfa(c.suave, 0.55), 1.4);
+            }
+        }
+    }
+
+    let pie = fu.ajustar("Ficha de rol de fans, inspirada en Warrior Cats de Erin Hunter", 0, 14.0, 10.0, 800.0);
+    let x = (ANCHO - pie.lineas[0].ancho) / 2.0;
+    fu.dibujar(pm, esc, &pie, x, d.alto - 43.0, rgb(c.suave));
+    fu.aliviar();
+}
+
+fn retrato(pm: &mut PixmapMut, esc: f32, f: &Ficha, [x, y, w, h]: [f32; 4], t: &Tema) {
+    let marco = placa(x, y, w, h, 16.0);
+    let mut p = Pincel { pm, esc };
+    p.degradado(&marco, (x, y), (x, y + h), vec![parada(0.0, rgb(t.oscuro)), parada(1.0, rgb(t.medio))]);
+    match &f.retrato {
+        Some(img) => {
+            // Encaje tipo «cover», con algo más de peso arriba, donde suele estar la cara.
+            let (iw, ih) = (img.pix.width() as f32, img.pix.height() as f32);
+            let k = (w / iw).max(h / ih);
+            let tr = Transform::from_translate(x + (w - iw * k) / 2.0, y + (h - ih * k) * 0.35).pre_scale(k, k);
+            let shader = Pattern::new((*img.pix).as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, 1.0, tr);
+            let pi = Paint { shader, anti_alias: true, ..Default::default() };
+            let base = p.t();
+            p.pm.fill_path(&marco, &pi, FillRule::Winding, base, None);
+        }
+        None => {
+            let centro = (x + w / 2.0, y + h / 2.0);
+            p.halo(centro.0, centro.1, 150.0, t.luna, 0.22);
+            let mut parte = |d: &[&str], c: u32| p.figura(d, &[], centro, 220.0, 0.0, rgb(c));
+            parte(
+                &["M18 12 L37 29 C45 26 55 26 63 29 L82 12 C88 32 87 46 85 56 C82 78 66 88 50 88 C34 88 18 78 15 56 C13 46 12 32 18 12 Z"],
+                mezcla(t.oscuro, 0, 0.35),
+            );
+            parte(
+                &["M26 53 C32 44 41 46 44 57 C36 61 29 59 26 53 Z", "M74 53 C68 44 59 46 56 57 C64 61 71 59 74 53 Z"],
+                t.acento,
+            );
+            parte(
+                &["M35 47 C37 51 37 55 35 59 C33 55 33 51 35 47 Z", "M65 47 C67 51 67 55 65 59 C63 55 63 51 65 47 Z"],
+                mezcla(t.oscuro, 0, 0.6),
+            );
+            parte(&["M46 67 L54 67 L50 72 Z"], mezcla(t.medio, t.acento, 0.4));
+        }
+    }
+    p.linea(&marco, rgb(mezcla(t.medio, 0, 0.35)), 8.0);
+    p.linea(&placa(x + 3.0, y + 3.0, w - 6.0, h - 6.0, 14.0), rgb(t.acento), 2.5);
+}
+
+/// Emblema del clan en su medallón, para la lista de personajes.
+pub fn emblema(id: &str, lado: u32) -> Option<Pixmap> {
+    let t = tema::buscar(id);
+    let mut pm = Pixmap::new(lado, lado)?;
+    let mut p = Pincel { pm: &mut pm.as_mut(), esc: lado as f32 / 100.0 };
+    p.rellenar(&circulo(50.0, 50.0, 48.0), rgb(t.oscuro));
+    p.linea(&circulo(50.0, 50.0, 46.0), rgb(t.acento), 4.0);
+    p.figura(t.rellenos, t.lineas, (50.0, 50.0), 56.0, 0.0, rgb(mezcla(t.acento, t.luna, 0.45)));
+    Some(pm)
+}
+
+/// Iconos de las pestañas, en blanco: la interfaz los tiñe según el tema.
+pub fn iconos(lado: u32) -> Vec<Pixmap> {
+    const ICONOS: &[(&[&str], &[&str])] = &[
+        // Personajes: lista
+        (&[], &["M14 22 L15 22", "M14 50 L15 50", "M14 78 L15 78", "M36 22 L88 22", "M36 50 L88 50", "M36 78 L88 78"]),
+        // Identidad: cara de gato
+        (&["M18 10 L37 28 C45 25 55 25 63 28 L82 10 C89 32 88 46 86 56 C83 78 66 90 50 90 C34 90 17 78 14 56 C12 46 11 32 18 10 Z"], &[]),
+        // Estadísticas: estrella
+        (&["M50 4 L64 35 L97 38 L72 60 L80 93 L50 75 L20 93 L28 60 L3 38 L36 35 Z"], &[]),
+        // Habilidades: zarpazo
+        (
+            &[
+                "M22 6 C40 38 38 66 12 96 C22 62 24 36 22 6 Z",
+                "M50 2 C70 38 68 68 42 100 C52 64 54 36 50 2 Z",
+                "M78 6 C96 38 94 66 68 96 C78 62 80 36 78 6 Z",
+            ],
+            &[],
+        ),
+        // Gustos: corazón
+        (&["M50 90 C18 66 6 48 8 32 C10 12 36 6 50 28 C64 6 90 12 92 32 C94 48 82 66 50 90 Z"], &[]),
+        // Apariencia: ojo felino
+        (&["M50 26 C61 42 61 58 50 74 C39 58 39 42 50 26 Z"], &["M6 50 C26 16 74 16 94 50 C74 84 26 84 6 50 Z"]),
+        // Historia: libro abierto
+        (&[], &["M50 26 C38 16 22 16 8 20 L8 80 C22 76 38 76 50 86 C62 76 78 76 92 80 L92 20 C78 16 62 16 50 26 Z", "M50 26 L50 84"]),
+        // Imágenes: cuadro
+        (&["M20 76 L42 44 L56 62 L66 50 L82 76 Z", "M68 28 C58 28 58 42 68 42 C78 42 78 28 68 28 Z"], &["M8 14 L92 14 L92 86 L8 86 Z"]),
+        // Estilo: pluma
+        (&["M92 6 C52 6 22 34 26 72 C66 78 94 48 92 6 Z"], &["M8 94 L34 64"]),
+        // Ventana
+        (&["M10 16 L90 16 L90 36 L10 36 Z"], &["M8 14 L92 14 L92 86 L8 86 Z"]),
+    ];
+    let dibujar = |(r, l): &(&[&str], &[&str])| {
+        let mut pm = Pixmap::new(lado, lado)?;
+        Pincel { pm: &mut pm.as_mut(), esc: lado as f32 / 100.0 }.figura(r, l, (50.0, 50.0), 92.0, 0.0, Color::WHITE);
+        Some(pm)
+    };
+    ICONOS.iter().filter_map(dibujar).collect()
+}
+
+pub fn stickers<'a>(pm: &mut PixmapMut, esc: f32, lista: impl Iterator<Item = &'a Sticker>) {
+    for s in lista {
+        let (iw, ih) = (s.imagen.pix.width() as f32, s.imagen.pix.height() as f32);
+        let k = s.ancho / iw * esc;
+        let t = Transform::from_translate(s.x * esc, s.y * esc)
+            .pre_concat(Transform::from_rotate(s.giro))
+            .pre_scale(k, k)
+            .pre_translate(-iw / 2.0, -ih / 2.0);
+        let pintura = PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() };
+        pm.draw_pixmap(0, 0, (*s.imagen.pix).as_ref(), &pintura, t, None);
+    }
+}
+
+/// Dibuja la ficha completa en un único lienzo (para exportar).
+pub fn completa(f: &Ficha, fu: &mut Fuentes, esc: f32) -> Result<Pixmap, String> {
+    let d = disponer(f, fu);
+    let alto = (d.alto * esc).round() as u32;
+    let mut pm = Pixmap::new((ANCHO * esc) as u32, alto).ok_or("La ficha es demasiado grande")?;
+    let mut m = pm.as_mut();
+    fondo(&mut m, esc, f, &d);
+    stickers(&mut m, esc, f.stickers.iter().filter(|s| s.detras));
+    frente(&mut m, esc, f, &d, fu);
+    stickers(&mut m, esc, f.stickers.iter().filter(|s| !s.detras));
+    Ok(pm)
+}
+
+/// Capas ya dibujadas de la vista previa: mover un sticker sólo recompone, no redibuja texto.
+pub struct Capas {
+    fondo: Pixmap,
+    frente: Pixmap,
+    pub esc: f32,
+    pub alto: f32,
+}
+
+impl Capas {
+    pub fn new(f: &Ficha, fu: &mut Fuentes, ancho_px: u32) -> Option<Self> {
+        let d = disponer(f, fu);
+        let esc = ancho_px as f32 / ANCHO;
+        let alto = (d.alto * esc).round() as u32;
+        let (mut a, mut b) = (Pixmap::new(ancho_px, alto)?, Pixmap::new(ancho_px, alto)?);
+        fondo(&mut a.as_mut(), esc, f, &d);
+        frente(&mut b.as_mut(), esc, f, &d, fu);
+        Some(Self { fondo: a, frente: b, esc, alto: d.alto })
+    }
+    pub fn tam(&self) -> (u32, u32) {
+        (self.fondo.width(), self.fondo.height())
+    }
+    /// `destino` debe ser RGBA de exactamente `tam()`.
+    pub fn componer(&self, f: &Ficha, destino: &mut [u8]) {
+        destino.copy_from_slice(self.fondo.data());
+        let (w, h) = self.tam();
+        let Some(mut pm) = PixmapMut::from_bytes(destino, w, h) else { return };
+        stickers(&mut pm, self.esc, f.stickers.iter().filter(|s| s.detras));
+        pm.draw_pixmap(0, 0, self.frente.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+        stickers(&mut pm, self.esc, f.stickers.iter().filter(|s| !s.detras));
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    /// Genera el icono de la app: MUESTRAS=carpeta cargo test icono
+    #[test]
+    fn icono() {
+        let Some(dir) = std::env::var_os("MUESTRAS") else { return };
+        for lado in [256u32, 64, 48, 32, 16] {
+            let mut pm = Pixmap::new(lado, lado).unwrap();
+            let mut m = pm.as_mut();
+            let mut p = Pincel { pm: &mut m, esc: lado as f32 / 100.0 };
+            let t = tema::buscar("trueno");
+            p.rellenar(&circulo(50.0, 50.0, 48.0), rgb(t.medio));
+            p.linea(&circulo(50.0, 50.0, 45.0), rgb(t.acento), 5.0);
+            p.figura(HUELLA, &[], (50.0, 50.0), 72.0, 0.0, rgb(t.luna));
+            pm.save_png(std::path::Path::new(&dir).join(format!("icono{lado}.png"))).unwrap();
+        }
+    }
+}
