@@ -149,6 +149,13 @@ pub const COLORES: [&str; 6] =
     ["Títulos y marcos", "Cielo y fondos", "Detalles y estrellas", "Luna y brillos", "Papel", "Texto"];
 pub const PAPEL: usize = 4;
 
+/// Encuadre inicial del retrato: llena el marco, centrado y con algo más de peso arriba (la cara).
+pub const RETRATO_ZOOM: f32 = 100.0;
+pub const RETRATO_X: f32 = 50.0;
+pub const RETRATO_Y: f32 = 35.0;
+pub const ZOOM_MIN: f32 = 30.0;
+pub const ZOOM_MAX: f32 = 500.0;
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ficha {
@@ -182,6 +189,10 @@ pub struct Ficha {
     pub tam_texto: u32,
     pub fuentes_propias: Vec<FuentePropia>,
     pub retrato: Option<Imagen>,
+    /// Encuadre del retrato: tamaño en % (100 = llena el marco) y posición 0 a 100 en cada eje.
+    pub retrato_zoom: f32,
+    pub retrato_x: f32,
+    pub retrato_y: f32,
     /// Retrato reducido para la lista de personajes.
     pub mini: Option<Imagen>,
     pub stickers: Vec<Sticker>,
@@ -220,6 +231,9 @@ impl Default for Ficha {
             tam_texto: 21,
             fuentes_propias: vec![],
             retrato: None,
+            retrato_zoom: RETRATO_ZOOM,
+            retrato_x: RETRATO_X,
+            retrato_y: RETRATO_Y,
             mini: None,
             stickers: vec![],
         }
@@ -269,6 +283,9 @@ impl Ficha {
         f.colores.iter_mut().flatten().for_each(|c| *c &= 0xff_ffff);
         f.banner_encuadre = f.banner_encuadre.clamp(0.0, 100.0);
         f.banner_sombra = f.banner_sombra.clamp(0.0, 100.0);
+        f.retrato_zoom = f.retrato_zoom.clamp(ZOOM_MIN, ZOOM_MAX);
+        f.retrato_x = f.retrato_x.clamp(0.0, 100.0);
+        f.retrato_y = f.retrato_y.clamp(0.0, 100.0);
         for s in &mut f.stickers {
             s.ancho = s.ancho.clamp(20.0, 1000.0);
         }
@@ -304,6 +321,13 @@ mod pruebas {
         assert_eq!(g.stickers[0].imagen.pix.data(), f.stickers[0].imagen.pix.data());
         assert!(g.escena() == "imagen" && g.banner_imagen.is_some() && g.colores == f.colores);
         assert!(g.retrato.is_some() && g.stickers[0].detras);
+        assert_eq!((g.retrato_zoom, g.retrato_x, g.retrato_y), (RETRATO_ZOOM, RETRATO_X, RETRATO_Y));
+        // Un archivo editado a mano no puede dejar el encuadre fuera de rango.
+        let mut v: serde_json::Value = serde_json::from_slice(&f.a_json().unwrap()).unwrap();
+        v["retrato_zoom"] = 9000.into();
+        v["retrato_x"] = (-5).into();
+        let r = Ficha::desde_json(&serde_json::to_vec(&v).unwrap()).unwrap();
+        assert_eq!((r.retrato_zoom, r.retrato_x), (ZOOM_MAX, 0.0));
         assert!(Ficha::desde_json(b"{}").is_ok());
         assert!(Ficha::desde_json(b"hola").is_err());
     }

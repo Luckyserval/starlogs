@@ -531,10 +531,11 @@ fn retrato(pm: &mut PixmapMut, esc: f32, f: &Ficha, [x, y, w, h]: [f32; 4], t: &
     p.degradado(&marco, (x, y), (x, y + h), vec![parada(0.0, rgb(t.oscuro)), parada(1.0, rgb(t.medio))]);
     match &f.retrato {
         Some(img) => {
-            // Encaje tipo «cover», con algo más de peso arriba, donde suele estar la cara.
+            // Al 100 % llena el marco («cover»); la posición elige qué parte queda a la vista.
             let (iw, ih) = (img.pix.width() as f32, img.pix.height() as f32);
-            let k = (w / iw).max(h / ih);
-            let tr = Transform::from_translate(x + (w - iw * k) / 2.0, y + (h - ih * k) * 0.35).pre_scale(k, k);
+            let k = (w / iw).max(h / ih) * f.retrato_zoom / 100.0;
+            let (px, py) = (f.retrato_x / 100.0, f.retrato_y / 100.0);
+            let tr = Transform::from_translate(x + (w - iw * k) * px, y + (h - ih * k) * py).pre_scale(k, k);
             let shader = Pattern::new((*img.pix).as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, 1.0, tr);
             let pi = Paint { shader, anti_alias: true, ..Default::default() };
             let base = p.t();
@@ -645,6 +646,8 @@ pub struct Capas {
     frente: Pixmap,
     pub esc: f32,
     pub alto: f32,
+    /// Marco del retrato (x, y, ancho, alto) en unidades lógicas.
+    pub retrato: [f32; 4],
 }
 
 impl Capas {
@@ -655,7 +658,7 @@ impl Capas {
         let (mut a, mut b) = (Pixmap::new(ancho_px, alto)?, Pixmap::new(ancho_px, alto)?);
         fondo(&mut a.as_mut(), esc, f, &d);
         frente(&mut b.as_mut(), esc, f, &d, fu);
-        Some(Self { fondo: a, frente: b, esc, alto: d.alto })
+        Some(Self { fondo: a, frente: b, esc, alto: d.alto, retrato: d.retrato })
     }
     pub fn tam(&self) -> (u32, u32) {
         (self.fondo.width(), self.fondo.height())

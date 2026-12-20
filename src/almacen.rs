@@ -21,11 +21,13 @@ pub struct Ajustes {
     /// Tema de la ventana.
     pub tema: String,
     pub ultimo: String,
+    /// Al abrir, consultar en GitHub si hay una versión nueva.
+    pub buscar_versiones: bool,
 }
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { claro: false, tema: "trueno".into(), ultimo: String::new() }
+        Self { claro: false, tema: "trueno".into(), ultimo: String::new(), buscar_versiones: true }
     }
 }
 

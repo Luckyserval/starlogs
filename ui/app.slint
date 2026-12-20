@@ -18,6 +18,13 @@ export global Datos {
     in property <bool> banner-propio;
     in-out property <float> banner-encuadre: 50;
     in-out property <float> banner-sombra: 45;
+    // Encuadre del retrato; `retrato-marco` es ancho / alto del marco en la ficha.
+    in property <image> retrato-vista;
+    in property <float> retrato-marco: 0.75;
+    in-out property <float> retrato-zoom: 100;
+    in-out property <float> retrato-x: 50;
+    in-out property <float> retrato-y: 35;
+    callback centrar-retrato();
     in property <[ColorFila]> colores;
     in property <image> rueda;
     in-out property <int> color-elegido;
@@ -69,6 +76,15 @@ export global Datos {
     in property <image> vista;
     in property <float> vista-alto: 1180;
     in property <string> aviso;
+    // Versión instalada y, si hay, una más nueva publicada en GitHub.
+    in property <string> version;
+    in-out property <string> version-nueva;
+    in-out property <bool> buscar-versiones: true;
+    in property <bool> actualizando;
+    callback actualizar();
+    callback instalar(string);
+    callback buscar-version();
+    callback cambio-busqueda();
     in property <bool> aviso-error;
 
     in-out property <int> elegido: -1;
@@ -457,6 +473,64 @@ component Pestana inherits Rectangle {
     tp := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+/// La imagen entera con el recuadro de lo que se ve en la ficha; se arrastra para mover el recorte.
+component Recortador inherits Rectangle {
+    // Proporciones de la imagen y del marco, y fracción visible de la imagen en cada eje.
+    property <float> img: Datos.retrato-vista.width / max(1, Datos.retrato-vista.height);
+    property <float> a: Datos.retrato-marco / max(0.01, img);
+    property <float> acerca: Datos.retrato-zoom / 100;
+    property <float> vw: a >= 1 ? 1 / acerca : a / acerca;
+    property <float> vh: a >= 1 ? 1 / (a * acerca) : 1 / acerca;
+    // Imagen encajada en la caja.
+    property <length> dw: min(self.width, self.height * img);
+    property <length> dh: dw / img;
+    property <length> ox: (self.width - dw) / 2;
+    property <length> oy: (self.height - dh) / 2;
+    // Recuadro visible.
+    property <length> rx: ox + dw * (1 - vw) * Datos.retrato-x / 100;
+    property <length> ry: oy + dh * (1 - vh) * Datos.retrato-y / 100;
+    property <length> rw: dw * vw;
+    property <length> rh: dh * vh;
+    property <float> x0;
+    property <float> y0;
+    height: 220px;
+    border-radius: 6px;
+    background: Tono.tarjeta;
+    clip: true;
+    Image { x: ox; y: oy; width: dw; height: dh; source: Datos.retrato-vista; image-fit: fill; }
+    // Sombra fuera del recorte.
+    Rectangle { x: 0; y: 0; width: root.width; height: max(0px, ry); background: #000000a0; }
+    Rectangle { x: 0; y: ry + rh; width: root.width; height: max(0px, root.height - ry - rh); background: #000000a0; }
+    Rectangle { x: 0; y: max(0px, ry); width: max(0px, rx); height: min(rh, root.height); background: #000000a0; }
+    Rectangle { x: rx + rw; y: max(0px, ry); width: max(0px, root.width - rx - rw); height: min(rh, root.height); background: #000000a0; }
+    Rectangle { x: rx; y: ry; width: rw; height: rh; border-width: 2px; border-color: Tono.acento; border-radius: 3px; }
+    TouchArea {
+        mouse-cursor: move;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.x0 = Datos.retrato-x;
+                root.y0 = Datos.retrato-y;
+            }
+        }
+        moved => {
+            // Lo que se arrastra en la caja, pasado a la escala de 0 a 100 de cada eje.
+            if (abs(1 - root.vw) > 0.001) {
+                Datos.retrato-x = clamp(root.x0 + (self.mouse-x - self.pressed-x) / root.dw / (1 - root.vw) * 100, 0, 100);
+            }
+            if (abs(1 - root.vh) > 0.001) {
+                Datos.retrato-y = clamp(root.y0 + (self.mouse-y - self.pressed-y) / root.dh / (1 - root.vh) * 100, 0, 100);
+            }
+            Datos.cambio();
+        }
+        scroll-event(e) => {
+            // Cuanto más gira la rueda, más acerca (una muesca ≈ 10-25 %).
+            Datos.retrato-zoom = clamp(Datos.retrato-zoom * pow(1.002, clamp(e.delta-y / 1px, -300, 300)), 30, 500);
+            Datos.cambio();
+            accept
+        }
+    }
+}
+
 // ───────────── Páginas del formulario ─────────────
 
 component PagIdentidad inherits VerticalLayout {
@@ -480,7 +554,16 @@ component PagIdentidad inherits VerticalLayout {
         alignment: start;
         Boton { text: Datos.tiene-retrato ? "Cambiar imagen…" : "Cargar imagen…"; clicked => { Datos.cargar-retrato(); } }
         if Datos.tiene-retrato: Boton { text: "Quitar"; clicked => { Datos.quitar-retrato(); } }
+        if Datos.tiene-retrato: Boton { text: "Restablecer encuadre"; clicked => { Datos.centrar-retrato(); } }
     }
+    if Datos.tiene-retrato: Recortador { }
+    if Datos.tiene-retrato: Rotulo { text: "Tamaño: " + round(Datos.retrato-zoom) + " %"; }
+    if Datos.tiene-retrato: Deslizador { minimum: 30; maximum: 500; value <=> Datos.retrato-zoom; changed-by-user => { Datos.cambio(); } }
+    if Datos.tiene-retrato: Rotulo { text: "Horizontal"; }
+    if Datos.tiene-retrato: Deslizador { minimum: 0; maximum: 100; value <=> Datos.retrato-x; changed-by-user => { Datos.cambio(); } }
+    if Datos.tiene-retrato: Rotulo { text: "Vertical"; }
+    if Datos.tiene-retrato: Deslizador { minimum: 0; maximum: 100; value <=> Datos.retrato-y; changed-by-user => { Datos.cambio(); } }
+    if Datos.tiene-retrato: Ayuda { text: "Arrastra el recuadro para elegir qué parte se ve y usa la rueda del ratón o «Tamaño» para acercar o alejar."; }
 }
 
 component PagStats inherits VerticalLayout {
@@ -601,6 +684,15 @@ component PagVentana inherits VerticalLayout {
         Text { x: 70px; width: parent.width - 110px; text: t.nombre; color: #f6efdf; font-family: Tono.titulo; font-size: 16px; overflow: elide; }
         if Tono.elegido == n: Text { x: parent.width - 34px; text: "✓"; color: t.acento; font-size: 20px; font-family: "Segoe UI Symbol"; }
         tv := TouchArea { mouse-cursor: pointer; clicked => { Tono.elegido = n; Tono.cambio(); } }
+    }
+    Rectangle { height: 6px; }
+    Seccion { text: "Actualizaciones"; }
+    Ayuda { text: "Versión instalada: " + Datos.version + ". La app consulta en GitHub si hay una versión nueva y te pregunta antes de instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan."; }
+    Interruptor { text: "Buscar versiones nuevas al abrir"; checked <=> Datos.buscar-versiones; toggled => { Datos.cambio-busqueda(); } }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Boton { text: "Buscar ahora"; clicked => { Datos.buscar-version(); } }
     }
 }
 
@@ -1034,6 +1126,19 @@ export component App inherits Window {
                     }
                 }
                 Visor { horizontal-stretch: 1; tocado => { teclas.focus(); } }
+            }
+            if Datos.version-nueva != "": Rectangle {
+                height: 40px;
+                background: Tono.elegida;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 8px;
+                    spacing: 8px;
+                    Text { text: "✨ Hay una versión nueva: " + Datos.version-nueva + " (tienes la " + Datos.version + ")"; color: Tono.texto; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0; }
+                    if !Datos.actualizando: VerticalLayout { alignment: center; Boton { text: "Actualizar ahora"; principal: true; clicked => { Datos.actualizar(); } } }
+                    if !Datos.actualizando: VerticalLayout { alignment: center; Boton { text: "Más tarde"; clicked => { Datos.version-nueva = ""; } } }
+                    if Datos.actualizando: Text { text: "Descargando…"; color: Tono.suave; font-size: 13px; vertical-alignment: center; }
+                }
             }
             Rectangle {
                 height: 26px;

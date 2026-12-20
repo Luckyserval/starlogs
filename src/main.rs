@@ -4,6 +4,7 @@
 //! La interfaz (Slint, render por software) sólo se redibuja cuando algo cambia; la ficha la
 //! dibuja `dibujo` y se muestra como una imagen, la misma que luego se exporta.
 
+mod actualizar;
 mod almacen;
 mod dibujo;
 mod exportar;
@@ -126,6 +127,9 @@ impl Ctx {
         }
         f.banner_encuadre = d.get_banner_encuadre();
         f.banner_sombra = d.get_banner_sombra();
+        f.retrato_zoom = d.get_retrato_zoom().clamp(modelo::ZOOM_MIN, modelo::ZOOM_MAX);
+        f.retrato_x = d.get_retrato_x().clamp(0.0, 100.0);
+        f.retrato_y = d.get_retrato_y().clamp(0.0, 100.0);
         f.fuente_nombre = d.get_fuente_nombre().into();
         f.fuente_titulos = d.get_fuente_titulos().into();
         f.fuente_texto = d.get_fuente_texto().into();
@@ -163,6 +167,7 @@ impl Ctx {
             d.set_tam_texto(f.tam_texto as i32);
             d.set_tiene_retrato(f.retrato.is_some());
         }
+        self.mostrar_retrato();
         self.mostrar_fuentes();
         self.mostrar_tema();
         self.mostrar_stats();
@@ -271,6 +276,19 @@ impl Ctx {
         self.cambio();
     }
 
+    /// Encuadre e imagen del recortador del retrato.
+    fn mostrar_retrato(&self) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let e = self.e.borrow();
+        let f = &e.ficha;
+        d.set_retrato_zoom(f.retrato_zoom);
+        d.set_retrato_x(f.retrato_x);
+        d.set_retrato_y(f.retrato_y);
+        let vista = f.retrato.as_ref().and_then(|i| i.miniatura(420)).map(|m| a_slint(&m.pix));
+        d.set_retrato_vista(vista.unwrap_or_default());
+    }
+
     fn mostrar_stats(&self) {
         let e = self.e.borrow();
         let filas: Vec<_> =
@@ -337,6 +355,10 @@ impl Ctx {
             *capas = Capas::new(ficha, fuentes, *ancho_px);
         }
         self.recomponer();
+        if let Some(c) = &self.e.borrow().capas {
+            let [.., w, h] = c.retrato;
+            self.app().global::<Datos>().set_retrato_marco(w / h);
+        }
         // Las miniaturas sólo hacen falta con la pestaña Estilo abierta.
         if self.app().get_pagina() == PAG_ESTILO {
             self.mostrar_banners();
@@ -543,6 +565,38 @@ impl Ctx {
     }
 }
 
+/// Consulta la última versión en segundo plano. Al abrir (`a_mano` falso) sólo avisa si hay
+/// una nueva; con el botón también dice si ya está al día o si no se pudo consultar.
+fn buscar_version(app: &App, a_mano: bool) {
+    let w = app.as_weak();
+    if a_mano {
+        let d = app.global::<Datos>();
+        d.set_aviso_error(false);
+        d.set_aviso("Buscando actualizaciones…".into());
+    }
+    std::thread::spawn(move || {
+        let ultima = actualizar::ultima().map(|v| v.numero);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = w.upgrade() else { return };
+            let d = app.global::<Datos>();
+            match ultima {
+                Some(v) if actualizar::es_mas_nueva(&v, actualizar::ACTUAL) => {
+                    d.set_version_nueva(v.into());
+                    if a_mano {
+                        d.set_aviso("".into());
+                    }
+                }
+                Some(_) if a_mano => d.set_aviso(format!("Ya tienes la última versión ({}).", actualizar::ACTUAL).into()),
+                None if a_mano => {
+                    d.set_aviso_error(true);
+                    d.set_aviso("No se pudo consultar GitHub. Revisa la conexión a internet.".into());
+                }
+                _ => {}
+            }
+        });
+    });
+}
+
 /// Conecta un callback de `Datos` con el contexto.
 macro_rules! al {
     ($d:ident, $c:ident, $m:ident, $f:expr) => {{
@@ -713,18 +767,30 @@ fn conectar(c: &C) {
                 let f = &mut c.e.borrow_mut().ficha;
                 f.mini = i.miniatura(88);
                 f.retrato = Some(i);
+                // Imagen nueva: encuadre desde cero.
+                (f.retrato_zoom, f.retrato_x, f.retrato_y) = (modelo::RETRATO_ZOOM, modelo::RETRATO_X, modelo::RETRATO_Y);
             }
+            c.mostrar_retrato();
             c.app().global::<Datos>().set_tiene_retrato(true);
             c.cambio();
         }
         Some(Err(m)) => c.aviso(Err(m)),
         None => {}
     });
+    al!(d, c, on_centrar_retrato, move || {
+        {
+            let f = &mut c.e.borrow_mut().ficha;
+            (f.retrato_zoom, f.retrato_x, f.retrato_y) = (modelo::RETRATO_ZOOM, modelo::RETRATO_X, modelo::RETRATO_Y);
+        }
+        c.mostrar_retrato();
+        c.cambio();
+    });
     al!(d, c, on_quitar_retrato, move || {
         {
             let f = &mut c.e.borrow_mut().ficha;
             (f.retrato, f.mini) = (None, None);
         }
+        c.mostrar_retrato();
         c.app().global::<Datos>().set_tiene_retrato(false);
         c.cambio();
     });
@@ -908,6 +974,51 @@ fn conectar(c: &C) {
         let e = c.e.borrow();
         e.almacen.guardar_ajustes(&e.ajustes);
     });
+    al!(d, c, on_actualizar, move || {
+        // Se guarda antes de bajar nada; el nuevo exe abre el mismo personaje.
+        c.leer();
+        c.guardar();
+        let app = c.app();
+        let d = app.global::<Datos>();
+        d.set_actualizando(true);
+        d.set_aviso_error(false);
+        d.set_aviso(format!("Descargando la versión {}…", d.get_version_nueva()).into());
+        let w = app.as_weak();
+        std::thread::spawn(move || {
+            let r = actualizar::descargar();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(app) = w.upgrade() else { return };
+                let d = app.global::<Datos>();
+                match r {
+                    Ok(nuevo) => d.invoke_instalar(nuevo.to_string_lossy().as_ref().into()),
+                    Err(m) => {
+                        d.set_actualizando(false);
+                        d.set_aviso_error(true);
+                        d.set_aviso(m.into());
+                    }
+                }
+            });
+        });
+    });
+    al!(d, c, on_instalar, move |ruta| {
+        c.leer();
+        c.guardar();
+        match actualizar::instalar(std::path::Path::new(ruta.as_str())) {
+            Ok(()) => {
+                let _ = slint::quit_event_loop();
+            }
+            Err(m) => {
+                c.app().global::<Datos>().set_actualizando(false);
+                c.aviso(Err(m));
+            }
+        }
+    });
+    al!(d, c, on_buscar_version, move || buscar_version(&c.app(), true));
+    al!(d, c, on_cambio_busqueda, move || {
+        let mut e = c.e.borrow_mut();
+        e.ajustes.buscar_versiones = c.app().global::<Datos>().get_buscar_versiones();
+        e.almacen.guardar_ajustes(&e.ajustes);
+    });
     al!(d, c, on_exportar_png, move || c.exportar("png", exportar::png));
     al!(d, c, on_exportar_pdf, move || c.exportar("pdf", exportar::pdf));
     al!(d, c, on_copiar_imagen, move || c.copiar_imagen());
@@ -1040,8 +1151,14 @@ fn main() -> Result<(), slint::PlatformError> {
         guardado: Timer::default(),
         vista: Timer::default(),
     });
+    actualizar::limpiar();
     conectar(&c);
     c.mostrar();
+    d.set_version(actualizar::ACTUAL.into());
+    d.set_buscar_versiones(c.e.borrow().ajustes.buscar_versiones);
+    if c.e.borrow().ajustes.buscar_versiones {
+        buscar_version(&app, false);
+    }
     c.guardar(); // una ficha recibida como argumento entra a la lista de inmediato
     let r = app.run();
     c.guardar();
