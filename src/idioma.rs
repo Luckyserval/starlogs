@@ -107,6 +107,8 @@ mod pruebas {
         let listas = listas.chain(crate::tema::RAZAS.iter().copied()).chain(crate::tema::RAZAS_GRANDES.iter().copied());
         let listas = listas.chain([crate::tema::TITULO_GRANDES]).chain(crate::dibujo::ESCENAS.iter().copied());
         let listas = listas.chain(crate::modelo::COLORES).chain(["Imagen propia", crate::plataforma::PEGAR]);
+        let ventana = crate::ventana::TEMAS.iter().chain(crate::ventana::ACABADOS).map(|(_, n)| *n);
+        let listas = listas.chain(ventana);
         for t in listas {
             if !tabla.contains_key(t) {
                 faltan.push(t.to_string());

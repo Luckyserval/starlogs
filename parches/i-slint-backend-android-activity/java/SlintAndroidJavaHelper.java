@@ -216,12 +216,12 @@ class SlintInputView extends View {
             // finishComposingText() drops the composing span without a replace(), so the preedit
             // that Slint still shows is only cleared by a full update.
             if (mHasPreedit || hasPreedit) {
-                update();
-            } else {
-                mCursorPosition = cursorPosition;
-                mAnchorPosition = anchorPosition;
-                SlintAndroidJavaHelper.updateSelection(cursorPosition, anchorPosition);
+                update(); // also tells the input method
+                return;
             }
+            mCursorPosition = cursorPosition;
+            mAnchorPosition = anchorPosition;
+            SlintAndroidJavaHelper.updateSelection(cursorPosition, anchorPosition);
             notifyIme(composingStart, composingEnd);
         }
     }
@@ -280,7 +280,10 @@ class SlintInputView extends View {
 
             @Override
             public ExtractedText getExtractedText(ExtractedTextRequest request, int flags) {
-                mExtractRequest = (flags & GET_EXTRACTED_TEXT_MONITOR) != 0 ? request : null;
+                // Like TextView: a later one-off request doesn't stop the monitoring.
+                if ((flags & GET_EXTRACTED_TEXT_MONITOR) != 0) {
+                    mExtractRequest = request;
+                }
                 return extractedText();
             }
 

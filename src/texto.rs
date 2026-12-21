@@ -48,6 +48,62 @@ pub struct Fuentes {
     trazos: HashMap<(usize, u16), Option<Path>>,
     /// Emojis en mapa de bits (CBDT, los de Android), ya decodificados.
     mapas: HashMap<(usize, u16), Option<(Pixmap, MapaBits)>>,
+    /// Letras ya rasterizadas: se dibujan una vez y después sólo se copian.
+    letras: HashMap<ClaveLetra, Option<Letra>>,
+}
+
+/// Fuente, glifo, tamaño en píxeles (bits del f32), negrita y posición dentro del píxel en
+/// cuartos, para que las letras queden donde caerían igual sin el caché.
+type ClaveLetra = (usize, u16, u32, bool, u8, u8);
+
+/// Cobertura (0-255) de una letra y dónde queda su esquina respecto del píxel de origen.
+struct Letra {
+    mascara: Mask,
+    x: i32,
+    y: i32,
+}
+
+/// Cuartos de píxel: la parte entera y el cuarto (0-3) más cercano.
+fn cuartos(v: f32) -> (i32, u8) {
+    let q = (v * 4.0).round() as i64;
+    (q.div_euclid(4) as i32, q.rem_euclid(4) as u8)
+}
+
+/// a·b/255 redondeado.
+fn por(a: u32, b: u32) -> u32 {
+    let x = a * b + 128;
+    (x + (x >> 8)) >> 8
+}
+
+/// Pinta `color` a través de la máscara, con la esquina en (x, y), sobre píxeles premultiplicados.
+fn estampar(pm: &mut PixmapMut, m: &Mask, x: i32, y: i32, color: PremultipliedColorU8) {
+    let (w, h) = (pm.width() as i32, pm.height() as i32);
+    let (mw, mh) = (m.width() as i32, m.height() as i32);
+    let (x0, y0, x1, y1) = (x.max(0), y.max(0), (x + mw).min(w), (y + mh).min(h));
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let [r, g, b, a] = [color.red(), color.green(), color.blue(), color.alpha()].map(u32::from);
+    let datos = pm.data_mut();
+    let cob = m.data();
+    for py in y0..y1 {
+        let fila = ((py - y) * mw) as usize;
+        let destino = (py * w) as usize * 4;
+        for px in x0..x1 {
+            let c = cob[fila + (px - x) as usize] as u32;
+            if c == 0 {
+                continue;
+            }
+            let sa = por(a, c);
+            let i = destino + px as usize * 4;
+            let d = &mut datos[i..i + 4];
+            let resto = 255 - sa;
+            d[0] = (por(r, c) + por(d[0] as u32, resto)) as u8;
+            d[1] = (por(g, c) + por(d[1] as u32, resto)) as u8;
+            d[2] = (por(b, c) + por(d[2] as u32, resto)) as u8;
+            d[3] = (sa + por(d[3] as u32, resto)) as u8;
+        }
+    }
 }
 
 /// Ubicación de un emoji en mapa de bits respecto de su origen, en píxeles de `ppem`.
@@ -100,7 +156,7 @@ impl Fuentes {
             .collect();
         let rutas_sistema = crate::plataforma::fuentes_sistema();
         let sistema = vec![None; rutas_sistema.len()];
-        Self { lista, rutas_sistema, sistema, trazos: HashMap::new(), mapas: HashMap::new() }
+        Self { lista, rutas_sistema, sistema, trazos: HashMap::new(), mapas: HashMap::new(), letras: HashMap::new() }
     }
 
     /// Agrega una fuente del usuario. Vive hasta cerrar la app (se cargan muy pocas).
@@ -313,8 +369,7 @@ impl Fuentes {
 
     /// Dibuja el párrafo con esquina superior izquierda en (x, y), en unidades lógicas.
     pub fn dibujar(&mut self, pm: &mut PixmapMut, esc: f32, p: &Parrafo, x: f32, y: f32, color: Color) {
-        let mut pintura = Paint { anti_alias: true, ..Default::default() };
-        pintura.set_color(color);
+        let pintura_color = color.premultiply().to_color_u8();
         for (n, l) in p.lineas.iter().enumerate() {
             let base = y + n as f32 * p.interlinea() + p.tam * 0.95;
             for g in &l.glifos {
@@ -329,7 +384,6 @@ impl Fuentes {
                     }
                     continue;
                 }
-                let t = Transform::from_row(k, 0.0, 0.0, -k, gx, gy);
                 if self.trazo(g.fuente, g.id).is_none() {
                     if let Some((img, m)) = self.mapa(g.fuente, g.id) {
                         let s = p.tam * esc / m.ppem;
@@ -339,12 +393,17 @@ impl Fuentes {
                     }
                     continue;
                 }
-                if let Some(tr) = self.trazo(g.fuente, g.id) {
-                    pm.fill_path(tr, &pintura, FillRule::Winding, t, None);
-                    if g.negrita {
-                        let s = Stroke { width: 0.035 * p.tam * esc / k, ..Default::default() };
-                        pm.stroke_path(tr, &pintura, &s, t, None);
-                    }
+                let (ix, qx) = cuartos(gx);
+                let (iy, qy) = cuartos(gy);
+                let clave = (g.fuente, g.id, (p.tam * esc).to_bits(), g.negrita, qx, qy);
+                if !self.letras.contains_key(&clave) {
+                    let (qx, qy) = (qx as f32 / 4.0, qy as f32 / 4.0);
+                    let negrita = g.negrita.then(|| 0.035 * p.tam * esc);
+                    let letra = self.trazo(g.fuente, g.id).and_then(|tr| rasterizar(tr, k, qx, qy, negrita));
+                    self.letras.insert(clave, letra);
+                }
+                if let Some(l) = &self.letras[&clave] {
+                    estampar(pm, &l.mascara, ix + l.x, iy + l.y, pintura_color);
                 }
             }
         }
@@ -371,7 +430,29 @@ impl Fuentes {
         if self.mapas.len() > 64 {
             self.mapas = HashMap::new();
         }
+        if self.letras.len() > 4000 {
+            self.letras = HashMap::new();
+        }
     }
+}
+
+/// Rasteriza el contorno de una letra (en unidades de la fuente, `k` píxeles por unidad) con su
+/// origen en (qx, qy) dentro del píxel. Con `negrita`, además el trazo de ese grosor.
+fn rasterizar(tr: &Path, k: f32, qx: f32, qy: f32, negrita: Option<f32>) -> Option<Letra> {
+    let tp = tr.clone().transform(Transform::from_row(k, 0.0, 0.0, -k, qx, qy))?;
+    let borde = negrita.map_or(0.0, |w| w / 2.0) + 2.0;
+    let b = tp.bounds();
+    let (x, y) = ((b.left() - borde).floor() as i32, (b.top() - borde).floor() as i32);
+    let (w, h) = ((b.right() + borde).ceil() as i32 - x, (b.bottom() + borde).ceil() as i32 - y);
+    let tp = tp.transform(Transform::from_translate(-x as f32, -y as f32))?;
+    let mut mascara = Mask::new(w.max(1) as u32, h.max(1) as u32)?;
+    mascara.fill_path(&tp, FillRule::Winding, true, Transform::identity());
+    if let Some(w) = negrita {
+        if let Some(contorno) = tp.stroke(&Stroke { width: w, ..Default::default() }, 1.0) {
+            mascara.fill_path(&contorno, FillRule::Winding, true, Transform::identity());
+        }
+    }
+    Some(Letra { mascara, x, y })
 }
 
 struct Trazador(PathBuilder);

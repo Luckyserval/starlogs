@@ -23,7 +23,12 @@ use dibujo::Capas;
 use plataforma::Pedido;
 use modelo::{COLORES, Ficha, FuentePropia, Imagen, PAPEL, Stat, Sticker};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    path::PathBuf,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 use texto::Fuentes;
 
 slint::include_modules!();
@@ -36,6 +41,14 @@ const EMOJIS: &[&str] = &[
     "❤️", "💔", "👑", "⚔️", "🎀",
 ];
 
+/// Algo que se borra para siempre y por eso se confirma antes.
+enum Borrar {
+    /// Id del personaje.
+    Personaje(String),
+    /// Fila de la estadística.
+    Stat(usize),
+}
+
 struct Estado {
     ficha: Ficha,
     fuentes: Fuentes,
@@ -44,7 +57,8 @@ struct Estado {
     /// Personaje abierto; su archivo se crea recién con el primer cambio.
     id: String,
     sucia: bool,
-    por_borrar: Option<String>,
+    /// Lo que espera la confirmación del diálogo de borrar.
+    por_borrar: Option<Borrar>,
     almacen: Almacen,
     ajustes: Ajustes,
     mis_stickers: Vec<PathBuf>,
@@ -62,8 +76,11 @@ struct Estado {
 struct Ctx {
     app: slint::Weak<App>,
     e: RefCell<Estado>,
-    /// Agrupa pulsaciones de teclas para no redibujar en cada una.
+    /// El próximo dibujo de la ficha, si ya hay uno pedido.
     dibujar: Timer,
+    /// Cuánto tardó el último dibujo y cuándo terminó.
+    costo: Cell<Duration>,
+    fin: Cell<Instant>,
     /// Guarda el personaje cuando se deja de editar.
     guardado: Timer,
     /// Espera a que la ventana termine de cambiar de tamaño.
@@ -102,6 +119,15 @@ fn fila_personaje(r: &Resumen, actual: &str) -> PersonajeFila {
 impl Ctx {
     fn app(&self) -> App {
         self.app.unwrap()
+    }
+
+    fn pedir_confirmacion(&self, cosa: Borrar, titulo: &str, texto: &str) {
+        self.e.borrow_mut().por_borrar = Some(cosa);
+        let app = self.app();
+        let d = app.global::<Datos>();
+        d.set_confirmar_titulo(titulo.into());
+        d.set_confirmar_texto(texto.into());
+        d.set_ver_confirmar(true);
     }
 
     fn aviso(&self, r: Result<String, String>) {
@@ -240,10 +266,20 @@ impl Ctx {
         self.e.borrow_mut().ficha.colores[i] = valor;
         self.mostrar_colores();
         self.marcar();
-        if !self.dibujar.running() {
-            let c = self.clone();
-            self.dibujar.start(TimerMode::SingleShot, Duration::from_millis(60), move || c.redibujar());
+        self.pedir_dibujo();
+    }
+
+    /// Dibuja los cambios lo antes posible, sin encadenar un dibujo tras otro: entre uno y el
+    /// siguiente deja libre al menos lo que tardó el anterior, así escribir o arrastrar sigue
+    /// respondiendo. Lo que cambie mientras tanto entra en el dibujo que ya está pedido.
+    fn pedir_dibujo(self: &C) {
+        if self.dibujar.running() {
+            return;
         }
+        let libre = self.costo.get().max(Duration::from_millis(16));
+        let espera = libre.saturating_sub(self.fin.get().elapsed());
+        let c = self.clone();
+        self.dibujar.start(TimerMode::SingleShot, espera, move || c.redibujar());
     }
 
     fn mostrar_banners(&self) {
@@ -350,17 +386,29 @@ impl Ctx {
 
     /// Redibuja las capas y la vista previa.
     fn redibujar(&self) {
-        // Sin ancho todavía no se ve la ficha (en el celular, hasta abrir «Ver ficha»),
-        // pero las miniaturas de Estilo tienen que seguir al día igual.
-        let hay_vista = {
+        let inicio = Instant::now();
+        // Sin ancho todavía no se ve la ficha. En el celular tampoco se ve mientras se edita:
+        // se dibuja al abrir «Ver ficha» (la vista lo pide al aparecer), así escribir no carga
+        // al teléfono. Las miniaturas de Estilo tienen que seguir al día igual.
+        let app = self.app();
+        let oculta = app.global::<Datos>().get_movil() && !app.get_ver_ficha();
+        let (hay_vista, marco) = {
             let mut e = self.e.borrow_mut();
             let Estado { ficha, fuentes, capas, ancho_px, .. } = &mut *e;
-            if *ancho_px != 0 {
-                *capas = None; // se libera antes de reservar las nuevas
-                *capas = Capas::new(ficha, fuentes, *ancho_px);
+            if oculta {
+                // El recorte del retrato necesita la forma del marco aunque no se dibuje.
+                (false, Some(dibujo::marco_retrato(ficha, fuentes)))
+            } else if *ancho_px != 0 {
+                let antes = capas.take();
+                *capas = Capas::new(ficha, fuentes, *ancho_px, antes);
+                (true, None)
+            } else {
+                (false, None)
             }
-            *ancho_px != 0
         };
+        if let Some([.., w, h]) = marco {
+            app.global::<Datos>().set_retrato_marco(w / h);
+        }
         if hay_vista {
             self.recomponer();
             if let Some(c) = &self.e.borrow().capas {
@@ -373,6 +421,8 @@ impl Ctx {
             self.mostrar_banners();
             self.mostrar_colores();
         }
+        self.costo.set(inicio.elapsed());
+        self.fin.set(Instant::now());
     }
 
     /// Sólo vuelve a apilar capas y stickers: es lo que corre al arrastrar.
@@ -399,8 +449,7 @@ impl Ctx {
     fn cambio(self: &C) {
         self.leer();
         self.marcar();
-        let c = self.clone();
-        self.dibujar.start(TimerMode::SingleShot, Duration::from_millis(140), move || c.redibujar());
+        self.pedir_dibujo();
     }
 
     /// Guarda el personaje abierto si tiene cambios. Devuelve `false` si no se pudo.
@@ -752,19 +801,16 @@ fn conectar(c: &C) {
         }
     });
     al!(d, c, on_stat_quitar, move |i| {
-        {
-            let stats = &mut c.e.borrow_mut().ficha.stats;
-            if (i as usize) >= stats.len() {
-                return;
-            }
-            stats.remove(i as usize);
-        }
-        // Se difiere: el botón que disparó esto pertenece a la fila que desaparece.
-        let c = c.clone();
-        Timer::single_shot(Duration::ZERO, move || {
-            c.mostrar_stats();
-            c.cambio();
-        });
+        let nombre = match c.e.borrow().ficha.stats.get(i as usize) {
+            Some(s) => s.nombre.trim().to_string(),
+            None => return,
+        };
+        let texto = if nombre.is_empty() {
+            tr!("¿Borrar esta estadística? Se perderán su nombre y sus estrellas.").to_string()
+        } else {
+            tr!("¿Borrar la estadística «{}»? Se perderán su nombre y sus estrellas.", nombre)
+        };
+        c.pedir_confirmacion(Borrar::Stat(i as usize), tr!("Borrar estadística"), &texto);
     });
     al!(d, c, on_cambiar_limite, move |v| {
         {
@@ -855,19 +901,23 @@ fn conectar(c: &C) {
         }
     });
     // Un emoji escrito o elegido en el panel de emojis del sistema se vuelve sticker.
+    // Se lee un momento después: un emoji de varios caracteres (❤️, 🐈‍⬛) puede llegar en partes.
     al!(d, c, on_emoji_escrito, move || {
-        let app = c.app();
-        let d = app.global::<Datos>();
-        let t = d.get_emoji_otro().trim().to_string();
-        if t.is_empty() || t.chars().any(char::is_alphanumeric) || !t.chars().any(|ch| ch as u32 >= 0x2000) {
-            return;
-        }
-        d.set_emoji_otro("".into());
-        let pm = c.e.borrow_mut().fuentes.emoji(&t, 320);
-        match pm.map(|p| Imagen::desde_rgba(320, 320, p.take_demultiplied())) {
-            Some(Ok(img)) => c.agregar_sticker(img, 120.0),
-            _ => c.aviso(Err(tr!("Este emoji no se puede dibujar en este dispositivo").into())),
-        }
+        let c = c.clone();
+        Timer::single_shot(Duration::from_millis(150), move || {
+            let app = c.app();
+            let d = app.global::<Datos>();
+            let t = d.get_emoji_otro().trim().to_string();
+            if t.is_empty() || t.chars().any(char::is_alphanumeric) || !t.chars().any(|ch| ch as u32 >= 0x2000) {
+                return;
+            }
+            d.set_emoji_otro("".into());
+            let pm = c.e.borrow_mut().fuentes.emoji(&t, 320);
+            match pm.map(|p| Imagen::desde_rgba(320, 320, p.take_demultiplied())) {
+                Some(Ok(img)) => c.agregar_sticker(img, 120.0),
+                _ => c.aviso(Err(tr!("Este emoji no se puede dibujar en este dispositivo").into())),
+            }
+        });
     });
     d.on_abrir_emojis(plataforma::panel_emojis);
     al!(d, c, on_seleccionar, move |i| c.seleccionar(i));
@@ -960,16 +1010,33 @@ fn conectar(c: &C) {
         }
     });
     al!(d, c, on_pedir_borrar, move |id| {
-        let app = c.app();
-        let d = app.global::<Datos>();
         let p = c.e.borrow().personajes.iter().find(|p| p.id == id);
-        d.set_nombre_borrar(p.map(|p| p.nombre).unwrap_or_default());
-        c.e.borrow_mut().por_borrar = Some(id.into());
-        d.set_ver_confirmar(true);
+        let nombre = p.map(|p| p.nombre.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| tr!("este personaje").into());
+        let texto = tr!("¿Borrar a {}? El borrado es permanente: se perderán su ficha, su historia y sus imágenes, y no se podrá recuperar.", nombre);
+        c.pedir_confirmacion(Borrar::Personaje(id.into()), tr!("Borrar personaje"), &texto);
     });
     al!(d, c, on_confirmar, move |si| {
         c.app().global::<Datos>().set_ver_confirmar(false);
-        let Some(id) = c.e.borrow_mut().por_borrar.take().filter(|_| si) else { return };
+        let Some(cosa) = c.e.borrow_mut().por_borrar.take().filter(|_| si) else { return };
+        let id = match cosa {
+            Borrar::Personaje(id) => id,
+            Borrar::Stat(i) => {
+                {
+                    let stats = &mut c.e.borrow_mut().ficha.stats;
+                    if i >= stats.len() || stats.len() <= 1 {
+                        return;
+                    }
+                    stats.remove(i);
+                }
+                // Se difiere: el botón que disparó esto pertenece a la fila que desaparece.
+                let c = c.clone();
+                Timer::single_shot(Duration::ZERO, move || {
+                    c.mostrar_stats();
+                    c.cambio();
+                });
+                return;
+            }
+        };
         let r = c.e.borrow().almacen.borrar(&id);
         if let Err(m) = r {
             return c.aviso(Err(tr!("No se pudo borrar: {}", m)));
@@ -999,7 +1066,8 @@ fn conectar(c: &C) {
         {
             let a = &mut c.e.borrow_mut().ajustes;
             a.claro = t.get_modo_claro();
-            a.tema = ventana::TEMAS[t.get_elegido().clamp(0, ventana::TEMAS.len() as i32 - 1) as usize].into();
+            a.tema = ventana::TEMAS[t.get_elegido().clamp(0, ventana::TEMAS.len() as i32 - 1) as usize].0.into();
+            a.acabado = ventana::ACABADOS[t.get_acabado().clamp(0, ventana::ACABADOS.len() as i32 - 1) as usize].0.into();
             ventana::aplicar(&app, a);
         }
         let e = c.e.borrow();
@@ -1123,13 +1191,9 @@ fn listas(app: &App) {
     let razas = tema::RAZAS.iter().chain([&tema::TITULO_GRANDES]).chain(tema::RAZAS_GRANDES).map(|r| tr!(*r));
     d.set_razas(lista(razas));
     d.set_separador_razas(tema::RAZAS.len() as i32);
-    let temas = app.global::<Tono>().get_temas();
-    for (i, id) in ventana::TEMAS.iter().enumerate() {
-        if let Some(mut f) = temas.row_data(i) {
-            f.nombre = tr!(tema::buscar(id).nombre).into();
-            temas.set_row_data(i, f);
-        }
-    }
+    let t = app.global::<Tono>();
+    t.set_temas(lista(ventana::TEMAS.iter().map(|(_, n)| tr!(*n))));
+    t.set_acabados(lista(ventana::ACABADOS.iter().map(|(_, n)| tr!(*n))));
 }
 
 /// Abre la ventana y corre la app hasta que se cierra.
@@ -1171,17 +1235,10 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     ));
     let t = app.global::<Tono>();
     t.set_modo_claro(ajustes.claro);
-    t.set_elegido(ventana::TEMAS.iter().position(|i| *i == ajustes.tema).unwrap_or(0) as i32);
-    let temas = ventana::TEMAS.iter().map(|id| {
-        let t = tema::buscar(id);
-        TemaFila {
-            nombre: tr!(t.nombre).into(),
-            emblema: dibujo::emblema(id, 160).map(|p| a_slint(&p)).unwrap_or_default(),
-            fondo: slint::Color::from_argb_encoded(0xff00_0000 | tema::mezcla(t.oscuro, t.medio, 0.4)),
-            acento: slint::Color::from_argb_encoded(0xff00_0000 | t.acento),
-        }
-    });
-    t.set_temas(ModelRc::new(VecModel::from(temas.collect::<Vec<_>>())));
+    t.set_elegido(ventana::indice(ventana::TEMAS, &ajustes.tema) as i32);
+    t.set_acabado(ventana::indice(ventana::ACABADOS, &ajustes.acabado) as i32);
+    let emblemas = ventana::TEMAS.iter().map(|(id, _)| dibujo::emblema(id, 160).map(|p| a_slint(&p)).unwrap_or_default());
+    t.set_emblemas(ModelRc::new(VecModel::from(emblemas.collect::<Vec<_>>())));
     t.set_iconos(ModelRc::new(VecModel::from(dibujo::iconos(40).iter().map(a_slint).collect::<Vec<_>>())));
     ventana::aplicar(&app, &ajustes);
 
@@ -1225,6 +1282,8 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
             partes,
         }),
         dibujar: Timer::default(),
+        costo: Cell::new(Duration::ZERO),
+        fin: Cell::new(Instant::now()),
         guardado: Timer::default(),
         vista: Timer::default(),
     });

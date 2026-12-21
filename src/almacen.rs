@@ -21,6 +21,8 @@ pub struct Ajustes {
     pub claro: bool,
     /// Tema de la ventana.
     pub tema: String,
+    /// Acabado de la ventana: mate, cristal, neutro o contraste.
+    pub acabado: String,
     pub ultimo: String,
     /// Al abrir, consultar en GitHub si hay una versión nueva.
     pub buscar_versiones: bool,
@@ -30,7 +32,7 @@ pub struct Ajustes {
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { claro: false, tema: "trueno".into(), ultimo: String::new(), buscar_versiones: true, idioma: "es".into() }
+        Self { claro: false, tema: "trueno".into(), acabado: "mate".into(), ultimo: String::new(), buscar_versiones: true, idioma: "es".into() }
     }
 }
 
@@ -142,10 +144,9 @@ impl Almacen {
         self.personaje(id).and_then(|r| escribir(&r, &j)).map_err(|e| e.to_string())
     }
 
-    /// No borra el archivo: lo mueve a la carpeta `papelera`, por si fue un error.
+    /// Borra el archivo para siempre: la app ya pidió confirmación avisando que no se recupera.
     pub fn borrar(&self, id: &str) -> Result<(), String> {
-        let mover = || fs::rename(self.personaje(id)?, self.carpeta("papelera")?.join(format!("{id}.ficha")));
-        mover().map_err(|e| e.to_string())
+        self.personaje(id).and_then(fs::remove_file).map_err(|e| e.to_string())
     }
 
     pub fn stickers(&self) -> Vec<PathBuf> {
@@ -190,7 +191,7 @@ mod pruebas {
         assert!(a.cargar(&x).unwrap().retrato.is_some());
         a.borrar(&x).unwrap();
         assert_eq!(a.personajes().len(), 1);
-        assert!(raiz.join("papelera").join(format!("{x}.ficha")).exists());
+        assert!(!raiz.join("personajes").join(format!("{x}.ficha")).exists());
         fs::write(raiz.join("personajes").join("roto.ficha"), "nada").unwrap();
         assert_eq!(a.personajes().len(), 1, "un archivo dañado no impide ver el resto");
         fs::remove_dir_all(raiz).unwrap();

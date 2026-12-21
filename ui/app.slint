@@ -7,7 +7,6 @@ export struct StickerFila { x: float, y: float, ancho: float, alto: float }
 
 export struct ParteFila { inicio: string, largo: int, copiada: bool }
 
-export struct TemaFila { nombre: string, emblema: image, fondo: color, acento: color }
 export struct PersonajeFila { id: string, nombre: string, detalle: string, imagen: image, actual: bool }
 
 export struct ColorFila { nombre: string, valor: color, propio: bool }
@@ -107,7 +106,8 @@ export global Datos {
     in property <string> texto-discord;
     in property <int> largo-discord;
     in-out property <bool> ver-confirmar;
-    in property <string> nombre-borrar;
+    in property <string> confirmar-titulo;
+    in property <string> confirmar-texto;
     in property <[PersonajeFila]> personajes;
     in property <[image]> mis-stickers;
     // Centro de la parte visible de la ficha: ahí caen los stickers nuevos.
@@ -172,11 +172,19 @@ export global Tono {
     in property <color> rotulo;
     in property <color> sobre-acento;
     in property <color> error;
+    // Superficie sin transparencia, para lo que se abre encima (diálogos, menús, listas).
+    in property <color> opaco;
+    // Degradado del fondo de la ventana: igual a `fondo` salvo en el acabado cristal.
+    in property <color> brillo-a;
+    in property <color> brillo-b;
     out property <string> titulo: "Metamorphous";
 
     in-out property <bool> modo-claro;
     in-out property <int> elegido;
-    in property <[TemaFila]> temas;
+    in property <[string]> temas;
+    in property <[image]> emblemas;
+    in-out property <int> acabado;
+    in property <[string]> acabados;
     in property <[image]> iconos;
     callback cambio();
 }
@@ -358,7 +366,7 @@ component Lista inherits Rectangle {
         height: min(250px, root.opciones.length * 30px + 8px);
         close-policy: close-on-click-outside;
         Rectangle {
-            background: Tono.tarjeta;
+            background: Tono.opaco;
             border-radius: 6px;
             border-width: 1px;
             border-color: Tono.acento;
@@ -393,6 +401,72 @@ component Lista inherits Rectangle {
                             root.text = o;
                             root.elegido(n);
                             root.editado();
+                            p.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Lista cerrada: muestra la opción elegida y al tocarla se despliegan las demás.
+component Desplegable inherits Rectangle {
+    in property <[string]> opciones;
+    in property <int> actual;
+    callback elegido(int);
+    height: 36px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: ta.has-hover ? Tono.acento : Tono.borde;
+    background: Tono.campo;
+    accessible-role: combobox;
+    accessible-value: root.opciones[root.actual];
+    accessible-action-default => { p.show(); }
+    Text {
+        x: 10px;
+        width: parent.width - 46px;
+        height: parent.height;
+        text: root.opciones[root.actual];
+        color: Tono.texto;
+        font-size: 14px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    Path { x: parent.width - 22px; width: 10px; height: 6px; commands: "M 0 0 L 10 0 L 5 6 Z"; fill: Tono.acento; stroke-width: 0; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { p.show(); } }
+    p := PopupWindow {
+        y: root.height + 2px;
+        width: root.width;
+        height: root.opciones.length * 34px + 8px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Tono.opaco;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Tono.acento;
+            VerticalLayout {
+                padding: 4px;
+                for o[n] in root.opciones: Rectangle {
+                    height: 34px;
+                    border-radius: 4px;
+                    background: n == root.actual ? Tono.elegida : to.has-hover ? Tono.hover : transparent;
+                    Text {
+                        x: 10px;
+                        width: parent.width - 40px;
+                        height: parent.height;
+                        text: o;
+                        color: Tono.texto;
+                        font-size: 14px;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    if n == root.actual: Path { x: parent.width - 26px; width: 14px; height: 11px; commands: "M 0 5.5 L 5 10.5 L 14 1"; stroke: Tono.acento; stroke-width: 2.5px; }
+                    to := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            // Primero se avisa: al cerrarse, la lista ya no existe.
+                            if (n != root.actual) { root.elegido(n); }
                             p.close();
                         }
                     }
@@ -761,21 +835,11 @@ component PagConfiguracion inherits VerticalLayout {
     Rectangle { height: 6px; }
     Seccion { text: @tr("Tema"); }
     Ayuda { text: @tr("Cambia el aspecto de la app. Los colores de la ficha están en Estilo."); }
+    Rotulo { text: @tr("Color"); }
+    Desplegable { opciones: Tono.temas; actual: Tono.elegido; elegido(n) => { Tono.elegido = n; Tono.cambio(); } }
+    Rotulo { text: @tr("Acabado de la ventana"); }
+    Desplegable { opciones: Tono.acabados; actual: Tono.acabado; elegido(n) => { Tono.acabado = n; Tono.cambio(); } }
     Interruptor { text: @tr("Modo claro"); checked <=> Tono.modo-claro; toggled => { Tono.cambio(); } }
-    for t[n] in Tono.temas: Rectangle {
-        height: 64px;
-        border-radius: 8px;
-        border-width: 2px;
-        border-color: Tono.elegido == n ? t.acento : tv.has-hover ? t.acento.darker(40%) : transparent;
-        background: t.fondo;
-        accessible-role: button;
-        accessible-label: t.nombre;
-        accessible-action-default => { tv.clicked(); }
-        Image { x: 12px; width: 44px; height: 44px; source: t.emblema; }
-        Text { x: 70px; width: parent.width - 110px; text: t.nombre; color: #f6efdf; font-family: Tono.titulo; font-size: 16px; overflow: elide; }
-        if Tono.elegido == n: Path { x: parent.width - 36px; width: 18px; height: 14px; commands: "M 0 7 L 6 13 L 18 1"; stroke: t.acento; stroke-width: 3px; }
-        tv := TouchArea { mouse-cursor: pointer; clicked => { Tono.elegido = n; Tono.cambio(); } }
-    }
     Rectangle { height: 6px; }
     Seccion { text: @tr("Actualizaciones"); }
     Ayuda {
@@ -1159,7 +1223,7 @@ component Dialogo inherits Rectangle {
         border-radius: 10px;
         border-width: 1px;
         border-color: Tono.acento;
-        background: Tono.tarjeta;
+        background: Tono.opaco;
         @children
     }
 }
@@ -1218,6 +1282,8 @@ export component App inherits Window {
     changed claro => { self.esquema(); }
     init => { self.esquema(); }
 
+    // Fondo de la ventana; en el acabado cristal es un degradado que se ve a través de los paneles.
+    Rectangle { background: @linear-gradient(135deg, Tono.brillo-a 0%, Tono.fondo 55%, Tono.brillo-b 100%); }
     teclas := FocusScope {
         key-pressed(e) => {
             if (e.modifiers.control && !e.modifiers.alt) {
@@ -1257,7 +1323,7 @@ export component App inherits Window {
                 HorizontalLayout {
                     padding: 11px;
                     spacing: 7px;
-                    Image { width: 34px; source: Tono.temas[Tono.elegido].emblema; }
+                    Image { width: 34px; source: Tono.emblemas[Tono.elegido]; }
                     Text { text: "Warrior Cats Sheet Maker"; font-family: Tono.titulo; font-size: 18px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 60px; }
                     Boton { text: @tr("Nuevo"); clicked => { Datos.nuevo(); } }
                     Boton { text: @tr("Importar sticker"); clicked => { Datos.cargar-sticker(); } }
@@ -1274,7 +1340,7 @@ export component App inherits Window {
                     width: 156px;
                     background: Tono.lateral;
                     // Emblema del tema en marca de agua.
-                    if parent.height > 610px: Image { y: parent.height - 130px; width: 110px; height: 110px; source: Tono.temas[Tono.elegido].emblema; opacity: 0.35; }
+                    if parent.height > 610px: Image { y: parent.height - 130px; width: 110px; height: 110px; source: Tono.emblemas[Tono.elegido]; opacity: 0.35; }
                     VerticalLayout {
                         padding: 8px;
                         spacing: 2px;
@@ -1318,7 +1384,7 @@ export component App inherits Window {
                     padding: 8px;
                     padding-left: 10px;
                     spacing: 6px;
-                    Image { width: 32px; source: Tono.temas[Tono.elegido].emblema; }
+                    Image { width: 32px; source: Tono.emblemas[Tono.elegido]; }
                     Text { text: "Warrior Cats"; font-family: Tono.titulo; font-size: 17px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
                     Boton { text: @tr("Discord"); principal: true; clicked => { Datos.discord(); } }
                     Boton { text: @tr("Menú"); clicked => { root.ver-menu = true; } }
@@ -1424,7 +1490,7 @@ export component App inherits Window {
             border-radius: 10px;
             border-width: 1px;
             border-color: Tono.borde;
-            background: Tono.tarjeta;
+            background: Tono.opaco;
             TouchArea { }
             menu := VerticalLayout {
                 padding: 6px;
@@ -1473,13 +1539,13 @@ export component App inherits Window {
     }
 
     if Datos.ver-confirmar: Dialogo {
-        ancho: 420px;
-        alto: 170px;
+        ancho: 440px;
+        alto: 210px;
         VerticalLayout {
             padding: 18px;
             spacing: 10px;
-            Seccion { text: @tr("Borrar personaje"); }
-            Text { text: @tr("¿Quitar a {} de la lista? El archivo pasa a la carpeta «papelera» de la app.", Datos.nombre-borrar); color: Tono.texto; font-size: 14px; wrap: word-wrap; vertical-stretch: 1; }
+            Seccion { text: Datos.confirmar-titulo; }
+            Text { text: Datos.confirmar-texto; color: Tono.texto; font-size: 14px; wrap: word-wrap; vertical-stretch: 1; }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: end;

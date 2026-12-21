@@ -640,10 +640,65 @@ pub fn completa(f: &Ficha, fu: &mut Fuentes, esc: f32) -> Result<Pixmap, String>
     Ok(pm)
 }
 
+/// Todo lo que cambia el dibujo de `fondo`: si no cambió, el fondo anterior sirve tal cual.
+struct ClaveFondo {
+    ancho_px: u32,
+    alto: u32, // bits del alto lógico
+    tema: String,
+    papel_oscuro: bool,
+    colores: [Option<u32>; crate::modelo::COLORES.len()],
+    escena: String,
+    /// La imagen del banner, si se usa. Se guarda el `Rc` (no la dirección) para que la
+    /// imagen anterior no se libere y otra nueva pueda caer en el mismo lugar.
+    banner: Option<std::rc::Rc<Pixmap>>,
+    encuadre: u32,
+    sombra: u32,
+}
+
+impl ClaveFondo {
+    fn de(f: &Ficha, d: &Disposicion, ancho_px: u32) -> Self {
+        let banner = match &f.banner_imagen {
+            Some(img) if f.escena() == "imagen" => Some(img.pix.clone()),
+            _ => None,
+        };
+        Self {
+            ancho_px,
+            alto: d.alto.to_bits(),
+            tema: f.tema.clone(),
+            papel_oscuro: f.papel_oscuro,
+            colores: f.colores,
+            escena: f.escena().to_string(),
+            encuadre: if banner.is_some() { f.banner_encuadre.to_bits() } else { 0 },
+            sombra: if banner.is_some() { f.banner_sombra.to_bits() } else { 0 },
+            banner,
+        }
+    }
+
+    fn igual(&self, o: &Self) -> bool {
+        let banner = match (&self.banner, &o.banner) {
+            (None, None) => true,
+            (Some(a), Some(b)) => std::rc::Rc::ptr_eq(a, b),
+            _ => false,
+        };
+        banner
+            && self.ancho_px == o.ancho_px
+            && self.alto == o.alto
+            && self.tema == o.tema
+            && self.papel_oscuro == o.papel_oscuro
+            && self.colores == o.colores
+            && self.escena == o.escena
+            && self.encuadre == o.encuadre
+            && self.sombra == o.sombra
+    }
+}
+
 /// Capas ya dibujadas de la vista previa: mover un sticker sólo recompone, no redibuja texto.
 pub struct Capas {
     fondo: Pixmap,
+    clave: ClaveFondo,
     frente: Pixmap,
+    /// Fondo con el frente ya encima: lo que se copia cuando no hay stickers detrás del texto.
+    base: Pixmap,
     pub esc: f32,
     pub alto: f32,
     /// Marco del retrato (x, y, ancho, alto) en unidades lógicas.
@@ -651,22 +706,41 @@ pub struct Capas {
 }
 
 impl Capas {
-    pub fn new(f: &Ficha, fu: &mut Fuentes, ancho_px: u32) -> Option<Self> {
+    /// `antes`: las capas anteriores, para reusar el fondo si no cambió.
+    pub fn new(f: &Ficha, fu: &mut Fuentes, ancho_px: u32, antes: Option<Capas>) -> Option<Self> {
         let d = disponer(f, fu);
         let esc = ancho_px as f32 / ANCHO;
         let alto = (d.alto * esc).round() as u32;
-        let (mut a, mut b) = (Pixmap::new(ancho_px, alto)?, Pixmap::new(ancho_px, alto)?);
-        fondo(&mut a.as_mut(), esc, f, &d);
+        let clave = ClaveFondo::de(f, &d, ancho_px);
+        // Lo anterior se suelta antes de reservar lo nuevo, salvo el fondo que se reusa.
+        let viejo = antes.and_then(|c| c.clave.igual(&clave).then_some(c.fondo));
+        let fondo = match viejo {
+            Some(a) if a.width() == ancho_px && a.height() == alto => a,
+            _ => {
+                let mut a = Pixmap::new(ancho_px, alto)?;
+                fondo(&mut a.as_mut(), esc, f, &d);
+                a
+            }
+        };
+        let mut b = Pixmap::new(ancho_px, alto)?;
         frente(&mut b.as_mut(), esc, f, &d, fu);
-        Some(Self { fondo: a, frente: b, esc, alto: d.alto, retrato: d.retrato })
+        let mut base = fondo.clone();
+        base.draw_pixmap(0, 0, b.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+        Some(Self { fondo, clave, frente: b, base, esc, alto: d.alto, retrato: d.retrato })
     }
     pub fn tam(&self) -> (u32, u32) {
         (self.fondo.width(), self.fondo.height())
     }
     /// `destino` debe ser RGBA de exactamente `tam()`.
     pub fn componer(&self, f: &Ficha, destino: &mut [u8]) {
-        destino.copy_from_slice(self.fondo.data());
         let (w, h) = self.tam();
+        if !f.stickers.iter().any(|s| s.detras) {
+            destino.copy_from_slice(self.base.data());
+            let Some(mut pm) = PixmapMut::from_bytes(destino, w, h) else { return };
+            stickers(&mut pm, self.esc, f.stickers.iter());
+            return;
+        }
+        destino.copy_from_slice(self.fondo.data());
         let Some(mut pm) = PixmapMut::from_bytes(destino, w, h) else { return };
         stickers(&mut pm, self.esc, f.stickers.iter().filter(|s| s.detras));
         pm.draw_pixmap(0, 0, self.frente.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
@@ -674,9 +748,41 @@ impl Capas {
     }
 }
 
+/// Marco del retrato (x, y, ancho, alto) sin dibujar nada.
+pub fn marco_retrato(f: &Ficha, fu: &mut Fuentes) -> [f32; 4] {
+    disponer(f, fu).retrato
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    /// El fondo reusado tiene que dar lo mismo que dibujarlo de cero, y rehacerse cuando cambia.
+    #[test]
+    fn capas_reusan_el_fondo() {
+        let mut fu = Fuentes::new();
+        let vista = |c: &Capas, f: &Ficha| {
+            let (w, h) = c.tam();
+            let mut v = vec![0u8; (w * h * 4) as usize];
+            c.componer(f, &mut v);
+            v
+        };
+        let mut f = Ficha { nombre: "Uno".into(), ..Default::default() };
+        let mut antes = Capas::new(&f, &mut fu, 400, None).unwrap();
+        let cambios: [fn(&mut Ficha); 4] = [
+            |f| f.nombre = "Dos".into(),
+            |f| f.tema = "rio".into(),
+            |f| f.colores[4] = Some(0x203040),
+            |f| f.apariencia = "Una línea larga que agranda la ficha. ".repeat(40),
+        ];
+        for cambio in cambios {
+            cambio(&mut f);
+            let reusada = Capas::new(&f, &mut fu, 400, Some(antes)).unwrap();
+            let nueva = Capas::new(&f, &mut fu, 400, None).unwrap();
+            assert!(vista(&reusada, &f) == vista(&nueva, &f));
+            antes = reusada;
+        }
+    }
 
     /// Genera el icono de la app: MUESTRAS=carpeta cargo test icono
     #[test]

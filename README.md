@@ -39,14 +39,15 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
 - **Importar sticker** agrega imágenes a la ficha y las recuerda en «Mis stickers».
 - **Estilo** cambia el banner (un paisaje por clan o una imagen propia) y los colores de la ficha con una rueda
   de color; «Volver todos a los del clan» deshace los cambios.
-- **Configuración** cambia el idioma (español o inglés), el tema de la app (cuatro clanes, Clan Estelar y Tribu)
-  en modo claro u oscuro, y si la app busca versiones nuevas sola.
+- **Configuración** cambia el idioma (español o inglés), el color de la app (Bosque, Océano, Arena, Ciruela,
+  Medianoche o Pizarra), el acabado de la ventana (mate, cristal, neutro o contraste alto), el modo claro u oscuro,
+  y si la app busca versiones nuevas sola.
 - **Imagen PNG** y **PDF** exportan la ficha sin la historia. El PNG siempre pesa menos de 10 MB.
 - **Copiar imagen** la deja lista para pegar en Discord con Ctrl+V. En Android, **Compartir imagen** la envía a Discord
   u otra app, y lo guardado queda en Descargas/Warrior Cats.
 - **Texto Discord** copia la ficha con formato, en mensajes de hasta 2000 caracteres.
 - **Historia** se divide sola en partes de hasta 2000 caracteres, cada una con su botón.
-- En Windows los datos se guardan en `%APPDATA%\WarriorCatsSheetMaker`. Los personajes borrados quedan en la carpeta `papelera`.
+- En Windows los datos se guardan en `%APPDATA%\WarriorCatsSheetMaker`. Borrar un personaje o una estadística pide confirmación: el borrado es permanente.
 
 Atajos: Ctrl+N nuevo, Ctrl+O importar personaje, Ctrl+S guardar ya, Ctrl+E exportar PNG, Ctrl+V pegar un sticker
 (con la ficha tocada), Supr borrar la imagen seleccionada.

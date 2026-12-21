@@ -396,9 +396,6 @@ msgstr "Copy message {}"
 msgid "Borrar personaje"
 msgstr "Delete character"
 
-msgid "¿Quitar a {} de la lista? El archivo pasa a la carpeta «papelera» de la app."
-msgstr "Remove {} from the list? The file is moved to the app's “papelera” (trash) folder."
-
 msgid "Cancelar"
 msgstr "Cancel"
 
@@ -908,3 +905,54 @@ msgstr "“Open emojis” opens the Windows emoji panel: the one you pick is add
 
 msgid "Este emoji no se puede dibujar en este dispositivo"
 msgstr "This emoji can't be drawn on this device"
+
+msgid "¿Borrar a {}? El borrado es permanente: se perderán su ficha, su historia y sus imágenes, y no se podrá recuperar."
+msgstr "Delete {}? This is permanent: their sheet, story and images will be lost and can't be recovered."
+
+msgid "este personaje"
+msgstr "this character"
+
+msgid "Borrar estadística"
+msgstr "Delete stat"
+
+msgid "¿Borrar esta estadística? Se perderán su nombre y sus estrellas."
+msgstr "Delete this stat? Its name and stars will be lost."
+
+msgid "¿Borrar la estadística «{}»? Se perderán su nombre y sus estrellas."
+msgstr "Delete the stat “{}”? Its name and stars will be lost."
+
+msgid "Color"
+msgstr "Color"
+
+msgid "Acabado de la ventana"
+msgstr "Window finish"
+
+msgid "Bosque"
+msgstr "Forest"
+
+msgid "Océano"
+msgstr "Ocean"
+
+msgid "Arena"
+msgstr "Sand"
+
+msgid "Ciruela"
+msgstr "Plum"
+
+msgid "Medianoche"
+msgstr "Midnight"
+
+msgid "Pizarra"
+msgstr "Slate"
+
+msgid "Mate"
+msgstr "Matte"
+
+msgid "Cristal"
+msgstr "Glass"
+
+msgid "Neutro"
+msgstr "Neutral"
+
+msgid "Contraste alto"
+msgstr "High contrast"
