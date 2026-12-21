@@ -31,8 +31,9 @@ slint::include_modules!();
 pub const MAX_STATS: usize = 14;
 const PAG_ESTILO: i32 = 8;
 const EMOJIS: &[&str] = &[
-    "🐾", "🐱", "🐈", "🐈‍⬛", "🍃", "🌿", "🍂", "🌲", "🌙", "⭐", "✨", "☀️", "⚡", "🔥", "🌊", "❄️", "🩸", "💀", "🐭",
-    "🐦", "🐟", "🐿️", "🐇", "🦅", "🦴", "🪶", "🌸", "🍄", "❤️", "💔", "👑", "⚔️",
+    "🐾", "🐱", "🐈", "🦋", "🍃", "🌿", "🍂", "🌲", "☘️", "🍀", "🌻", "🌸", "🍄", "🌙", "🌕", "⭐", "✨", "☀️", "⚡", "🔥",
+    "🌊", "❄️", "🧊", "🌧️", "🌨️", "⛈️", "🌩️", "🩸", "💀", "🐭", "🐦", "🐟", "🐿️", "🐇", "🦅", "🕷️", "🦂", "🦴", "🪶", "🪽",
+    "❤️", "💔", "👑", "⚔️", "🎀",
 ];
 
 struct Estado {
@@ -853,6 +854,22 @@ fn conectar(c: &C) {
             c.agregar_sticker(img, 120.0);
         }
     });
+    // Un emoji escrito o elegido en el panel de emojis del sistema se vuelve sticker.
+    al!(d, c, on_emoji_escrito, move || {
+        let app = c.app();
+        let d = app.global::<Datos>();
+        let t = d.get_emoji_otro().trim().to_string();
+        if t.is_empty() || t.chars().any(char::is_alphanumeric) || !t.chars().any(|ch| ch as u32 >= 0x2000) {
+            return;
+        }
+        d.set_emoji_otro("".into());
+        let pm = c.e.borrow_mut().fuentes.emoji(&t, 320);
+        match pm.map(|p| Imagen::desde_rgba(320, 320, p.take_demultiplied())) {
+            Some(Ok(img)) => c.agregar_sticker(img, 120.0),
+            _ => c.aviso(Err(tr!("Este emoji no se puede dibujar en este dispositivo").into())),
+        }
+    });
+    d.on_abrir_emojis(plataforma::panel_emojis);
     al!(d, c, on_seleccionar, move |i| c.seleccionar(i));
     al!(d, c, on_mover, move |i, dx, dy| {
         let i = i as usize;

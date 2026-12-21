@@ -215,8 +215,6 @@ msgstr "My stickers (tap one to add it)"
 msgid "Emojis"
 msgstr "Emojis"
 
-msgid "En los textos puedes abrir el panel de emojis de Windows con Win + punto."
-msgstr "In text fields you can open the Windows emoji panel with Win + period."
 
 msgid "Imagen seleccionada"
 msgstr "Selected image"
@@ -889,3 +887,24 @@ msgstr "Crop portrait…"
 
 msgid "Listo"
 msgstr "Done"
+
+msgid "Otro emoji"
+msgstr "Another emoji"
+
+msgid "Toca aquí y elige un emoji del teclado"
+msgstr "Tap here and pick an emoji from the keyboard"
+
+msgid "Escribe o pega un emoji"
+msgstr "Type or paste an emoji"
+
+msgid "Abrir emojis"
+msgstr "Open emojis"
+
+msgid "«Abrir emojis» muestra el teclado: en su pestaña de emojis elige cualquiera y se agrega como sticker."
+msgstr "“Open emojis” shows the keyboard: pick any emoji from its emoji tab and it is added as a sticker."
+
+msgid "«Abrir emojis» abre el panel de emojis de Windows: el que elijas se agrega como sticker. En los textos también puedes abrirlo con Win + punto."
+msgstr "“Open emojis” opens the Windows emoji panel: the one you pick is added as a sticker. In text fields you can also open it with Win + period."
+
+msgid "Este emoji no se puede dibujar en este dispositivo"
+msgstr "This emoji can't be drawn on this device"

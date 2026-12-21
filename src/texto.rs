@@ -353,6 +353,10 @@ impl Fuentes {
     /// Emoji suelto como imagen cuadrada transparente de `lado` px.
     pub fn emoji(&mut self, texto: &str, lado: u32) -> Option<Pixmap> {
         let p = self.componer(&[(texto, false)], 0, lado as f32 * 0.72, f32::MAX);
+        // Glifo 0: ninguna fuente lo tiene y saldría un cuadrito vacío.
+        if p.lineas.iter().flat_map(|l| &l.glifos).any(|g| g.id == 0) {
+            return None;
+        }
         let mut pm = Pixmap::new(lado, lado)?;
         let x = (lado as f32 - p.lineas[0].ancho) / 2.0;
         self.dibujar(&mut pm.as_mut(), 1.0, &p, x, lado as f32 * 0.08, Color::BLACK);

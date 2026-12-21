@@ -50,6 +50,9 @@ pub fn android_main(app: AndroidApp) {
 }
 
 /// Registra qué hacer cuando la app pasa a segundo plano.
+/// En Android basta con el foco en el campo: el teclado trae su propia pestaña de emojis.
+pub fn panel_emojis() {}
+
 pub fn al_pausar(f: impl Fn() + 'static) {
     AL_PAUSAR.set(Some(Box::new(f)));
 }

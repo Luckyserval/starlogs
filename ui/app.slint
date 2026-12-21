@@ -128,6 +128,9 @@ export global Datos {
     callback cargar-sticker();
     callback pegar-sticker();
     callback emoji-sticker(int);
+    in-out property <string> emoji-otro;
+    callback emoji-escrito();
+    callback abrir-emojis();
     callback mover(int, float, float);
     callback seleccionar(int);
     callback ajustar-sticker();
@@ -277,6 +280,7 @@ component Campo inherits Rectangle {
         accessible-label: root.pista;
         edited => { root.editado(); }
     }
+    public function enfocar() { i.focus(); }
 }
 
 // Crece con el contenido: sólo hay una barra de desplazamiento, la del formulario.
@@ -890,7 +894,21 @@ component PagImagenes inherits VerticalLayout {
             te := TouchArea { mouse-cursor: pointer; clicked => { Datos.emoji-sticker(n); } }
         }
     }
-    if !Datos.movil: Ayuda { text: @tr("En los textos puedes abrir el panel de emojis de Windows con Win + punto."); }
+    Rotulo { text: @tr("Otro emoji"); }
+    HorizontalLayout {
+        spacing: 8px;
+        otro := Campo {
+            horizontal-stretch: 1;
+            pista: Datos.movil ? @tr("Toca aquí y elige un emoji del teclado") : @tr("Escribe o pega un emoji");
+            text <=> Datos.emoji-otro;
+            editado => { Datos.emoji-escrito(); }
+        }
+        Boton { text: @tr("Abrir emojis"); clicked => { otro.enfocar(); Datos.abrir-emojis(); } }
+    }
+    Ayuda {
+        text: Datos.movil ? @tr("«Abrir emojis» muestra el teclado: en su pestaña de emojis elige cualquiera y se agrega como sticker.")
+            : @tr("«Abrir emojis» abre el panel de emojis de Windows: el que elijas se agrega como sticker. En los textos también puedes abrirlo con Win + punto.");
+    }
     if Datos.elegido >= 0: Rectangle {
         border-radius: 6px;
         background: Tono.tarjeta;

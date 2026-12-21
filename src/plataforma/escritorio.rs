@@ -21,6 +21,24 @@ const SIN_VENTANA: u32 = 0x0800_0000;
 /// En Windows se guarda al cerrar la ventana; no hace falta avisar de nada más.
 pub fn al_pausar(_f: impl Fn() + 'static) {}
 
+/// Abre el panel de emojis de Windows (Win + punto) sobre el campo que tiene el foco.
+pub fn panel_emojis() {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn keybd_event(vk: u8, scan: u8, flags: u32, extra: usize);
+    }
+    const WIN: u8 = 0x5B;
+    const PUNTO: u8 = 0xBE;
+    const SOLTAR: u32 = 2;
+    // Un momento después, para que el campo ya tenga el foco.
+    slint::Timer::single_shot(std::time::Duration::from_millis(80), || unsafe {
+        keybd_event(WIN, 0, 0, 0);
+        keybd_event(PUNTO, 0, 0, 0);
+        keybd_event(PUNTO, 0, SOLTAR, 0);
+        keybd_event(WIN, 0, SOLTAR, 0);
+    });
+}
+
 /// `%APPDATA%`, donde la app guarda sus datos.
 pub fn carpeta_datos() -> PathBuf {
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_else(|| ".".into()))

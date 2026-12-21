@@ -1,6 +1,6 @@
 [package]
 name = "warrior-cats-sheet-maker"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 
 # La app es una biblioteca: el exe de Windows la abre desde main.rs y en Android se compila
