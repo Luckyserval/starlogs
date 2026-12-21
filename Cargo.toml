@@ -1,6 +1,6 @@
 [package]
 name = "warrior-cats-sheet-maker"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 
 # La app es una biblioteca: el exe de Windows la abre desde main.rs y en Android se compila
@@ -52,3 +52,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.miniz_oxide]
 opt-level = 3
+
+# Copia de i-slint-backend-android-activity 1.19.1 con un arreglo en el Java del teclado
+# (ver parches/LEEME.md).
+[patch.crates-io]
+i-slint-backend-android-activity = { path = "parches/i-slint-backend-android-activity" }

@@ -77,6 +77,7 @@ fuera del repositorio la primera vez.
 | `src/plataforma/` | Lo propio de Windows y de Android (archivos, portapapeles, compartir) |
 | `src/actualizar.rs` | Buscar e instalar versiones nuevas |
 | `src/idioma.rs`, `traducciones/` | Textos en inglés (un archivo `.po` para la interfaz y el código) |
+| `parches/` | Copia de una parte de Slint con un arreglo para el teclado de Android (ver `parches/LEEME.md`) |
 | `android/` | Manifiesto, código Java e icono de la app de Android |
 | `src/dibujo.rs` | Dibujo de la ficha |
 | `src/dibujo/escena.rs` | Paisajes de los banners |
