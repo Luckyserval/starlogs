@@ -76,6 +76,8 @@ export global Datos {
     in property <image> vista;
     in property <float> vista-alto: 1180;
     in property <string> aviso;
+    // En el celular: otra disposición y sin lo que sólo existe en Windows.
+    in property <bool> movil;
     // Versión instalada y, si hay, una más nueva publicada en GitHub.
     in property <string> version;
     in-out property <string> version-nueva;
@@ -210,7 +212,12 @@ component Boton inherits Rectangle {
     t := TouchArea {
         enabled: root.activo;
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => {
+            // En el celular el botón se queda con el foco: así se cierra el teclado y no
+            // vuelve a abrirse al regresar de otra app (el selector de imágenes, Compartir).
+            if (Datos.movil) { f.focus(); }
+            root.clicked();
+        }
     }
 }
 
@@ -326,7 +333,8 @@ component Lista inherits Rectangle {
         height: parent.height - 2px;
         border-radius: 6px;
         background: ta.has-hover ? Tono.hover : Tono.campo;
-        Text { text: "▾"; color: Tono.acento; font-size: 18px; font-family: "Segoe UI Symbol"; }
+        // Dibujada: el carácter ▾ no está en todas las fuentes (en Android no).
+        Path { width: 10px; height: 6px; commands: "M 0 0 L 10 0 L 5 6 Z"; fill: Tono.acento; stroke-width: 0; }
     }
     ta := TouchArea {
         x: root.fijo ? 0px : parent.width - 34px;
@@ -563,7 +571,10 @@ component PagIdentidad inherits VerticalLayout {
     if Datos.tiene-retrato: Deslizador { minimum: 0; maximum: 100; value <=> Datos.retrato-x; changed-by-user => { Datos.cambio(); } }
     if Datos.tiene-retrato: Rotulo { text: "Vertical"; }
     if Datos.tiene-retrato: Deslizador { minimum: 0; maximum: 100; value <=> Datos.retrato-y; changed-by-user => { Datos.cambio(); } }
-    if Datos.tiene-retrato: Ayuda { text: "Arrastra el recuadro para elegir qué parte se ve y usa la rueda del ratón o «Tamaño» para acercar o alejar."; }
+    if Datos.tiene-retrato: Ayuda {
+        text: Datos.movil ? "Arrastra el recuadro con el dedo para elegir qué parte se ve y usa «Tamaño» para acercar o alejar."
+            : "Arrastra el recuadro para elegir qué parte se ve y usa la rueda del ratón o «Tamaño» para acercar o alejar.";
+    }
 }
 
 component PagStats inherits VerticalLayout {
@@ -687,7 +698,10 @@ component PagVentana inherits VerticalLayout {
     }
     Rectangle { height: 6px; }
     Seccion { text: "Actualizaciones"; }
-    Ayuda { text: "Versión instalada: " + Datos.version + ". La app consulta en GitHub si hay una versión nueva y te pregunta antes de instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan."; }
+    Ayuda {
+        text: Datos.movil ? "Versión instalada: " + Datos.version + ". Al abrirse, la app busca en GitHub si hay una versión nueva, la baja sola y Android te pide confirmar la instalación. Tus personajes se conservan."
+            : "Versión instalada: " + Datos.version + ". La app consulta en GitHub si hay una versión nueva y te pregunta antes de instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan.";
+    }
     Interruptor { text: "Buscar versiones nuevas al abrir"; checked <=> Datos.buscar-versiones; toggled => { Datos.cambio-busqueda(); } }
     HorizontalLayout {
         spacing: 8px;
@@ -753,9 +767,12 @@ component PagImagenes inherits VerticalLayout {
         spacing: 8px;
         alignment: start;
         Boton { text: "Importar…"; principal: true; clicked => { Datos.cargar-sticker(); } }
-        Boton { text: "Pegar copiada"; clicked => { Datos.pegar-sticker(); } }
+        if !Datos.movil: Boton { text: "Pegar copiada"; clicked => { Datos.pegar-sticker(); } }
     }
-    Ayuda { text: "Aparecen en la parte de la ficha que estás viendo y se arrastran a cualquier lugar. El cuadradito de la esquina cambia el tamaño. También puedes tocar la ficha y pegar con Ctrl+V."; }
+    Ayuda {
+        text: Datos.movil ? "Aparecen en la parte de la ficha que estabas viendo. En «Ver ficha» se arrastran con el dedo y el cuadradito de la esquina cambia el tamaño."
+            : "Aparecen en la parte de la ficha que estás viendo y se arrastran a cualquier lugar. El cuadradito de la esquina cambia el tamaño. También puedes tocar la ficha y pegar con Ctrl+V.";
+    }
     if Datos.mis-stickers.length > 0: Rotulo { text: "Mis stickers (tócalos para pegarlos)"; }
     if Datos.mis-stickers.length > 0: Rectangle {
         property <length> paso: root.ancho / 5;
@@ -797,7 +814,7 @@ component PagImagenes inherits VerticalLayout {
             te := TouchArea { mouse-cursor: pointer; clicked => { Datos.emoji-sticker(n); } }
         }
     }
-    Ayuda { text: "En los textos puedes abrir el panel de emojis de Windows con Win + punto."; }
+    if !Datos.movil: Ayuda { text: "En los textos puedes abrir el panel de emojis de Windows con Win + punto."; }
     if Datos.elegido >= 0: Rectangle {
         border-radius: 6px;
         background: Tono.tarjeta;
@@ -970,7 +987,8 @@ component PagEstilo inherits VerticalLayout {
 // ───────────── Vista previa ─────────────
 
 component Visor inherits Rectangle {
-    in property <length> ancho: max(200px, self.width - 48px);
+    in property <length> margen: 20px;
+    in property <length> ancho: max(200px, self.width - 2 * margen - 8px);
     property <length> u: ancho / 1000;
     changed ancho => { Datos.tam-vista(self.ancho); }
     init => { Datos.tam-vista(self.ancho); }
@@ -978,13 +996,13 @@ component Visor inherits Rectangle {
     clip: true;
     callback tocado();
     sv := ScrollView {
-        property <float> centro: clamp((self.visible-height / 2 - self.content-y - 20px) / root.u, 60, Datos.vista-alto - 60);
+        property <float> centro: clamp((self.visible-height / 2 - self.content-y - root.margen) / root.u, 60, Datos.vista-alto - 60);
         changed centro => { Datos.centro-y = self.centro; }
         content-width: self.width - 14px;
-        content-height: Datos.vista-alto * root.u + 40px;
+        content-height: Datos.vista-alto * root.u + 2 * root.margen;
         hoja := Rectangle {
-            x: 20px;
-            y: 20px;
+            x: root.margen;
+            y: root.margen;
             width: root.ancho;
             height: Datos.vista-alto * root.u;
             TouchArea { clicked => { root.tocado(); Datos.seleccionar(-1); } }
@@ -1003,10 +1021,12 @@ component Visor inherits Rectangle {
                     moved => { Datos.mover(n, (self.mouse-x - self.pressed-x) / root.u, (self.mouse-y - self.pressed-y) / root.u); }
                 }
                 if sel: Rectangle {
-                    x: parent.width - 8px;
-                    y: parent.height - 8px;
-                    width: 16px;
-                    height: 16px;
+                    // Más grande en el celular, para el dedo.
+                    property <length> lado: Datos.movil ? 30px : 16px;
+                    x: parent.width - self.lado / 2;
+                    y: parent.height - self.lado / 2;
+                    width: self.lado;
+                    height: self.lado;
                     border-radius: 3px;
                     border-width: 1px;
                     border-color: Tono.sobre-acento;
@@ -1030,8 +1050,8 @@ component Dialogo inherits Rectangle {
     background: #000000a8;
     TouchArea { }
     Rectangle {
-        width: root.ancho;
-        height: root.alto;
+        width: min(root.ancho, root.width - 24px);
+        height: min(root.alto, root.height - 48px);
         border-radius: 10px;
         border-width: 1px;
         border-color: Tono.acento;
@@ -1040,16 +1060,54 @@ component Dialogo inherits Rectangle {
     }
 }
 
+/// Botón de pestaña para el celular: icono arriba y nombre abajo.
+component PestanaMovil inherits Rectangle {
+    in property <string> text;
+    in property <image> icono;
+    in property <bool> elegida;
+    callback clicked;
+    width: 74px;
+    border-radius: 6px;
+    background: elegida ? Tono.elegida : transparent;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    Image { y: 8px; width: 22px; height: 22px; source: root.icono; colorize: root.elegida ? Tono.rotulo : Tono.suave; }
+    Text { y: 33px; width: parent.width - 4px; text: root.text; color: root.elegida ? Tono.texto : Tono.suave; font-size: 11px; horizontal-alignment: center; overflow: elide; }
+    if root.elegida: Rectangle { y: parent.height - 3px; x: 14px; width: parent.width - 28px; height: 3px; border-radius: 1.5px; background: Tono.acento; }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+/// Opción del menú del celular.
+component OpcionMenu inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 46px;
+    background: to.pressed ? Tono.hover : transparent;
+    border-radius: 6px;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    Text { x: 14px; width: parent.width - 28px; height: parent.height; text: root.text; color: Tono.texto; font-size: 15px; vertical-alignment: center; overflow: elide; }
+    to := TouchArea { clicked => { root.clicked(); } }
+}
+
 export component App inherits Window {
     title: "Warrior Cats Sheet Maker";
     icon: @image-url("../assets/icono.png");
     preferred-width: 1240px;
     preferred-height: 820px;
-    min-width: 900px;
-    min-height: 560px;
+    min-width: Datos.movil ? 0px : 900px;
+    min-height: Datos.movil ? 0px : 560px;
     background: Tono.fondo;
     default-font-family: "Segoe UI";
+    forward-focus: teclas;
     in-out property <int> pagina: 1;
+    // Sólo en el celular: la ficha a pantalla completa en lugar del formulario, y el menú.
+    in-out property <bool> ver-ficha;
+    in-out property <bool> ver-menu;
+    // Lo que tapa el teclado en pantalla (en el celular).
+    property <length> teclado: Datos.movil ? max(0px, self.virtual-keyboard-size.height - self.safe-area-insets.bottom) : 0px;
 
     function esquema() { Palette.color-scheme = Tono.claro ? ColorScheme.light : ColorScheme.dark; }
     property <bool> claro: Tono.claro;
@@ -1065,12 +1123,30 @@ export component App inherits Window {
                 if (e.text == "n") { Datos.nuevo(); return accept; }
                 if (e.text == "e") { Datos.exportar-png(); return accept; }
             }
-            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-confirmar = false; return accept; }
+            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-confirmar = false; root.ver-menu = false; return accept; }
+            // «Atrás» de Android: cierra lo que esté abierto antes de salir de la app.
+            if (e.text == Key.Back) {
+                if (Datos.ver-discord || Datos.ver-confirmar || root.ver-menu) {
+                    Datos.ver-discord = false;
+                    Datos.ver-confirmar = false;
+                    root.ver-menu = false;
+                    return accept;
+                }
+                if (root.ver-ficha) { root.ver-ficha = false; return accept; }
+                Datos.guardar();
+                return reject;
+            }
             if (e.text == Key.Delete && Datos.elegido >= 0) { Datos.borrar-sticker(); return accept; }
             reject
         }
         VerticalLayout {
-            Rectangle {
+            padding-top: root.safe-area-insets.top;
+            padding-left: root.safe-area-insets.left;
+            padding-right: root.safe-area-insets.right;
+            padding-bottom: root.safe-area-insets.bottom + root.teclado;
+
+            // ───── Escritorio: pestañas a la izquierda, formulario y ficha lado a lado ─────
+            if !Datos.movil: Rectangle {
                 height: 56px;
                 background: Tono.panel;
                 HorizontalLayout {
@@ -1087,7 +1163,8 @@ export component App inherits Window {
                     Boton { text: "Texto Discord"; principal: true; clicked => { Datos.discord(); } }
                 }
             }
-            HorizontalLayout {
+            if !Datos.movil: HorizontalLayout {
+                vertical-stretch: 1;
                 Rectangle {
                     width: 156px;
                     background: Tono.lateral;
@@ -1127,6 +1204,69 @@ export component App inherits Window {
                 }
                 Visor { horizontal-stretch: 1; tocado => { teclas.focus(); } }
             }
+
+            // ───── Celular: pestañas arriba, y el formulario o la ficha a pantalla completa ─────
+            if Datos.movil: Rectangle {
+                height: 52px;
+                background: Tono.panel;
+                HorizontalLayout {
+                    padding: 8px;
+                    padding-left: 10px;
+                    spacing: 6px;
+                    Image { width: 32px; source: Tono.temas[Tono.elegido].emblema; }
+                    Text { text: "Warrior Cats"; font-family: Tono.titulo; font-size: 17px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
+                    Boton { text: "Discord"; principal: true; clicked => { Datos.discord(); } }
+                    Boton { text: "Menú"; clicked => { root.ver-menu = true; } }
+                }
+            }
+            if Datos.movil && !root.ver-ficha: Rectangle {
+                height: 56px;
+                background: Tono.lateral;
+                Flickable {
+                    content-width: 10 * 76px + 8px;
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 4px;
+                        spacing: 2px;
+                        for t[n] in ["Personajes", "Identidad", "Estadísticas", "Habilidades", "Gustos", "Apariencia", "Historia", "Imágenes", "Estilo", "Ventana"]:
+                            PestanaMovil { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
+                    }
+                }
+            }
+            if Datos.movil && !root.ver-ficha: formam := ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                content-height: pagm.preferred-height;
+                pagm := VerticalLayout {
+                    x: 0;
+                    y: 0;
+                    width: formam.visible-width;
+                    padding: 14px;
+                    padding-bottom: 24px;
+                    if root.pagina == 0: PagPersonajes { }
+                    if root.pagina == 1: PagIdentidad { }
+                    if root.pagina == 2: PagStats { }
+                    if root.pagina == 3: PagHabilidades { }
+                    if root.pagina == 4: PagGustos { }
+                    if root.pagina == 5: PagApariencia { }
+                    if root.pagina == 6: PagHistoria { }
+                    if root.pagina == 7: PagImagenes { ancho: formam.visible-width - 28px; }
+                    if root.pagina == 8: PagEstilo { }
+                    if root.pagina == 9: PagVentana { }
+                }
+            }
+            if Datos.movil && root.ver-ficha: Visor { vertical-stretch: 1; margen: 8px; tocado => { teclas.focus(); } }
+            if Datos.movil && root.teclado == 0: Rectangle {
+                height: 52px;
+                background: Tono.panel;
+                HorizontalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+                    Boton { text: "Editar"; principal: !root.ver-ficha; horizontal-stretch: 1; clicked => { root.ver-ficha = false; } }
+                    Boton { text: "Ver ficha"; principal: root.ver-ficha; horizontal-stretch: 1; clicked => { root.ver-ficha = true; } }
+                }
+            }
+
             if Datos.version-nueva != "": Rectangle {
                 height: 40px;
                 background: Tono.elegida;
@@ -1134,16 +1274,41 @@ export component App inherits Window {
                     padding-left: 12px;
                     padding-right: 8px;
                     spacing: 8px;
-                    Text { text: "✨ Hay una versión nueva: " + Datos.version-nueva + " (tienes la " + Datos.version + ")"; color: Tono.texto; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0; }
+                    Text { text: Datos.movil ? "✨ Versión " + Datos.version-nueva : "✨ Hay una versión nueva: " + Datos.version-nueva + " (tienes la " + Datos.version + ")"; color: Tono.texto; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0; }
                     if !Datos.actualizando: VerticalLayout { alignment: center; Boton { text: "Actualizar ahora"; principal: true; clicked => { Datos.actualizar(); } } }
                     if !Datos.actualizando: VerticalLayout { alignment: center; Boton { text: "Más tarde"; clicked => { Datos.version-nueva = ""; } } }
                     if Datos.actualizando: Text { text: "Descargando…"; color: Tono.suave; font-size: 13px; vertical-alignment: center; }
                 }
             }
             Rectangle {
-                height: 26px;
+                height: Datos.movil ? 30px : 26px;
                 background: Tono.panel;
                 Text { x: 12px; width: parent.width - 24px; height: parent.height; text: Datos.aviso; color: Datos.aviso-error ? Tono.error : Tono.suave; font-size: 12px; vertical-alignment: center; overflow: elide; }
+            }
+        }
+    }
+
+    if root.ver-menu: Rectangle {
+        background: #00000060;
+        TouchArea { clicked => { root.ver-menu = false; } }
+        Rectangle {
+            x: parent.width - self.width - 8px - root.safe-area-insets.right;
+            y: root.safe-area-insets.top + 48px;
+            width: min(260px, parent.width - 16px);
+            height: menu.preferred-height;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Tono.borde;
+            background: Tono.tarjeta;
+            TouchArea { }
+            menu := VerticalLayout {
+                padding: 6px;
+                OpcionMenu { text: "Nuevo personaje"; clicked => { root.ver-menu = false; Datos.nuevo(); } }
+                OpcionMenu { text: "Importar sticker"; clicked => { root.ver-menu = false; Datos.cargar-sticker(); } }
+                OpcionMenu { text: "Compartir imagen"; clicked => { root.ver-menu = false; Datos.copiar-imagen(); } }
+                OpcionMenu { text: "Guardar imagen PNG"; clicked => { root.ver-menu = false; Datos.exportar-png(); } }
+                OpcionMenu { text: "Guardar PDF"; clicked => { root.ver-menu = false; Datos.exportar-pdf(); } }
+                OpcionMenu { text: "Texto para Discord"; clicked => { root.ver-menu = false; Datos.discord(); } }
             }
         }
     }
@@ -1158,10 +1323,10 @@ export component App inherits Window {
                 background: Tono.campo;
                 border-radius: 6px;
                 clip: true;
-                ScrollView {
-                    content-width: self.width - 14px;
+                sd := ScrollView {
+                    content-width: self.visible-width;
                     content-height: td.preferred-height + 20px;
-                    td := Text { x: 10px; y: 10px; width: 480px; text: Datos.texto-discord; color: Tono.texto; font-size: 13px; wrap: word-wrap; }
+                    td := Text { x: 10px; y: 10px; width: sd.visible-width - 20px; text: Datos.texto-discord; color: Tono.texto; font-size: 13px; wrap: word-wrap; }
                 }
             }
             HorizontalLayout {

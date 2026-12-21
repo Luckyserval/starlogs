@@ -1,4 +1,5 @@
-//! Lo que la app recuerda entre sesiones, en `%APPDATA%\WarriorCatsSheetMaker`:
+//! Lo que la app recuerda entre sesiones, en `%APPDATA%\WarriorCatsSheetMaker` (en Android, en
+//! la carpeta privada de la app):
 //! personajes, stickers importados y ajustes de la ventana.
 
 use crate::modelo::{Ficha, Imagen};
@@ -85,7 +86,7 @@ impl Almacen {
     }
 
     pub fn del_usuario() -> Self {
-        let base = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_else(|| ".".into()));
+        let base = crate::plataforma::carpeta_datos();
         let (nueva, vieja) = (base.join("WarriorCatsSheetMaker"), base.join("FichasClanes"));
         // Las versiones anteriores se llamaban «Fichas de los Clanes»: se trae lo guardado.
         if !nueva.exists() && vieja.is_dir() && fs::rename(&vieja, &nueva).is_err() {

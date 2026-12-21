@@ -18,6 +18,20 @@ habilidades, gustos, apariencia e historia, y las exporta como imagen o PDF, o c
 Funciona en Windows 10 y 11 de 64 bits. Como el programa no está firmado, Windows puede mostrar
 «Windows protegió su PC»; para abrirlo igual, elige **Más información → Ejecutar de todas formas**.
 
+### Android
+
+1. Desde el celular, abre la [página de descarga](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest)
+   y toca **WarriorCatsSheetMaker.apk** ([descarga directa](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest/download/WarriorCatsSheetMaker.apk)).
+2. Abre el archivo descargado. Android pide permitir instalar apps desde el navegador: actívalo y vuelve atrás.
+3. Toca **Instalar**.
+
+Funciona en Android 10 o más nuevo, en celulares de 64 bits (casi todos los actuales).
+
+### Actualizaciones
+
+La app busca versiones nuevas en esta página. En Windows pregunta y se actualiza sola; en Android baja la
+versión nueva al abrirse y Android pide confirmar la instalación. Los personajes se conservan.
+
 ## Qué hace
 
 - **Personajes** guarda a todos tus personajes solo, mientras escribes. «Guardar copia» crea un archivo `.ficha`
@@ -27,10 +41,11 @@ Funciona en Windows 10 y 11 de 64 bits. Como el programa no está firmado, Windo
   de color; «Volver todos a los del clan» deshace los cambios.
 - **Ventana** cambia el tema del programa (cuatro clanes, Clan Estelar y Tribu) en modo claro u oscuro.
 - **Imagen PNG** y **PDF** exportan la ficha sin la historia. El PNG siempre pesa menos de 10 MB.
-- **Copiar imagen** la deja lista para pegar en Discord con Ctrl+V.
+- **Copiar imagen** la deja lista para pegar en Discord con Ctrl+V. En Android, **Compartir imagen** la envía a Discord
+  u otra app, y lo guardado queda en Descargas/Warrior Cats.
 - **Texto Discord** copia la ficha con formato, en mensajes de hasta 2000 caracteres.
 - **Historia** se divide sola en partes de hasta 2000 caracteres, cada una con su botón.
-- Los datos se guardan en `%APPDATA%\WarriorCatsSheetMaker`. Los personajes borrados quedan en la carpeta `papelera`.
+- En Windows los datos se guardan en `%APPDATA%\WarriorCatsSheetMaker`. Los personajes borrados quedan en la carpeta `papelera`.
 
 Atajos: Ctrl+N nuevo, Ctrl+O importar ficha, Ctrl+S guardar ya, Ctrl+E exportar PNG, Ctrl+V pegar un sticker
 (con la ficha tocada), Supr borrar la imagen seleccionada.
@@ -50,10 +65,17 @@ y deja `WarriorCatsSheetMaker.exe` en la carpeta de arriba:
 
 Con otro toolchain alcanza con `cargo build --release`.
 
+`compilar-android.ps1` arma y firma `WarriorCatsSheetMaker.apk`. Necesita Java 17, el kit de Android
+(plataforma 36, build-tools 36 y NDK 30) y `rustup target add aarch64-linux-android`. La clave de firma se crea
+fuera del repositorio la primera vez.
+
 | Archivo | Contenido |
 |---|---|
 | `ui/app.slint` | Interfaz |
-| `src/main.rs` | Estado y acciones |
+| `src/lib.rs` | Estado y acciones |
+| `src/plataforma/` | Lo propio de Windows y de Android (archivos, portapapeles, compartir) |
+| `src/actualizar.rs` | Buscar e instalar versiones nuevas |
+| `android/` | Manifiesto, código Java e icono de la app de Android |
 | `src/dibujo.rs` | Dibujo de la ficha |
 | `src/dibujo/escena.rs` | Paisajes de los banners |
 | `src/texto.rs` | Tipografías, cortes de línea y emojis |

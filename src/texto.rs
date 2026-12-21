@@ -26,8 +26,6 @@ const INCLUIDAS: &[(&str, &[u8])] = incluidas![
     "Alegreya Sans" => "AlegreyaSans-Regular.ttf",
 ];
 
-/// Respaldo para caracteres que la fuente elegida no tiene (en orden).
-const SISTEMA: &[&str] = &["seguiemj.ttf", "segoeui.ttf", "seguisym.ttf", "msyh.ttc", "msgothic.ttc"];
 
 struct Fuente {
     nombre: String,
@@ -43,9 +41,21 @@ impl Fuente {
 
 pub struct Fuentes {
     lista: Vec<Fuente>,
+    /// Respaldo para caracteres que la fuente elegida no tiene, en orden.
+    rutas_sistema: Vec<std::path::PathBuf>,
     /// Índice en `lista` de cada fuente del sistema: None = sin intentar, Some(None) = no existe.
-    sistema: [Option<Option<usize>>; SISTEMA.len()],
+    sistema: Vec<Option<Option<usize>>>,
     trazos: HashMap<(usize, u16), Option<Path>>,
+    /// Emojis en mapa de bits (CBDT, los de Android), ya decodificados.
+    mapas: HashMap<(usize, u16), Option<(Pixmap, MapaBits)>>,
+}
+
+/// Ubicación de un emoji en mapa de bits respecto de su origen, en píxeles de `ppem`.
+#[derive(Clone, Copy)]
+struct MapaBits {
+    x: f32,
+    y: f32,
+    ppem: f32,
 }
 
 #[derive(Clone)]
@@ -88,7 +98,9 @@ impl Fuentes {
             .iter()
             .map(|(n, d)| Fuente { nombre: (*n).into(), datos: d, cara: None })
             .collect();
-        Self { lista, sistema: Default::default(), trazos: HashMap::new() }
+        let rutas_sistema = crate::plataforma::fuentes_sistema();
+        let sistema = vec![None; rutas_sistema.len()];
+        Self { lista, rutas_sistema, sistema, trazos: HashMap::new(), mapas: HashMap::new() }
     }
 
     /// Agrega una fuente del usuario. Vive hasta cerrar la app (se cargan muy pocas).
@@ -123,12 +135,12 @@ impl Fuentes {
             return r;
         }
         let r = (|| {
-            let raiz = std::env::var_os("WINDIR")?;
-            let arch = std::fs::File::open(std::path::Path::new(&raiz).join("Fonts").join(SISTEMA[n])).ok()?;
+            let ruta = &self.rutas_sistema[n];
+            let arch = std::fs::File::open(ruta).ok()?;
             // SAFETY: fuente del sistema, de sólo lectura y no modificada mientras corre la app.
             let mapa = Box::leak(Box::new(unsafe { memmap2::Mmap::map(&arch) }.ok()?));
             rustybuzz::Face::from_slice(mapa, 0)?;
-            self.lista.push(Fuente { nombre: SISTEMA[n].into(), datos: mapa, cara: None });
+            self.lista.push(Fuente { nombre: ruta.to_string_lossy().into_owned(), datos: mapa, cara: None });
             Some(self.lista.len() - 1)
         })();
         self.sistema[n] = Some(r);
@@ -142,7 +154,7 @@ impl Fuentes {
         if self.lista[0].cara().glyph_index(c).is_some() {
             return 0;
         }
-        for n in 0..SISTEMA.len() {
+        for n in 0..self.rutas_sistema.len() {
             if let Some(i) = self.de_sistema(n)
                 && self.lista[i].cara().glyph_index(c).is_some()
             {
@@ -263,6 +275,33 @@ impl Fuentes {
         self.componer(&[(&limpio, false)], fuente, (tam * max / w * 0.995).max(min), max)
     }
 
+    /// Emoji en mapa de bits (PNG dentro de la fuente), para fuentes sin contornos ni COLR.
+    fn mapa(&mut self, f: usize, id: u16) -> Option<&(Pixmap, MapaBits)> {
+        if !self.mapas.contains_key(&(f, id)) {
+            let cara = self.lista[f].cara();
+            let m = cara.glyph_raster_image(GlyphId(id), u16::MAX).and_then(|r| {
+                if r.format != ttf_parser::RasterImageFormat::PNG {
+                    return None;
+                }
+                let img = image::load_from_memory_with_format(r.data, image::ImageFormat::Png).ok()?.into_rgba8();
+                let (w, h) = img.dimensions();
+                let mut px = img.into_raw();
+                for p in px.chunks_exact_mut(4) {
+                    let a = p[3] as u16;
+                    for c in &mut p[..3] {
+                        *c = ((*c as u16 * a + 127) / 255) as u8;
+                    }
+                }
+                let pm = Pixmap::from_vec(px, IntSize::from_wh(w, h)?)?;
+                // `y` es el borde inferior respecto de la línea base, hacia arriba.
+                let ubic = MapaBits { x: r.x as f32, y: r.y as f32 + h as f32, ppem: r.pixels_per_em.max(1) as f32 };
+                Some((pm, ubic))
+            });
+            self.mapas.insert((f, id), m);
+        }
+        self.mapas[&(f, id)].as_ref()
+    }
+
     fn trazo(&mut self, f: usize, id: u16) -> Option<&Path> {
         if !self.trazos.contains_key(&(f, id)) {
             let mut t = Trazador(PathBuilder::new());
@@ -291,6 +330,15 @@ impl Fuentes {
                     continue;
                 }
                 let t = Transform::from_row(k, 0.0, 0.0, -k, gx, gy);
+                if self.trazo(g.fuente, g.id).is_none() {
+                    if let Some((img, m)) = self.mapa(g.fuente, g.id) {
+                        let s = p.tam * esc / m.ppem;
+                        let tm = Transform::from_row(s, 0.0, 0.0, s, gx + m.x * s, gy - m.y * s);
+                        let pp = PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() };
+                        pm.draw_pixmap(0, 0, img.as_ref(), &pp, tm, None);
+                    }
+                    continue;
+                }
                 if let Some(tr) = self.trazo(g.fuente, g.id) {
                     pm.fill_path(tr, &pintura, FillRule::Winding, t, None);
                     if g.negrita {
@@ -315,6 +363,9 @@ impl Fuentes {
     pub fn aliviar(&mut self) {
         if self.trazos.len() > 400 {
             self.trazos = HashMap::new();
+        }
+        if self.mapas.len() > 64 {
+            self.mapas = HashMap::new();
         }
     }
 }

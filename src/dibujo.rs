@@ -682,7 +682,7 @@ mod pruebas {
     #[test]
     fn icono() {
         let Some(dir) = std::env::var_os("MUESTRAS") else { return };
-        for lado in [256u32, 64, 48, 32, 16] {
+        for lado in [256u32, 192, 64, 48, 32, 16] {
             let mut pm = Pixmap::new(lado, lado).unwrap();
             let mut m = pm.as_mut();
             let mut p = Pincel { pm: &mut m, esc: lado as f32 / 100.0 };
