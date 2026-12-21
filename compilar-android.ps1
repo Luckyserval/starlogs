@@ -3,7 +3,9 @@
 # Necesita Java 17 y el kit de Android (plataforma 36, build-tools 36 y NDK) y Rust con el
 # destino aarch64-linux-android. La clave de firma se crea la primera vez y NO se debe perder:
 # con otra clave, Android no deja actualizar la app ya instalada.
+# Con -Prueba arma la versión de prueba, que se instala al lado de la normal.
 param(
+    [switch]$Prueba,
     [string]$Android = "F:\Android",
     [string]$Firma = (Join-Path $PSScriptRoot "..\firma-android")
 )
@@ -62,9 +64,10 @@ $codigoVersion = [int]$version.Groups[1].Value * 10000 + [int]$version.Groups[2]
 Write-Host "Versión $nombreVersion (código $codigoVersion)"
 
 # ───── Rust: libwcsm.so ─────
+$extra = if ($Prueba) { @("--features", "prueba") } else { @() }
 Push-Location $PSScriptRoot
 try {
-    Ejecutar "Compilar Rust para Android" { cargo rustc --release --lib --crate-type cdylib --target aarch64-linux-android }
+    Ejecutar "Compilar Rust para Android" { cargo rustc --release @extra --lib --crate-type cdylib --target aarch64-linux-android }
 } finally { Pop-Location }
 $destino = $env:CARGO_TARGET_DIR
 $so = Join-Path $destino "aarch64-linux-android\release\libwcsm.so"
@@ -86,8 +89,19 @@ Copy-Item $so (Join-Path $etapa "lib\arm64-v8a\libwcsm.so")
 $recursos = Join-Path $tmp "recursos.zip"
 $base = Join-Path $tmp "base.apk"
 Ejecutar "Compilar recursos" { aapt2 compile --dir (Join-Path $PSScriptRoot "android\res") -o $recursos }
+$manifiesto = Join-Path $PSScriptRoot "android\AndroidManifest.xml"
+$renombre = @()
+if ($Prueba) {
+    # Otro nombre de paquete y de proveedor: para Android es una app distinta.
+    $x = [System.IO.File]::ReadAllText($manifiesto)
+    $x = $x.Replace('com.luckyserval.wcsheetmaker.archivos', 'com.luckyserval.wcsheetmaker.prueba.archivos')
+    $x = $x.Replace('android:label="Warrior Cats Sheet Maker"', 'android:label="WC Prueba"')
+    $manifiesto = Join-Path $tmp "AndroidManifest.xml"
+    [System.IO.File]::WriteAllText($manifiesto, $x)
+    $renombre = @("--rename-manifest-package", "com.luckyserval.wcsheetmaker.prueba")
+}
 Ejecutar "Armar el APK" {
-    aapt2 link -o $base -I $androidJar --manifest (Join-Path $PSScriptRoot "android\AndroidManifest.xml") `
+    aapt2 link @renombre -o $base -I $androidJar --manifest $manifiesto `
         --min-sdk-version 29 --target-sdk-version 36 --version-code $codigoVersion --version-name $nombreVersion $recursos
 }
 # jar conserva sin comprimir lo que aapt2 dejó así (resources.arsc), como exige Android.
@@ -110,7 +124,7 @@ if (-not (Test-Path $almacen)) {
     }
     Write-Host "Clave nueva en $Firma. Guarda una copia de esa carpeta: sin ella no se puede actualizar la app." -ForegroundColor Yellow
 }
-$apk = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\WarriorCatsSheetMaker.apk"))
+$apk = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\WarriorCatsSheetMaker$(if ($Prueba) { '-prueba' }).apk"))
 Ejecutar "Firmar" { apksigner.bat sign --ks $almacen --ks-key-alias wcsm --ks-pass "file:$clave" --out $apk $alineado }
 Ejecutar "Verificar la firma" { apksigner.bat verify $apk }
 Remove-Item "$apk.idsig" -ErrorAction SilentlyContinue

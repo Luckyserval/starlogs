@@ -1,6 +1,6 @@
 [package]
 name = "warrior-cats-sheet-maker"
-version = "0.6.5"
+version = "0.7.0"
 edition = "2024"
 
 # La app es una biblioteca: el exe de Windows la abre desde main.rs y en Android se compila
@@ -8,6 +8,10 @@ edition = "2024"
 [lib]
 name = "wcsm"
 path = "src/lib.rs"
+
+[features]
+# Versión de prueba: se instala al lado de la normal, con sus propios datos y sin actualizarse.
+prueba = []
 
 [dependencies]
 base64 = "0.23.1"

@@ -8,6 +8,7 @@ mod idioma;
 mod actualizar;
 mod almacen;
 mod dibujo;
+mod enlaces;
 mod exportar;
 mod modelo;
 mod plataforma;
@@ -33,6 +34,12 @@ use texto::Fuentes;
 
 slint::include_modules!();
 
+/// Versión de prueba (`--features prueba`): convive con la normal sin tocar sus datos.
+const PRUEBA: bool = cfg!(feature = "prueba");
+const TITULO: &str = if PRUEBA { "Warrior Cats Sheet Maker (prueba)" } else { "Warrior Cats Sheet Maker" };
+/// Carpeta de datos de la app.
+const CARPETA: &str = if PRUEBA { "WarriorCatsSheetMaker-prueba" } else { "WarriorCatsSheetMaker" };
+
 pub const MAX_STATS: usize = 14;
 const PAG_STATS: i32 = 2;
 /// Contacto del autor, en Configuración.
@@ -45,12 +52,16 @@ const EMOJIS: &[&str] = &[
     "❤️", "💔", "👑", "⚔️", "🎀",
 ];
 
-/// Algo que se borra para siempre y por eso se confirma antes.
-enum Borrar {
+/// Algo que se confirma antes de hacerlo.
+enum Pendiente {
     /// Id del personaje.
     Personaje(String),
     /// Fila de la estadística.
     Stat(usize),
+    /// Subir un personaje (el archivo .warriors) para compartirlo con un enlace.
+    Subir(Vec<u8>),
+    /// Guardar el personaje que llegó por un enlace.
+    Importar(Box<Ficha>),
 }
 
 struct Estado {
@@ -61,8 +72,8 @@ struct Estado {
     /// Personaje abierto; su archivo se crea recién con el primer cambio.
     id: String,
     sucia: bool,
-    /// Lo que espera la confirmación del diálogo de borrar.
-    por_borrar: Option<Borrar>,
+    /// Lo que espera la respuesta del diálogo de confirmación.
+    pendiente: Option<Pendiente>,
     almacen: Almacen,
     ajustes: Ajustes,
     mis_stickers: Vec<PathBuf>,
@@ -92,6 +103,11 @@ struct Ctx {
 }
 
 type C = Rc<Ctx>;
+
+thread_local! {
+    /// Para volver al contexto desde lo que termina en otro hilo.
+    static CTX: RefCell<std::rc::Weak<Ctx>> = const { RefCell::new(std::rc::Weak::new()) };
+}
 
 fn fila(s: &Sticker) -> StickerFila {
     StickerFila { x: s.x, y: s.y, ancho: s.ancho, alto: s.alto() }
@@ -125,12 +141,18 @@ impl Ctx {
         self.app.unwrap()
     }
 
-    fn pedir_confirmacion(&self, cosa: Borrar, titulo: &str, texto: &str) {
-        self.e.borrow_mut().por_borrar = Some(cosa);
+    fn pedir_confirmacion(&self, cosa: Pendiente, titulo: &str, texto: &str) {
+        let boton = match cosa {
+            Pendiente::Personaje(_) | Pendiente::Stat(_) => tr!("Borrar"),
+            Pendiente::Subir(_) => tr!("Crear enlace"),
+            Pendiente::Importar(_) => tr!("Importar"),
+        };
+        self.e.borrow_mut().pendiente = Some(cosa);
         let app = self.app();
         let d = app.global::<Datos>();
         d.set_confirmar_titulo(titulo.into());
         d.set_confirmar_texto(texto.into());
+        d.set_confirmar_boton(boton.into());
         d.set_ver_confirmar(true);
     }
 
@@ -599,6 +621,73 @@ impl Ctx {
         });
     }
 
+    /// Avisa qué implica compartir con un enlace antes de subir nada.
+    fn compartir_enlace(&self) {
+        self.leer();
+        let (nombre, datos) = {
+            let f = &self.e.borrow().ficha;
+            (f.nombre.trim().to_string(), f.a_json())
+        };
+        let datos = match datos {
+            Ok(d) => d,
+            Err(e) => return self.aviso(Err(e)),
+        };
+        let nombre = if nombre.is_empty() { tr!("este personaje").into() } else { nombre };
+        let texto = tr!("Se subirá una copia de {} a Litterbox, un servicio público de otra gente. Cualquiera con el enlace podrá verla durante 3 días y no se puede borrar antes.", nombre);
+        self.pedir_confirmacion(Pendiente::Subir(datos), tr!("Compartir con un enlace"), &texto);
+    }
+
+    /// Sube en segundo plano lo que se confirmó y copia el enlace.
+    fn subir_enlace(&self, datos: Vec<u8>) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        d.set_enlace_ocupado(true);
+        self.aviso(Ok(tr!("Subiendo el personaje…").into()));
+        let w = app.as_weak();
+        std::thread::spawn(move || {
+            let r = enlaces::subir(&datos);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(app) = w.upgrade() else { return };
+                let d = app.global::<Datos>();
+                d.set_enlace_ocupado(false);
+                let r = r.and_then(|e| plataforma::copiar_texto(&e).map(|_| tr!("Enlace copiado: dura 3 días. {}", e)));
+                d.set_aviso_error(r.is_err());
+                d.set_aviso(r.unwrap_or_else(|e| e).into());
+            });
+        });
+    }
+
+    /// Baja el personaje de un enlace y, al llegar, pregunta si se importa.
+    fn abrir_enlace(&self, texto: &str) {
+        let Some(codigo) = enlaces::codigo(texto) else {
+            return self.aviso(Err(tr!("No hay ningún enlace de personaje copiado.").into()));
+        };
+        let app = self.app();
+        let d = app.global::<Datos>();
+        if d.get_enlace_ocupado() {
+            return self.aviso(Err(tr!("Espera a que termine el enlace anterior y prueba de nuevo.").into()));
+        }
+        d.set_enlace_ocupado(true);
+        self.aviso(Ok(tr!("Descargando el personaje…").into()));
+        std::thread::spawn(move || {
+            let r = enlaces::bajar(&codigo);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(c) = CTX.with_borrow(|c| c.upgrade()) else { return };
+                c.app().global::<Datos>().set_enlace_ocupado(false);
+                match r.and_then(|d| Ficha::desde_json(&d)) {
+                    Ok(f) => {
+                        c.aviso(Ok(String::new()));
+                        let nombre: String = f.nombre.trim().chars().take(60).collect();
+                        let nombre = if nombre.is_empty() { tr!("Sin nombre").into() } else { nombre };
+                        let texto = tr!("¿Importar a {}? Se agrega a tus personajes como uno nuevo; los que ya tienes no cambian.", nombre);
+                        c.pedir_confirmacion(Pendiente::Importar(Box::new(f)), tr!("Personaje recibido"), &texto);
+                    }
+                    Err(e) => c.aviso(Err(e)),
+                }
+            });
+        });
+    }
+
     fn exportar(&self, ext: &str, hacer: fn(&Ficha, &mut Fuentes) -> Result<Vec<u8>, String>) {
         self.leer();
         let nombre = self.nombre_archivo(ext);
@@ -645,6 +734,11 @@ impl Ctx {
 /// Consulta la última versión en segundo plano. Al abrir (`a_mano` falso) sólo avisa si hay
 /// una nueva; con el botón también dice si ya está al día o si no se pudo consultar.
 fn buscar_version(app: &App, a_mano: bool) {
+    if PRUEBA {
+        let d = app.global::<Datos>();
+        d.set_aviso_error(false);
+        return d.set_aviso(tr!("Esta es una versión de prueba: no se actualiza sola.").into());
+    }
     let w = app.as_weak();
     if a_mano {
         let d = app.global::<Datos>();
@@ -828,7 +922,7 @@ fn conectar(c: &C) {
         } else {
             tr!("¿Borrar la estadística «{}»? Se perderán su nombre y sus estrellas.", nombre)
         };
-        c.pedir_confirmacion(Borrar::Stat(i as usize), tr!("Borrar estadística"), &texto);
+        c.pedir_confirmacion(Pendiente::Stat(i as usize), tr!("Borrar estadística"), &texto);
     });
     al!(d, c, on_stat_llevar, move |desde, hasta| {
         {
@@ -1049,14 +1143,29 @@ fn conectar(c: &C) {
         let p = c.e.borrow().personajes.iter().find(|p| p.id == id);
         let nombre = p.map(|p| p.nombre.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| tr!("este personaje").into());
         let texto = tr!("¿Borrar a {}? El borrado es permanente: se perderán su ficha, su historia y sus imágenes, y no se podrá recuperar.", nombre);
-        c.pedir_confirmacion(Borrar::Personaje(id.into()), tr!("Borrar personaje"), &texto);
+        c.pedir_confirmacion(Pendiente::Personaje(id.into()), tr!("Borrar personaje"), &texto);
     });
     al!(d, c, on_confirmar, move |si| {
         c.app().global::<Datos>().set_ver_confirmar(false);
-        let Some(cosa) = c.e.borrow_mut().por_borrar.take().filter(|_| si) else { return };
+        let Some(cosa) = c.e.borrow_mut().pendiente.take().filter(|_| si) else { return };
         let id = match cosa {
-            Borrar::Personaje(id) => id,
-            Borrar::Stat(i) => {
+            Pendiente::Personaje(id) => id,
+            Pendiente::Subir(datos) => return c.subir_enlace(datos),
+            Pendiente::Importar(f) => {
+                let id = almacen::nuevo_id();
+                c.abrir(id.clone(), *f, true);
+                // Si algo no se pudo guardar, queda a la vista el aviso que lo dice.
+                let guardado = {
+                    let e = c.e.borrow();
+                    e.id == id && !e.sucia
+                };
+                if guardado {
+                    c.app().set_pagina(1);
+                    c.aviso(Ok(tr!("Personaje importado").into()));
+                }
+                return;
+            }
+            Pendiente::Stat(i) => {
                 {
                     let stats = &mut c.e.borrow_mut().ficha.stats;
                     if i >= stats.len() || stats.len() <= 1 {
@@ -1091,6 +1200,8 @@ fn conectar(c: &C) {
         c.aviso(Ok(tr!("Personaje borrado").into()));
     });
     al!(d, c, on_importar_ficha, move || c.importar_ficha());
+    al!(d, c, on_compartir_enlace, move || c.compartir_enlace());
+    al!(d, c, on_abrir_enlace, move || c.abrir_enlace(&plataforma::leer_texto().unwrap_or_default()));
     al!(d, c, on_exportar_ficha, move || c.exportar("warriors", |f, _| f.a_json()));
     al!(d, c, on_guardar, move || {
         c.guardar();
@@ -1242,7 +1353,13 @@ fn listas(app: &App) {
 
 /// Abre la ventana y corre la app hasta que se cierra.
 pub fn ejecutar() -> Result<(), slint::PlatformError> {
+    let enlace = plataforma::enlace_inicial();
+    // Si la app ya está abierta, el enlace lo atiende esa ventana.
+    if enlace.as_deref().is_some_and(plataforma::pasar_enlace) {
+        return Ok(());
+    }
     let app = App::new()?;
+    app.global::<Datos>().set_titulo(TITULO.into());
     let almacen = Almacen::del_usuario();
     let ajustes = almacen.ajustes();
     // Antes de crear la primera ficha, que nace con los textos en el idioma elegido.
@@ -1312,7 +1429,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
             ancho_px: 0,
             id,
             sucia,
-            por_borrar: None,
+            pendiente: None,
             almacen,
             ajustes,
             mis_stickers,
@@ -1333,6 +1450,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     });
     plataforma::limpiar();
     conectar(&c);
+    CTX.set(Rc::downgrade(&c));
     {
         let c = c.clone();
         plataforma::al_pausar(move || {
@@ -1344,10 +1462,17 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     c.mostrar();
     d.set_version(actualizar::ACTUAL.into());
     d.set_buscar_versiones(c.e.borrow().ajustes.buscar_versiones);
-    if c.e.borrow().ajustes.buscar_versiones {
+    if c.e.borrow().ajustes.buscar_versiones && !PRUEBA {
         buscar_version(&app, false);
     }
     c.guardar(); // una ficha recibida como argumento entra a la lista de inmediato
+    {
+        let c = c.clone();
+        plataforma::al_abrir_enlace(move |e| c.abrir_enlace(&e));
+    }
+    if let Some(e) = enlace {
+        c.abrir_enlace(&e);
+    }
     let r = app.run();
     c.guardar();
     r

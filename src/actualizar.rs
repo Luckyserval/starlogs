@@ -25,7 +25,7 @@ static ULTIMA: Mutex<Option<Version>> = Mutex::new(None);
 /// Consulta la última versión publicada. `None` si no hay conexión, si la respuesta no sirve
 /// o si esa versión no trae el archivo de esta plataforma.
 pub fn ultima() -> Option<Version> {
-    let v: serde_json::Value = serde_json::from_slice(&plataforma::leer_url(API)?).ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&plataforma::leer_url(API, 4 * 1024 * 1024)?).ok()?;
     let version = leer_version(&v, plataforma::PAQUETE)?;
     *ULTIMA.lock().ok()? = Some(version.clone());
     Some(version)

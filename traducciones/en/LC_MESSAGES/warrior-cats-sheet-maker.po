@@ -989,3 +989,63 @@ msgstr "Neutral"
 
 msgid "Contraste alto"
 msgstr "High contrast"
+
+msgid "El personaje pesa demasiado para compartirlo con un enlace."
+msgstr "The character is too large to share with a link."
+
+msgid "No se pudo subir. Revisa la conexión a internet."
+msgstr "Could not upload. Check your internet connection."
+
+msgid "Litterbox no aceptó el archivo. Prueba más tarde."
+msgstr "Litterbox did not accept the file. Try again later."
+
+msgid "No se pudo descargar: el enlace venció o no hay conexión a internet."
+msgstr "Could not download: the link expired or there is no internet connection."
+
+msgid "Crear enlace"
+msgstr "Create link"
+
+msgid "Importar"
+msgstr "Import"
+
+msgid "Personaje importado"
+msgstr "Character imported"
+
+msgid "Se subirá una copia de {} a Litterbox, un servicio público de otra gente. Cualquiera con el enlace podrá verla durante 3 días y no se puede borrar antes."
+msgstr "A copy of {} will be uploaded to Litterbox, a public third-party service. Anyone with the link can see it for 3 days, and it can't be deleted sooner."
+
+msgid "Compartir con un enlace"
+msgstr "Share with a link"
+
+msgid "Subiendo el personaje…"
+msgstr "Uploading the character…"
+
+msgid "Enlace copiado: dura 3 días. {}"
+msgstr "Link copied: it lasts 3 days. {}"
+
+msgid "No hay ningún enlace de personaje copiado."
+msgstr "There is no character link copied."
+
+msgid "Descargando el personaje…"
+msgstr "Downloading the character…"
+
+msgid "¿Importar a {}? Se agrega a tus personajes como uno nuevo; los que ya tienes no cambian."
+msgstr "Import {}? It is added to your characters as a new one; the ones you have don't change."
+
+msgid "Personaje recibido"
+msgstr "Character received"
+
+msgid "Esta es una versión de prueba: no se actualiza sola."
+msgstr "This is a test version: it doesn't update itself."
+
+msgid "Compartir enlace…"
+msgstr "Share link…"
+
+msgid "Abrir enlace copiado"
+msgstr "Open copied link"
+
+msgid "«Compartir enlace» sube el personaje abierto y copia un enlace que dura 3 días. «Abrir enlace copiado» importa el que te pasaron, si tocarlo no abre la app."
+msgstr "“Share link” uploads the open character and copies a link that lasts 3 days. “Open copied link” imports one you were sent, if tapping it doesn't open the app."
+
+msgid "Espera a que termine el enlace anterior y prueba de nuevo."
+msgstr "Wait for the previous link to finish and try again."

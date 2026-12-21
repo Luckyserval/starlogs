@@ -26,6 +26,8 @@ thread_local! {
     static ESPERA: RefCell<Option<Box<dyn FnOnce(Vec<Archivo>)>>> = RefCell::new(None);
     /// Qué hacer cuando la app pasa a segundo plano (guardar).
     static AL_PAUSAR: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
+    /// Qué hacer con un enlace que llega con la app abierta.
+    static AL_ABRIR: RefCell<Option<Box<dyn Fn(String)>>> = RefCell::new(None);
 }
 
 /// Punto de entrada en Android.
@@ -198,6 +200,40 @@ pub fn copiar_texto(t: &str) -> Result<(), String> {
     llamar_texto("copiarTexto", "(Ljava/lang/String;)Ljava/lang/String;", &[t]).map(|_| ())
 }
 
+pub fn leer_texto() -> Option<String> {
+    llamar_texto("leerTexto", "()Ljava/lang/String;", &[]).ok().flatten()
+}
+
+// ───────────── Enlaces de personajes ─────────────
+
+/// El enlace con el que se abrió la app (se entrega una sola vez).
+pub fn enlace_inicial() -> Option<String> {
+    llamar_texto("tomarEnlace", "()Ljava/lang/String;", &[]).ok().flatten()
+}
+
+/// Android no abre la app dos veces: los enlaces nuevos llegan a `alLlegarEnlace`.
+pub fn pasar_enlace(_enlace: &str) -> bool {
+    false
+}
+
+pub fn al_abrir_enlace(f: impl Fn(String) + 'static) {
+    AL_ABRIR.set(Some(Box::new(f)));
+}
+
+/// Llegó un enlace con la app abierta.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_luckyserval_wcsheetmaker_Principal_alLlegarEnlace(_env: JNIEnv, _actividad: JObject) {
+    let _ = slint::invoke_from_event_loop(|| {
+        AL_ABRIR.with_borrow(|f| {
+            if let Some(f) = f
+                && let Some(e) = enlace_inicial()
+            {
+                f(e);
+            }
+        })
+    });
+}
+
 /// Abre un enlace con la app que lo maneje (Discord o el navegador).
 pub fn abrir_enlace(url: &str) -> Result<(), String> {
     match llamar_texto("abrirEnlace", "(Ljava/lang/String;)Ljava/lang/String;", &[url])?.as_deref() {
@@ -225,10 +261,33 @@ pub fn pegar_imagen() -> Result<Imagen, String> {
 
 // ───────────── Actualización ─────────────
 
-pub fn leer_url(url: &str) -> Option<Vec<u8>> {
+/// Contenido de una dirección https de hasta `maximo` bytes, o `None` si no se pudo bajar.
+pub fn leer_url(url: &str, maximo: usize) -> Option<Vec<u8>> {
     java(|env, act| {
         let u = env.new_string(url)?;
-        let o = env.call_method(act, "leerUrl", "(Ljava/lang/String;)[B", &[JValue::from(&u)])?.l()?;
+        let o = env.call_method(act, "leerUrl", "(Ljava/lang/String;I)[B", &[JValue::from(&u), JValue::Int(maximo as i32)])?.l()?;
+        if o.is_null() {
+            return Ok(None);
+        }
+        Ok(Some(env.convert_byte_array(JByteArray::from(o))?))
+    })
+    .ok()
+    .flatten()
+}
+
+/// Envía `cuerpo` por POST y devuelve la respuesta, o `None` si falló.
+pub fn enviar(url: &str, tipo: &str, cuerpo: &[u8]) -> Option<Vec<u8>> {
+    java(|env, act| {
+        let (u, t) = (env.new_string(url)?, env.new_string(tipo)?);
+        let c = env.byte_array_from_slice(cuerpo)?;
+        let o = env
+            .call_method(
+                act,
+                "enviar",
+                "(Ljava/lang/String;Ljava/lang/String;[B)[B",
+                &[JValue::from(&u), JValue::from(&t), JValue::from(&c)],
+            )?
+            .l()?;
         if o.is_null() {
             return Ok(None);
         }

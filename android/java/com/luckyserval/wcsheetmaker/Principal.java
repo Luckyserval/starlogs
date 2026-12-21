@@ -8,6 +8,7 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
@@ -40,6 +41,48 @@ public class Principal extends NativeActivity {
 
     /** Respuesta del selector, implementada en Rust. Vacía si el usuario canceló. */
     private native void alElegir(byte[][] datos, String[] nombres);
+
+    // ───────────── Enlaces de personajes ─────────────
+
+    /** Enlace con el que se abrió la app, hasta que Rust lo pide. */
+    private String enlace;
+
+    /** Avisa a Rust que llegó un enlace con la app abierta. */
+    private native void alLlegarEnlace();
+
+    private boolean guardarEnlace(Intent i) {
+        // Al volver desde «Recientes» Android repite el enlace viejo: ese no cuenta.
+        if (i == null || !Intent.ACTION_VIEW.equals(i.getAction()) || i.getDataString() == null
+                || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            return false;
+        }
+        synchronized (this) {
+            enlace = i.getDataString();
+        }
+        return true;
+    }
+
+    @Override
+    protected void onCreate(Bundle estado) {
+        if (estado == null) {
+            guardarEnlace(getIntent());
+        }
+        super.onCreate(estado);
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (guardarEnlace(i)) {
+            alLlegarEnlace();
+        }
+    }
+
+    public synchronized String tomarEnlace() {
+        String e = enlace;
+        enlace = null;
+        return e;
+    }
 
     // ───────────── Elegir archivos ─────────────
 
@@ -169,7 +212,7 @@ public class Principal extends NativeActivity {
     /** Abre «Compartir» con un archivo de la carpeta para compartir. */
     public String compartir(String ruta, String mime) {
         final Intent i = new Intent(Intent.ACTION_SEND);
-        Uri u = Archivos.direccion(new File(ruta));
+        Uri u = Archivos.direccion(this, new File(ruta));
         i.setType(mime);
         i.putExtra(Intent.EXTRA_STREAM, u);
         i.setClipData(ClipData.newRawUri("", u));
@@ -188,6 +231,18 @@ public class Principal extends NativeActivity {
             }
         });
         return "";
+    }
+
+    /** Texto copiado, o null si no hay. */
+    public String leerTexto() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            ClipData d = cm == null ? null : cm.getPrimaryClip();
+            CharSequence t = d == null || d.getItemCount() == 0 ? null : d.getItemAt(0).getText();
+            return t == null ? null : t.toString();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** Abre un enlace con la app que lo maneje (Discord si está instalada, si no el navegador). */
@@ -214,8 +269,8 @@ public class Principal extends NativeActivity {
         return c;
     }
 
-    /** Contenido de una dirección https, o null si no hay conexión. */
-    public byte[] leerUrl(String url) {
+    /** Contenido de una dirección https, o null si no se pudo bajar o pasa del máximo. */
+    public byte[] leerUrl(String url, int maximo) {
         HttpURLConnection c = null;
         try {
             c = conectar(url);
@@ -223,7 +278,35 @@ public class Principal extends NativeActivity {
                 return null;
             }
             try (InputStream in = c.getInputStream()) {
-                return leerTodo(in, 4 * 1024 * 1024);
+                return leerTodo(in, maximo);
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) {
+                c.disconnect();
+            }
+        }
+    }
+
+    /** Envía datos por POST y devuelve la respuesta, o null si falló. */
+    public byte[] enviar(String url, String tipo, byte[] cuerpo) {
+        HttpURLConnection c = null;
+        try {
+            c = conectar(url);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", tipo);
+            c.setRequestProperty("Accept", "*/*");
+            c.setFixedLengthStreamingMode(cuerpo.length);
+            try (OutputStream o = c.getOutputStream()) {
+                o.write(cuerpo);
+            }
+            if (c.getResponseCode() != 200) {
+                return null;
+            }
+            try (InputStream in = c.getInputStream()) {
+                return leerTodo(in, 65536);
             }
         } catch (Exception e) {
             return null;
@@ -291,7 +374,7 @@ public class Principal extends NativeActivity {
                 return "permiso";
             }
             final Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(Archivos.direccion(new File(ruta)), "application/vnd.android.package-archive");
+            i.setDataAndType(Archivos.direccion(this, new File(ruta)), "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             runOnUiThread(new Runnable() { public void run() { startActivity(i); } });
             return "";

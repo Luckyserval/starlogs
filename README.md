@@ -36,6 +36,9 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
 
 - **Personajes** guarda a todos tus personajes solo, mientras escribes. «Exportar personaje» crea un archivo `.warriors`
   con todo adentro, incluidas las imágenes, para compartir o respaldar.
+- **Compartir enlace** sube el personaje a [Litterbox](https://litterbox.catbox.moe) y copia un enlace que dura 3 días.
+  Al tocarlo se abre una página con el nombre y el retrato, y su botón abre la app para importarlo como personaje nuevo.
+  Si tocarlo no abre la app, «Abrir enlace copiado» lo importa desde el portapapeles. Lo subido es público mientras dura.
 - **Estadísticas** se suben y bajan con − y +; «Editar» permite arrastrarlas para ordenarlas o borrarlas. Abajo, un gráfico radial
   muestra cada estadística con su nota (de E a A) en los colores del clan.
 - **Importar sticker** agrega imágenes a la ficha y las recuerda en «Mis stickers».
@@ -79,6 +82,7 @@ fuera del repositorio la primera vez.
 | `src/lib.rs` | Estado y acciones |
 | `src/plataforma/` | Lo propio de Windows y de Android (archivos, portapapeles, compartir) |
 | `src/actualizar.rs` | Buscar e instalar versiones nuevas |
+| `src/enlaces.rs`, `web/` | Enlaces para compartir personajes y la página que los abre |
 | `src/idioma.rs`, `traducciones/` | Textos en inglés (un archivo `.po` para la interfaz y el código) |
 | `parches/` | Copia de una parte de Slint con un arreglo para el teclado de Android (ver `parches/LEEME.md`) |
 | `android/` | Manifiesto, código Java e icono de la app de Android |

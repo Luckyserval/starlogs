@@ -86,6 +86,7 @@ mod pruebas {
             include_str!("lib.rs"),
             include_str!("actualizar.rs"),
             include_str!("dibujo.rs"),
+            include_str!("enlaces.rs"),
             include_str!("exportar.rs"),
             include_str!("modelo.rs"),
             include_str!("texto.rs"),

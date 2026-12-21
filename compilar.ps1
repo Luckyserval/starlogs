@@ -1,4 +1,6 @@
 ﻿# Compila WarriorCatsSheetMaker.exe con el Rust oficial (target GNU), sin Visual Studio ni MinGW.
+# Con -Prueba arma la versión de prueba, que no pisa a la normal.
+param([switch]$Prueba)
 $ErrorActionPreference = 'Stop'
 $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
 Push-Location $PSScriptRoot
@@ -14,8 +16,10 @@ try {
     $env:PATH = "$base\bin;$env:PATH"
     $env:CARGO_TARGET_DIR = "$base\t"
     $env:RUSTFLAGS = '-Clink-self-contained=yes -Clinker=rust-lld'
-    cargo build --release
+    $nombre = if ($Prueba) { "WarriorCatsSheetMaker-prueba.exe" } else { "WarriorCatsSheetMaker.exe" }
+    $extra = if ($Prueba) { @("--features", "prueba") } else { @() }
+    cargo build --release @extra
     if ($LASTEXITCODE -ne 0) { throw 'La compilación falló' }
-    Copy-Item "$base\t\release\warrior-cats-sheet-maker.exe" ..\WarriorCatsSheetMaker.exe -Force
-    Write-Host "Listo: $(Split-Path $PSScriptRoot)\WarriorCatsSheetMaker.exe"
+    Copy-Item "$base\t\release\warrior-cats-sheet-maker.exe" "..\$nombre" -Force
+    Write-Host "Listo: $(Split-Path $PSScriptRoot)\$nombre"
 } finally { Pop-Location }

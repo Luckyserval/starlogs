@@ -110,6 +110,10 @@ export global Datos {
     in-out property <bool> ver-confirmar;
     in property <string> confirmar-titulo;
     in property <string> confirmar-texto;
+    in property <string> confirmar-boton;
+    in property <string> titulo: "Warrior Cats Sheet Maker";
+    // Subiendo o bajando un personaje compartido con un enlace.
+    in-out property <bool> enlace-ocupado;
     in property <[PersonajeFila]> personajes;
     in property <[image]> mis-stickers;
     // Centro de la parte visible de la ficha: ahí caen los stickers nuevos.
@@ -150,6 +154,8 @@ export global Datos {
     callback confirmar(bool);
     callback importar-ficha();
     callback exportar-ficha();
+    callback compartir-enlace();
+    callback abrir-enlace();
     callback guardar();
     callback mi-sticker(int);
     callback quitar-mi-sticker(int);
@@ -872,6 +878,13 @@ component PagPersonajes inherits VerticalLayout {
         Boton { text: @tr("Exportar personaje…"); clicked => { Datos.exportar-ficha(); } }
     }
     Ayuda { text: @tr("Todo se guarda solo mientras escribes. «Exportar personaje» crea un archivo .warriors para compartir o respaldar, y «Importar personaje» lo abre en cualquier dispositivo."); }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Boton { text: @tr("Compartir enlace…"); activo: !Datos.enlace-ocupado; clicked => { Datos.compartir-enlace(); } }
+        Boton { text: @tr("Abrir enlace copiado"); activo: !Datos.enlace-ocupado; clicked => { Datos.abrir-enlace(); } }
+    }
+    Ayuda { text: @tr("«Compartir enlace» sube el personaje abierto y copia un enlace que dura 3 días. «Abrir enlace copiado» importa el que te pasaron, si tocarlo no abre la app."); }
     for p in Datos.personajes: Rectangle {
         height: 60px;
         border-radius: 8px;
@@ -1367,7 +1380,7 @@ component OpcionMenu inherits Rectangle {
 }
 
 export component App inherits Window {
-    title: "Warrior Cats Sheet Maker";
+    title: Datos.titulo;
     icon: @image-url("../assets/icono.png");
     preferred-width: 1240px;
     preferred-height: 820px;
@@ -1656,7 +1669,7 @@ export component App inherits Window {
                 spacing: 8px;
                 alignment: end;
                 Boton { text: @tr("Cancelar"); clicked => { Datos.confirmar(false); } }
-                Boton { text: @tr("Borrar"); principal: true; clicked => { Datos.confirmar(true); } }
+                Boton { text: Datos.confirmar-boton; principal: true; clicked => { Datos.confirmar(true); } }
             }
         }
     }

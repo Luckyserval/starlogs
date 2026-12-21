@@ -3,7 +3,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.luckyserval.wcsheetmaker">
 
-    <!-- Sólo para buscar y bajar versiones nuevas desde GitHub. -->
+    <!-- Para buscar versiones nuevas en GitHub y para compartir personajes con un enlace. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Para abrir el instalador de Android con la versión nueva. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -26,6 +26,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Enlaces de personajes (wcsheet://p/código), desde la página de web/index.html. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="wcsheet" android:host="p" />
             </intent-filter>
         </activity>
 

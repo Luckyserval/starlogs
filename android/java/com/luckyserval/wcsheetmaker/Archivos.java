@@ -2,6 +2,7 @@ package com.luckyserval.wcsheetmaker;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Context;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
@@ -16,11 +17,10 @@ import java.io.FileNotFoundException;
  * la carpeta para compartir, y sólo cuando la app se lo concede en un Intent.
  */
 public class Archivos extends ContentProvider {
-    public static final String AUTORIDAD = "com.luckyserval.wcsheetmaker.archivos";
     public static final String CARPETA = "compartir";
 
-    public static Uri direccion(File f) {
-        return new Uri.Builder().scheme("content").authority(AUTORIDAD).appendPath(f.getName()).build();
+    public static Uri direccion(Context c, File f) {
+        return new Uri.Builder().scheme("content").authority(c.getPackageName() + ".archivos").appendPath(f.getName()).build();
     }
 
     /** Sólo archivos sueltos de la carpeta para compartir: nada de rutas ni archivos ocultos. */

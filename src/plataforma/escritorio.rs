@@ -107,6 +107,10 @@ pub fn copiar_texto(t: &str) -> Result<(), String> {
     arboard::Clipboard::new().and_then(|mut c| c.set_text(t)).map_err(|e| e.to_string())
 }
 
+pub fn leer_texto() -> Option<String> {
+    arboard::Clipboard::new().and_then(|mut c| c.get_text()).ok()
+}
+
 /// Copia la ficha al portapapeles para pegarla en Discord.
 pub fn compartir_imagen(pm: tiny_skia::Pixmap, _nombre: &str) -> Result<String, String> {
     let (width, height) = (pm.width() as usize, pm.height() as usize);
@@ -121,6 +125,111 @@ pub fn pegar_imagen() -> Result<Imagen, String> {
     Imagen::desde_rgba(i.width as u32, i.height as u32, i.bytes.into_owned())
 }
 
+// ───────────── Enlaces de personajes ─────────────
+
+/// Funciones de Windows para registrar el enlace y para avisar a la ventana que ya está abierta.
+mod win {
+    pub const REG_SZ: u32 = 1;
+    pub const HKCU: isize = 0x8000_0001u32 as i32 as isize;
+    pub const MODIFICAR: u32 = 2;
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        pub fn RegSetKeyValueW(k: isize, sub: *const u16, nombre: *const u16, tipo: u32, datos: *const u16, bytes: u32) -> i32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        pub fn CreateEventW(seg: *const u8, manual: i32, inicial: i32, nombre: *const u16) -> isize;
+        pub fn OpenEventW(acceso: u32, hereda: i32, nombre: *const u16) -> isize;
+        pub fn SetEvent(h: isize) -> i32;
+        pub fn CloseHandle(h: isize) -> i32;
+        pub fn WaitForSingleObject(h: isize, ms: u32) -> u32;
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        pub fn FindWindowW(clase: *const u16, titulo: *const u16) -> isize;
+        pub fn IsIconic(h: isize) -> i32;
+        pub fn ShowWindow(h: isize, modo: i32) -> i32;
+        pub fn SetForegroundWindow(h: isize) -> i32;
+    }
+    pub fn ancho(t: &str) -> Vec<u16> {
+        t.encode_utf16().chain([0]).collect()
+    }
+}
+
+/// Nombre del aviso con el que una segunda copia de la app despierta a la que ya está abierta.
+fn aviso_enlace() -> Vec<u16> {
+    win::ancho(&format!("Local\\{}-enlace", crate::CARPETA))
+}
+
+/// Archivo por el que se le pasa el enlace.
+fn buzon() -> PathBuf {
+    carpeta_datos().join(crate::CARPETA).join("enlace.txt")
+}
+
+/// El enlace con el que Windows abrió la app, si fue por uno.
+pub fn enlace_inicial() -> Option<String> {
+    let a = std::env::args_os().nth(1)?.into_string().ok()?;
+    a.starts_with(crate::enlaces::PROPIO).then_some(a)
+}
+
+/// Le pasa el enlace a la app si ya está abierta y trae su ventana al frente.
+pub fn pasar_enlace(enlace: &str) -> bool {
+    // SAFETY: textos terminados en cero y un manejador que se cierra acá mismo.
+    unsafe {
+        let h = win::OpenEventW(win::MODIFICAR, 0, aviso_enlace().as_ptr());
+        if h == 0 {
+            return false;
+        }
+        let ruta = buzon();
+        // La carpeta puede faltar si todavía no se guardó nada.
+        let _ = ruta.parent().map(std::fs::create_dir_all);
+        let ok = std::fs::write(ruta, enlace).is_ok() && win::SetEvent(h) != 0;
+        win::CloseHandle(h);
+        let v = win::FindWindowW(std::ptr::null(), win::ancho(crate::TITULO).as_ptr());
+        if ok && v != 0 {
+            if win::IsIconic(v) != 0 {
+                win::ShowWindow(v, 9); // SW_RESTORE
+            }
+            win::SetForegroundWindow(v);
+        }
+        ok
+    }
+}
+
+/// Registra los enlaces `wcsheet:` para este usuario y espera los que lleguen con la app abierta.
+pub fn al_abrir_enlace(f: impl Fn(String) + 'static) {
+    thread_local! {
+        static AL_ABRIR: std::cell::RefCell<Option<Box<dyn Fn(String)>>> = const { std::cell::RefCell::new(None) };
+    }
+    AL_ABRIR.set(Some(Box::new(f)));
+    if let Ok(exe) = propio() {
+        let poner = |sub: &str, nombre: &str, valor: &str| {
+            let (s, n, v) = (win::ancho(&format!("Software\\Classes\\{sub}")), win::ancho(nombre), win::ancho(valor));
+            // SAFETY: textos terminados en cero; el tamaño va en bytes.
+            unsafe { win::RegSetKeyValueW(win::HKCU, s.as_ptr(), n.as_ptr(), win::REG_SZ, v.as_ptr(), v.len() as u32 * 2) };
+        };
+        poner("wcsheet", "", crate::TITULO);
+        poner("wcsheet", "URL Protocol", "");
+        poner("wcsheet\\DefaultIcon", "", &format!("\"{}\",0", exe.display()));
+        poner("wcsheet\\shell\\open\\command", "", &format!("\"{}\" \"%1\"", exe.display()));
+    }
+    std::thread::spawn(|| {
+        // SAFETY: el manejador vive lo que vive la app.
+        let h = unsafe { win::CreateEventW(std::ptr::null(), 0, 0, aviso_enlace().as_ptr()) };
+        while h != 0 && unsafe { win::WaitForSingleObject(h, u32::MAX) } == 0 {
+            let Ok(e) = std::fs::read_to_string(buzon()) else { continue };
+            let _ = std::fs::remove_file(buzon());
+            let _ = slint::invoke_from_event_loop(move || {
+                AL_ABRIR.with_borrow(|f| {
+                    if let Some(f) = f {
+                        f(e);
+                    }
+                })
+            });
+        }
+    });
+}
+
 // ───────────── Actualización ─────────────
 
 fn sistema(programa: &str) -> Option<Command> {
@@ -130,13 +239,30 @@ fn sistema(programa: &str) -> Option<Command> {
     Some(c)
 }
 
-/// Contenido de una dirección https, o `None` si no hay conexión.
-pub fn leer_url(url: &str) -> Option<Vec<u8>> {
+/// Contenido de una dirección https de hasta `maximo` bytes, o `None` si no se pudo bajar.
+pub fn leer_url(url: &str, maximo: usize) -> Option<Vec<u8>> {
     let sal = sistema("curl.exe")?
-        .args(["-sf", "-m", "20", "-H", "Accept: application/vnd.github+json", url])
+        .args(["-sf", "--connect-timeout", "20", "-m", if maximo > 4 << 20 { "300" } else { "20" }])
+        .args(["--max-filesize", &maximo.to_string(), "-H", "Accept: application/vnd.github+json", url])
         .output()
         .ok()?;
-    sal.status.success().then_some(sal.stdout)
+    (sal.status.success() && sal.stdout.len() <= maximo).then_some(sal.stdout)
+}
+
+/// Envía `cuerpo` por POST y devuelve la respuesta, o `None` si falló.
+pub fn enviar(url: &str, tipo: &str, cuerpo: &[u8]) -> Option<Vec<u8>> {
+    let ruta = std::env::temp_dir().join(format!("wcsheet-{}-{}.tmp", std::process::id(), crate::almacen::nuevo_id()));
+    std::fs::write(&ruta, cuerpo).ok()?;
+    // curl lee el archivo por la entrada estándar: así la ruta puede tener cualquier carácter.
+    let sal = std::fs::File::open(&ruta).ok().and_then(|f| {
+        sistema("curl.exe")?
+            .args(["-sf", "--connect-timeout", "20", "-m", "600", "-H", &format!("Content-Type: {tipo}"), "--data-binary", "@-", url])
+            .stdin(f)
+            .output()
+            .ok()
+    });
+    let _ = std::fs::remove_file(&ruta);
+    sal.filter(|s| s.status.success()).map(|s| s.stdout)
 }
 
 /// Baja `url` a `destino`.

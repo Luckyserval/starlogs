@@ -91,9 +91,9 @@ impl Almacen {
 
     pub fn del_usuario() -> Self {
         let base = crate::plataforma::carpeta_datos();
-        let (nueva, vieja) = (base.join("WarriorCatsSheetMaker"), base.join("FichasClanes"));
+        let (nueva, vieja) = (base.join(crate::CARPETA), base.join("FichasClanes"));
         // Las versiones anteriores se llamaban «Fichas de los Clanes»: se trae lo guardado.
-        if !nueva.exists() && vieja.is_dir() && fs::rename(&vieja, &nueva).is_err() {
+        if !crate::PRUEBA && !nueva.exists() && vieja.is_dir() && fs::rename(&vieja, &nueva).is_err() {
             return Self::new(vieja);
         }
         Self::new(nueva)
