@@ -1,0 +1,885 @@
+# Warrior Cats Sheet Maker: textos en inglés.
+# El texto original (msgid) es el castellano que aparece en el código.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgid "1 · Nombre"
+msgstr "1 · Name"
+
+msgid "Zarpa de Ámbar"
+msgstr "Amberpaw"
+
+msgid "2 · Afiliación"
+msgstr "2 · Affiliation"
+
+msgid "Clan, tribu o grupo"
+msgstr "Clan, tribe or group"
+
+msgid "Elegir un clan cambia también los colores y el emblema. Puedes escribir encima para inventar el tuyo."
+msgstr "Picking a clan also changes the colors and the emblem. You can type over it to make up your own."
+
+msgid "Rango"
+msgstr "Rank"
+
+msgid "Guerrera, aprendiz, líder…"
+msgstr "Warrior, apprentice, leader…"
+
+msgid "3 · Raza"
+msgstr "3 · Breed"
+
+msgid "Bosque de Noruega"
+msgstr "Norwegian Forest"
+
+msgid "Retrato"
+msgstr "Portrait"
+
+msgid "Cambiar imagen…"
+msgstr "Change image…"
+
+msgid "Cargar imagen…"
+msgstr "Load image…"
+
+msgid "Quitar"
+msgstr "Remove"
+
+msgid "Restablecer encuadre"
+msgstr "Reset framing"
+
+msgid "Tamaño: {} %"
+msgstr "Size: {} %"
+
+msgid "Horizontal"
+msgstr "Horizontal"
+
+msgid "Vertical"
+msgstr "Vertical"
+
+msgid "Arrastra el recuadro con el dedo para elegir qué parte se ve y usa «Tamaño» para acercar o alejar."
+msgstr "Drag the frame with your finger to choose which part is shown, and use “Size” to zoom in or out."
+
+msgid "Arrastra el recuadro para elegir qué parte se ve y usa la rueda del ratón o «Tamaño» para acercar o alejar."
+msgstr "Drag the frame to choose which part is shown, and use the mouse wheel or “Size” to zoom in or out."
+
+msgid "4 · Estadísticas"
+msgstr "4 · Stats"
+
+msgid "Límite de puntos"
+msgstr "Point limit"
+
+msgid "Te pasaste por {}"
+msgstr "Over by {}"
+
+msgid "Usados {}, quedan {}"
+msgstr "{} used, {} left"
+
+msgid "Estadística"
+msgstr "Stat"
+
+msgid "+ Agregar estadística"
+msgstr "+ Add stat"
+
+msgid "Cada estadística va de 1 a 5 estrellas y el nombre se puede cambiar."
+msgstr "Each stat goes from 1 to 5 stars, and its name can be changed."
+
+msgid "5 · Habilidades"
+msgstr "5 · Skills"
+
+msgid "Rastreo: sigue un olor aun después de la lluvia.\nSalto del trueno: cae sobre su presa desde lo alto."
+msgstr "Tracking: follows a scent even after the rain.\nThunder leap: drops on its prey from up high."
+
+msgid "Debilidades"
+msgstr "Weaknesses"
+
+msgid "Agua profunda: entra en pánico.\nOído izquierdo dañado"
+msgstr "Deep water: panics.\nDamaged left ear"
+
+msgid "Una por renglón. Lo que va antes de los dos puntos sale en negrita."
+msgstr "One per line. Whatever comes before the colon is shown in bold."
+
+msgid "Mis personajes"
+msgstr "My characters"
+
+msgid "+ Nuevo"
+msgstr "+ New"
+
+msgid "Importar ficha…"
+msgstr "Import sheet…"
+
+msgid "Guardar copia…"
+msgstr "Save a copy…"
+
+msgid "Todo se guarda solo mientras escribes. «Guardar copia» crea un archivo para compartir o respaldar."
+msgstr "Everything is saved automatically as you type. “Save a copy” creates a file to share or back up."
+
+msgid "Duplicar"
+msgstr "Duplicate"
+
+msgid "Idioma"
+msgstr "Language"
+
+msgid "Tema"
+msgstr "Theme"
+
+msgid "Cambia el aspecto de la app. Los colores de la ficha están en Estilo."
+msgstr "Changes how the app looks. The sheet's colors are under Style."
+
+msgid "Modo claro"
+msgstr "Light mode"
+
+msgid "Actualizaciones"
+msgstr "Updates"
+
+msgid "Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva, la baja sola y Android te pide confirmar la instalación. Tus personajes se conservan."
+msgstr "Installed version: {}. When it opens, the app checks GitHub for a new version, downloads it by itself and Android asks you to confirm the installation. Your characters are kept."
+
+msgid "Versión instalada: {}. La app consulta en GitHub si hay una versión nueva y te pregunta antes de instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan."
+msgstr "Installed version: {}. The app checks GitHub for a new version and asks you before installing it. When it updates, it closes and reopens by itself; your characters are kept."
+
+msgid "Buscar versiones nuevas automáticamente"
+msgstr "Check for new versions automatically"
+
+msgid "Buscar ahora"
+msgstr "Check now"
+
+msgid "6 · Gustos y disgustos"
+msgstr "6 · Likes and dislikes"
+
+msgid "Gustos (uno por renglón)"
+msgstr "Likes (one per line)"
+
+msgid "Las siestas al sol"
+msgstr "Naps in the sun"
+
+msgid "Disgustos (uno por renglón)"
+msgstr "Dislikes (one per line)"
+
+msgid "Los perros"
+msgstr "Dogs"
+
+msgid "7 · Apariencia"
+msgstr "7 · Appearance"
+
+msgid "Altura"
+msgstr "Height"
+
+msgid "32 cm"
+msgstr "32 cm"
+
+msgid "Peso"
+msgstr "Weight"
+
+msgid "5,4 kg"
+msgstr "5.4 kg"
+
+msgid "Descripción física"
+msgstr "Physical description"
+
+msgid "Pelaje, ojos, cicatrices…"
+msgstr "Fur, eyes, scars…"
+
+msgid "Historia"
+msgstr "Story"
+
+msgid "No sale en la imagen ni en el PDF. Se divide sola en mensajes de hasta 2000 caracteres para pegarlos en orden en un hilo de Discord."
+msgstr "It isn't included in the image or the PDF. It splits itself into messages of up to 2000 characters, to paste in order into a Discord thread."
+
+msgid "Parte {} de {} · {} / 2000"
+msgstr "Part {} of {} · {} / 2000"
+
+msgid "✓ Copiada"
+msgstr "✓ Copied"
+
+msgid "Copiar"
+msgstr "Copy"
+
+msgid "Nació durante la peor estación sin hojas…"
+msgstr "Born during the harshest leaf-bare…"
+
+msgid "Imágenes y stickers"
+msgstr "Images and stickers"
+
+msgid "Importar…"
+msgstr "Import…"
+
+msgid "Pegar copiada"
+msgstr "Paste copied"
+
+msgid "Aparecen en la parte de la ficha que estabas viendo. En «Ver ficha» se arrastran con el dedo y el cuadradito de la esquina cambia el tamaño."
+msgstr "They appear on the part of the sheet you were viewing. In “View sheet” you drag them with your finger, and the small square in the corner changes the size."
+
+msgid "Aparecen en la parte de la ficha que estás viendo y se arrastran a cualquier lugar. El cuadradito de la esquina cambia el tamaño. También puedes tocar la ficha y pegar con Ctrl+V."
+msgstr "They appear on the part of the sheet you're viewing and can be dragged anywhere. The small square in the corner changes the size. You can also click the sheet and paste with Ctrl+V."
+
+msgid "Mis stickers (tócalos para pegarlos)"
+msgstr "My stickers (tap one to add it)"
+
+msgid "Emojis"
+msgstr "Emojis"
+
+msgid "En los textos puedes abrir el panel de emojis de Windows con Win + punto."
+msgstr "In text fields you can open the Windows emoji panel with Win + period."
+
+msgid "Imagen seleccionada"
+msgstr "Selected image"
+
+msgid "Tamaño"
+msgstr "Size"
+
+msgid "Giro: {}°"
+msgstr "Rotation: {}°"
+
+msgid "Detrás del texto"
+msgstr "Behind the text"
+
+msgid "Traer al frente"
+msgstr "Bring to front"
+
+msgid "Borrar"
+msgstr "Delete"
+
+msgid "Banner {}"
+msgstr "Banner {}"
+
+msgid "Brillo"
+msgstr "Brightness"
+
+msgid "Código"
+msgstr "Code"
+
+msgid "Color del clan"
+msgstr "Clan color"
+
+msgid "Volver todos a los del clan"
+msgstr "Reset all to the clan's"
+
+msgid "Estilo"
+msgstr "Style"
+
+msgid "Clan (colores y emblema)"
+msgstr "Clan (colors and emblem)"
+
+msgid "Papel oscuro"
+msgstr "Dark paper"
+
+msgid "Banner"
+msgstr "Banner"
+
+msgid "Quitar imagen"
+msgstr "Remove image"
+
+msgid "Encuadre"
+msgstr "Framing"
+
+msgid "Oscurecer detrás del nombre"
+msgstr "Darken behind the name"
+
+msgid "La imagen propia queda mejor si es ancha, por ejemplo de 2000 × 480."
+msgstr "Your own image looks best if it's wide, for example 2000 × 480."
+
+msgid "Colores"
+msgstr "Colors"
+
+msgid "Tipografías"
+msgstr "Fonts"
+
+msgid "Nombre del personaje"
+msgstr "Character name"
+
+msgid "Títulos de las secciones"
+msgstr "Section titles"
+
+msgid "Textos"
+msgstr "Text"
+
+msgid "Tamaño de los textos"
+msgstr "Text size"
+
+msgid "Cargar tipografía (.ttf, .otf)…"
+msgstr "Load font (.ttf, .otf)…"
+
+msgid "Nuevo"
+msgstr "New"
+
+msgid "Importar sticker"
+msgstr "Import sticker"
+
+msgid "Copiar imagen"
+msgstr "Copy image"
+
+msgid "PDF"
+msgstr "PDF"
+
+msgid "Imagen PNG"
+msgstr "PNG image"
+
+msgid "Texto Discord"
+msgstr "Discord text"
+
+msgid "Personajes"
+msgstr "Characters"
+
+msgid "Identidad"
+msgstr "Identity"
+
+msgid "Estadísticas"
+msgstr "Stats"
+
+msgid "Habilidades"
+msgstr "Skills"
+
+msgid "Gustos"
+msgstr "Likes"
+
+msgid "Apariencia"
+msgstr "Appearance"
+
+msgid "Imágenes"
+msgstr "Images"
+
+msgid "Configuración"
+msgstr "Settings"
+
+msgid "Discord"
+msgstr "Discord"
+
+msgid "Menú"
+msgstr "Menu"
+
+msgid "Editar"
+msgstr "Edit"
+
+msgid "Ver ficha"
+msgstr "View sheet"
+
+msgid "✨ Versión {}"
+msgstr "✨ Version {}"
+
+msgid "✨ Hay una versión nueva: {} (tienes la {})"
+msgstr "✨ A new version is available: {} (you have {})"
+
+msgid "Actualizar ahora"
+msgstr "Update now"
+
+msgid "Más tarde"
+msgstr "Later"
+
+msgid "Descargando…"
+msgstr "Downloading…"
+
+msgid "Nuevo personaje"
+msgstr "New character"
+
+msgid "Compartir imagen"
+msgstr "Share image"
+
+msgid "Guardar imagen PNG"
+msgstr "Save PNG image"
+
+msgid "Guardar PDF"
+msgstr "Save PDF"
+
+msgid "Texto para Discord"
+msgstr "Text for Discord"
+
+msgid "{} / 2000 caracteres"
+msgstr "{} / 2000 characters"
+
+msgid "Mensaje {} de {}"
+msgstr "Message {} of {}"
+
+msgid "Recortar para que entre en un solo mensaje"
+msgstr "Trim it to fit in a single message"
+
+msgid "Cerrar"
+msgstr "Close"
+
+msgid "Copiar mensaje {}"
+msgstr "Copy message {}"
+
+msgid "Borrar personaje"
+msgstr "Delete character"
+
+msgid "¿Quitar a {} de la lista? El archivo pasa a la carpeta «papelera» de la app."
+msgstr "Remove {} from the list? The file is moved to the app's “papelera” (trash) folder."
+
+msgid "Cancelar"
+msgstr "Cancel"
+
+msgid "Sin nombre"
+msgstr "Unnamed"
+
+msgid "Imagen propia"
+msgstr "Your own image"
+
+msgid "No se pudo guardar el personaje: {}"
+msgstr "Couldn't save the character: {}"
+
+msgid "Guardado"
+msgstr "Saved"
+
+msgid "No se pudo abrir: {}"
+msgstr "Couldn't open: {}"
+
+msgid "No se pudo guardar el sticker: {}"
+msgstr "Couldn't save the sticker: {}"
+
+msgid "Arrastra la imagen en la ficha para ubicarla"
+msgstr "Drag the image on the sheet to place it"
+
+msgid "No se pudo importar: {}"
+msgstr "Couldn't import: {}"
+
+msgid "No se pudo exportar: {}"
+msgstr "Couldn't export: {}"
+
+msgid "Buscando actualizaciones…"
+msgstr "Checking for updates…"
+
+msgid "Ya tienes la última versión ({})."
+msgstr "You already have the latest version ({})."
+
+msgid "No se pudo consultar GitHub. Revisa la conexión a internet."
+msgstr "Couldn't reach GitHub. Check your internet connection."
+
+msgid "Parte {} de {} copiada: {} en el hilo"
+msgstr "Part {} of {} copied: {} in the thread"
+
+msgid "Se conservan tus colores propios; en Estilo puedes volver a los del clan"
+msgstr "Your own colors are kept; under Style you can go back to the clan's"
+
+msgid "No quedan puntos: sube el límite o baja otra estadística"
+msgstr "No points left: raise the limit or lower another stat"
+
+msgid "El máximo es de {} estadísticas"
+msgstr "The maximum is {} stats"
+
+msgid "No quedan puntos para otra estadística: sube el límite"
+msgstr "No points left for another stat: raise the limit"
+
+msgid "Nueva"
+msgstr "New"
+
+msgid "Propia"
+msgstr "Custom"
+
+msgid "«{}» ya está en las listas de tipografías"
+msgstr "“{}” is already in the font lists"
+
+msgid "Personaje nuevo: se guarda solo cuando empiezas a escribir"
+msgstr "New character: it's saved once you start typing"
+
+msgid "{} (copia)"
+msgstr "{} (copy)"
+
+msgid "No se pudo borrar: {}"
+msgstr "Couldn't delete: {}"
+
+msgid "Personaje borrado"
+msgstr "Character deleted"
+
+msgid "Descargando la versión {}…"
+msgstr "Downloading version {}…"
+
+msgid "Confirma la instalación en la ventana de Android; tus personajes se conservan"
+msgstr "Confirm the installation in the Android window; your characters are kept"
+
+msgid "Texto copiado"
+msgstr "Text copied"
+
+msgid "Mensaje {} de {} copiado"
+msgstr "Message {} of {} copied"
+
+msgid "No hay ninguna versión nueva para instalar"
+msgstr "There's no new version to install"
+
+msgid "No se pudo descargar. Revisa la conexión a internet."
+msgstr "Couldn't download it. Check your internet connection."
+
+msgid "No se pudo guardar la descarga: la carpeta del programa no permite escribir."
+msgstr "Couldn't save the download: the program's folder can't be written to."
+
+msgid "La descarga llegó dañada. Prueba de nuevo."
+msgstr "The download arrived damaged. Please try again."
+
+msgid "No se pudo leer la imagen: {}"
+msgstr "Couldn't read the image: {}"
+
+msgid "Imagen inválida"
+msgstr "Invalid image"
+
+msgid "Imagen vacía"
+msgstr "Empty image"
+
+msgid "No es una ficha válida: {}"
+msgstr "Not a valid sheet: {}"
+
+msgid "La ficha es demasiado grande"
+msgstr "The sheet is too big"
+
+msgid "El archivo no es una tipografía TTF/OTF válida"
+msgstr "The file isn't a valid TTF/OTF font"
+
+msgid "pégala con Ctrl+V"
+msgstr "paste it with Ctrl+V"
+
+msgid "mantén pulsado y elige «Pegar»"
+msgstr "long-press and choose “Paste”"
+
+msgid "Ficha"
+msgstr "Sheet"
+
+msgid "Guardada en {} ({} MB)"
+msgstr "Saved to {} ({} MB)"
+
+msgid "Imagen copiada: pégala en Discord con Ctrl+V"
+msgstr "Image copied: paste it in Discord with Ctrl+V"
+
+msgid "No hay ninguna imagen copiada"
+msgstr "There's no copied image"
+
+msgid "No se encontró el programa: {}"
+msgstr "Couldn't find the program: {}"
+
+msgid "No se pudo reemplazar el programa: {}"
+msgstr "Couldn't replace the program: {}"
+
+msgid "Se actualizó, pero no se pudo abrir: {}"
+msgstr "It was updated, but couldn't be opened: {}"
+
+msgid "No se pudo guardar"
+msgstr "Couldn't save"
+
+msgid "Elige Discord (u otra app) para enviar la ficha"
+msgstr "Choose Discord (or another app) to send the sheet"
+
+msgid "En el celular usa «Importar» para elegir la imagen"
+msgstr "On the phone, use “Import” to pick the image"
+
+msgid "Android pide permiso: activa «Permitir de esta fuente» para Warrior Cats Sheet Maker y vuelve a tocar «Actualizar ahora»"
+msgstr "Android needs permission: turn on “Allow from this source” for Warrior Cats Sheet Maker and tap “Update now” again"
+
+msgid "No se pudo abrir el instalador: {}"
+msgstr "Couldn't open the installer: {}"
+
+msgid "Afiliación"
+msgstr "Affiliation"
+
+msgid "Raza"
+msgstr "Breed"
+
+msgid "Estadísticas ({}/{})"
+msgstr "Stats ({}/{})"
+
+msgid "{} / {} pts"
+msgstr "{} / {} pts"
+
+msgid "Disgustos"
+msgstr "Dislikes"
+
+msgid "Altura: "
+msgstr "Height: "
+
+msgid "Peso: "
+msgstr "Weight: "
+
+msgid "Ficha de rol de fans, inspirada en Warrior Cats de Erin Hunter"
+msgstr "Fan-made role-play sheet, inspired by Erin Hunter's Warrior Cats"
+
+msgid "Títulos y marcos"
+msgstr "Titles and frames"
+
+msgid "Cielo y fondos"
+msgstr "Sky and backgrounds"
+
+msgid "Detalles y estrellas"
+msgstr "Details and stars"
+
+msgid "Luna y brillos"
+msgstr "Moon and glows"
+
+msgid "Papel"
+msgstr "Paper"
+
+msgid "Texto"
+msgstr "Text"
+
+msgid "Fuerza"
+msgstr "Strength"
+
+msgid "Velocidad"
+msgstr "Speed"
+
+msgid "Agilidad"
+msgstr "Agility"
+
+msgid "Sigilo"
+msgstr "Stealth"
+
+msgid "Caza"
+msgstr "Hunting"
+
+msgid "Combate"
+msgstr "Fighting"
+
+msgid "Resistencia"
+msgstr "Endurance"
+
+msgid "Inteligencia"
+msgstr "Intelligence"
+
+msgid "Clan del Trueno"
+msgstr "ThunderClan"
+
+msgid "Clan del Río"
+msgstr "RiverClan"
+
+msgid "Clan del Viento"
+msgstr "WindClan"
+
+msgid "Clan de la Sombra"
+msgstr "ShadowClan"
+
+msgid "Clan del Cielo"
+msgstr "SkyClan"
+
+msgid "Clan Estelar"
+msgstr "StarClan"
+
+msgid "Bosque Oscuro"
+msgstr "Dark Forest"
+
+msgid "Clan de la Sangre"
+msgstr "BloodClan"
+
+msgid "Tribu de las Aguas Rápidas"
+msgstr "Tribe of Rushing Water"
+
+msgid "Solitario / Proscrito"
+msgstr "Loner / Rogue"
+
+msgid "Minino doméstico"
+msgstr "Kittypet"
+
+msgid "Trueno"
+msgstr "Thunder"
+
+msgid "Río"
+msgstr "River"
+
+msgid "Viento"
+msgstr "Wind"
+
+msgid "Sombra"
+msgstr "Shadow"
+
+msgid "Cielo"
+msgstr "Sky"
+
+msgid "Estelar"
+msgstr "Star"
+
+msgid "Sangre"
+msgstr "Blood"
+
+msgid "Tribu"
+msgstr "Tribe"
+
+msgid "Solitario"
+msgstr "Loner"
+
+msgid "Doméstico"
+msgstr "Kittypet home"
+
+msgid "Líder"
+msgstr "Leader"
+
+msgid "Lugarteniente"
+msgstr "Deputy"
+
+msgid "Curandero"
+msgstr "Medicine cat"
+
+msgid "Curandera"
+msgstr "Medicine cat"
+
+msgid "Guerrero"
+msgstr "Warrior"
+
+msgid "Guerrera"
+msgstr "Warrior"
+
+msgid "Aprendiz de guerrero"
+msgstr "Warrior apprentice"
+
+msgid "Aprendiz de curandero"
+msgstr "Medicine cat apprentice"
+
+msgid "Reina"
+msgstr "Queen"
+
+msgid "Cachorro"
+msgstr "Kit"
+
+msgid "Cachorra"
+msgstr "Kit"
+
+msgid "Veterano"
+msgstr "Elder"
+
+msgid "Veterana"
+msgstr "Elder"
+
+msgid "Proscrito"
+msgstr "Rogue"
+
+msgid "Espíritu estelar"
+msgstr "StarClan spirit"
+
+msgid "Mestizo / Común europeo"
+msgstr "Mixed / European Shorthair"
+
+msgid "Abisinio"
+msgstr "Abyssinian"
+
+msgid "American Curl"
+msgstr "American Curl"
+
+msgid "Americano de pelo corto"
+msgstr "American Shorthair"
+
+msgid "Angora turco"
+msgstr "Turkish Angora"
+
+msgid "Azul ruso"
+msgstr "Russian Blue"
+
+msgid "Balinés"
+msgstr "Balinese"
+
+msgid "Bengalí"
+msgstr "Bengal"
+
+msgid "Bobtail japonés"
+msgstr "Japanese Bobtail"
+
+msgid "Bombay"
+msgstr "Bombay"
+
+msgid "Burmés"
+msgstr "Burmese"
+
+msgid "Burmilla"
+msgstr "Burmilla"
+
+msgid "Cornish Rex"
+msgstr "Cornish Rex"
+
+msgid "Devon Rex"
+msgstr "Devon Rex"
+
+msgid "Esfinge (Sphynx)"
+msgstr "Sphynx"
+
+msgid "Exótico de pelo corto"
+msgstr "Exotic Shorthair"
+
+msgid "Fold escocés"
+msgstr "Scottish Fold"
+
+msgid "Habana marrón"
+msgstr "Havana Brown"
+
+msgid "Himalayo"
+msgstr "Himalayan"
+
+msgid "Korat"
+msgstr "Korat"
+
+msgid "LaPerm"
+msgstr "LaPerm"
+
+msgid "Manx"
+msgstr "Manx"
+
+msgid "Mau egipcio"
+msgstr "Egyptian Mau"
+
+msgid "Munchkin"
+msgstr "Munchkin"
+
+msgid "Nebelung"
+msgstr "Nebelung"
+
+msgid "Ocicat"
+msgstr "Ocicat"
+
+msgid "Oriental de pelo corto"
+msgstr "Oriental Shorthair"
+
+msgid "Persa"
+msgstr "Persian"
+
+msgid "Sagrado de Birmania"
+msgstr "Birman"
+
+msgid "Selkirk Rex"
+msgstr "Selkirk Rex"
+
+msgid "Siamés"
+msgstr "Siamese"
+
+msgid "Singapura"
+msgstr "Singapura"
+
+msgid "Snowshoe"
+msgstr "Snowshoe"
+
+msgid "Somalí"
+msgstr "Somali"
+
+msgid "Tonkinés"
+msgstr "Tonkinese"
+
+msgid "Toyger"
+msgstr "Toyger"
+
+msgid "Maine Coon"
+msgstr "Maine Coon"
+
+msgid "Siberiano"
+msgstr "Siberian"
+
+msgid "Ragdoll"
+msgstr "Ragdoll"
+
+msgid "Ragamuffin"
+msgstr "Ragamuffin"
+
+msgid "Savannah"
+msgstr "Savannah"
+
+msgid "Chausie"
+msgstr "Chausie"
+
+msgid "Bobtail americano"
+msgstr "American Bobtail"
+
+msgid "Pixie-bob"
+msgstr "Pixie-bob"
+
+msgid "Highlander"
+msgstr "Highlander"
+
+msgid "Van turco"
+msgstr "Turkish Van"
+
+msgid "Británico de pelo corto"
+msgstr "British Shorthair"
+
+msgid "Chartreux"
+msgstr "Chartreux"
+
+msgid "-- Razas grandes --"
+msgstr "-- Large breeds --"

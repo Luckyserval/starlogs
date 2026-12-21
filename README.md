@@ -39,7 +39,8 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
 - **Importar sticker** agrega imágenes a la ficha y las recuerda en «Mis stickers».
 - **Estilo** cambia el banner (un paisaje por clan o una imagen propia) y los colores de la ficha con una rueda
   de color; «Volver todos a los del clan» deshace los cambios.
-- **Ventana** cambia el tema del programa (cuatro clanes, Clan Estelar y Tribu) en modo claro u oscuro.
+- **Configuración** cambia el idioma (español o inglés), el tema de la app (cuatro clanes, Clan Estelar y Tribu)
+  en modo claro u oscuro, y si la app busca versiones nuevas sola.
 - **Imagen PNG** y **PDF** exportan la ficha sin la historia. El PNG siempre pesa menos de 10 MB.
 - **Copiar imagen** la deja lista para pegar en Discord con Ctrl+V. En Android, **Compartir imagen** la envía a Discord
   u otra app, y lo guardado queda en Descargas/Warrior Cats.
@@ -75,6 +76,7 @@ fuera del repositorio la primera vez.
 | `src/lib.rs` | Estado y acciones |
 | `src/plataforma/` | Lo propio de Windows y de Android (archivos, portapapeles, compartir) |
 | `src/actualizar.rs` | Buscar e instalar versiones nuevas |
+| `src/idioma.rs`, `traducciones/` | Textos en inglés (un archivo `.po` para la interfaz y el código) |
 | `android/` | Manifiesto, código Java e icono de la app de Android |
 | `src/dibujo.rs` | Dibujo de la ficha |
 | `src/dibujo/escena.rs` | Paisajes de los banners |

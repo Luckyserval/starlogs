@@ -120,9 +120,9 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
     let (f_nom, f_txt) = (fu.buscar(&f.fuente_nombre), fu.buscar(&f.fuente_texto));
     let b = f.tam_texto as f32;
     let o = |s: &str| if s.trim().is_empty() { "—".to_string() } else { s.trim().to_string() };
-    let nuevo = |titulo, caja| Panel { titulo, caja, extra: None, cuerpo: vec![], vinetas: vec![] };
+    let nuevo = |titulo: &'static str, caja| Panel { titulo: tr!(titulo), caja, extra: None, cuerpo: vec![], vinetas: vec![] };
 
-    let nom = if f.nombre.trim().is_empty() { "Sin nombre" } else { &f.nombre };
+    let nom = if f.nombre.trim().is_empty() { tr!("Sin nombre") } else { &f.nombre };
     let nombre = fu.ajustar(nom, f_nom, 66.0, 34.0, 565.0);
     let sub =
         [f.rango.trim(), f.afiliacion.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
@@ -160,7 +160,7 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
     let fila = (b * 1.62).max(34.0);
     let estrellas_x = x2 + der - PAD - 5.0 * 34.0;
     let mut p = nuevo("Estadísticas", [x2, ye, der, BANDA + 22.0 + fila * f.stats.len() as f32]);
-    p.extra = Some(format!("{} / {} pts", f.puntos(), f.limite));
+    p.extra = Some(tr!("{} / {} pts", f.puntos(), f.limite));
     let mut estrellas = Vec::new();
     for (i, s) in f.stats.iter().enumerate() {
         let y = ye + BANDA + 11.0 + fila * i as f32;
@@ -195,7 +195,7 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
     let mut cy = y + BANDA + 12.0;
     let mut alto_fila = 0.0f32;
     for (i, (rotulo, v)) in [("Altura: ", &f.altura), ("Peso: ", &f.peso)].into_iter().enumerate() {
-        let par = fu.componer(&[(rotulo, true), (&o(v), false)], f_txt, b * 1.06, mitad - 2.0 * PAD);
+        let par = fu.componer(&[(tr!(rotulo), true), (&o(v), false)], f_txt, b * 1.06, mitad - 2.0 * PAD);
         alto_fila = alto_fila.max(par.alto());
         p.cuerpo.push((MARGEN + PAD + i as f32 * (mitad + SEP), cy, par, Tinta::Fuerte));
     }
@@ -519,7 +519,7 @@ pub fn frente(pm: &mut PixmapMut, esc: f32, f: &Ficha, d: &Disposicion, fu: &mut
         }
     }
 
-    let pie = fu.ajustar("Ficha de rol de fans, inspirada en Warrior Cats de Erin Hunter", 0, 14.0, 10.0, 800.0);
+    let pie = fu.ajustar(tr!("Ficha de rol de fans, inspirada en Warrior Cats de Erin Hunter"), 0, 14.0, 10.0, 800.0);
     let x = (ANCHO - pie.lineas[0].ancho) / 2.0;
     fu.dibujar(pm, esc, &pie, x, d.alto - 43.0, rgb(c.suave));
     fu.aliviar();
@@ -603,8 +603,8 @@ pub fn iconos(lado: u32) -> Vec<Pixmap> {
         (&["M20 76 L42 44 L56 62 L66 50 L82 76 Z", "M68 28 C58 28 58 42 68 42 C78 42 78 28 68 28 Z"], &["M8 14 L92 14 L92 86 L8 86 Z"]),
         // Estilo: pluma
         (&["M92 6 C52 6 22 34 26 72 C66 78 94 48 92 6 Z"], &["M8 94 L34 64"]),
-        // Ventana
-        (&["M10 16 L90 16 L90 36 L10 36 Z"], &["M8 14 L92 14 L92 86 L8 86 Z"]),
+        // Configuración: controles deslizantes
+        (&["M19 22 C19 7.4 41 7.4 41 22 C41 36.6 19 36.6 19 22 Z", "M55 50 C55 35.4 77 35.4 77 50 C77 64.6 55 64.6 55 50 Z", "M29 78 C29 63.4 51 63.4 51 78 C51 92.6 29 92.6 29 78 Z"], &["M8 22 L92 22", "M8 50 L92 50", "M8 78 L92 78"]),
     ];
     let dibujar = |(r, l): &(&[&str], &[&str])| {
         let mut pm = Pixmap::new(lado, lado)?;
@@ -631,7 +631,7 @@ pub fn stickers<'a>(pm: &mut PixmapMut, esc: f32, lista: impl Iterator<Item = &'
 pub fn completa(f: &Ficha, fu: &mut Fuentes, esc: f32) -> Result<Pixmap, String> {
     let d = disponer(f, fu);
     let alto = (d.alto * esc).round() as u32;
-    let mut pm = Pixmap::new((ANCHO * esc) as u32, alto).ok_or("La ficha es demasiado grande")?;
+    let mut pm = Pixmap::new((ANCHO * esc) as u32, alto).ok_or_else(|| tr!("La ficha es demasiado grande").to_string())?;
     let mut m = pm.as_mut();
     fondo(&mut m, esc, f, &d);
     stickers(&mut m, esc, f.stickers.iter().filter(|s| s.detras));

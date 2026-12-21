@@ -58,23 +58,23 @@ pub fn es_mas_nueva(otra: &str, actual: &str) -> bool {
 
 /// Baja la versión encontrada y comprueba que llegó entera y sin cambios.
 pub fn descargar() -> Result<PathBuf, String> {
-    let v = ULTIMA.lock().ok().and_then(|u| u.clone()).ok_or("No hay ninguna versión nueva para instalar")?;
+    let v = ULTIMA.lock().ok().and_then(|u| u.clone()).ok_or_else(|| tr!("No hay ninguna versión nueva para instalar").to_string())?;
     let nuevo = plataforma::destino_descarga()?;
     let _ = std::fs::remove_file(&nuevo);
     let ok = plataforma::bajar(&v.url, &nuevo);
     let verificar = || -> Result<(), String> {
         if !ok {
-            return Err("No se pudo descargar. Revisa la conexión a internet.".into());
+            return Err(tr!("No se pudo descargar. Revisa la conexión a internet.").into());
         }
         let datos = std::fs::read(&nuevo).map_err(|_| {
-            "No se pudo guardar la descarga: la carpeta del programa no permite escribir.".to_string()
+            tr!("No se pudo guardar la descarga: la carpeta del programa no permite escribir.").to_string()
         })?;
         let entero = datos.len() as u64 == v.tam && plataforma::paquete_valido(&datos);
         let igual = match &v.sha256 {
             Some(h) => plataforma::sha256(&nuevo).as_ref() == Some(h),
             None => true,
         };
-        if entero && igual { Ok(()) } else { Err("La descarga llegó dañada. Prueba de nuevo.".into()) }
+        if entero && igual { Ok(()) } else { Err(tr!("La descarga llegó dañada. Prueba de nuevo.").into()) }
     };
     verificar().inspect_err(|_| {
         let _ = std::fs::remove_file(&nuevo);

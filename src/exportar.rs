@@ -107,15 +107,15 @@ fn prefijo(s: &str, max: usize) -> &str {
 
 fn armar(f: &Ficha) -> String {
     let mut t = String::new();
-    let nombre = if f.nombre.trim().is_empty() { "Sin nombre" } else { f.nombre.trim() };
+    let nombre = if f.nombre.trim().is_empty() { tr!("Sin nombre") } else { f.nombre.trim() };
     t += &format!("# 🐾 {nombre}\n");
     for (r, v) in [("Afiliación", &f.afiliacion), ("Rango", &f.rango), ("Raza", &f.raza)] {
         if !v.trim().is_empty() {
-            t += &format!("**{r}:** {}\n", v.trim());
+            t += &format!("**{}:** {}\n", tr!(r), v.trim());
         }
     }
     if !f.stats.is_empty() {
-        t += &format!("## Estadísticas ({}/{})\n", f.puntos(), f.limite);
+        t += &format!("## {}\n", tr!("Estadísticas ({}/{})", f.puntos(), f.limite));
         for s in &f.stats {
             let v = s.valor as usize;
             let nombre = if s.nombre.trim().is_empty() { "—" } else { s.nombre.trim() };
@@ -125,7 +125,7 @@ fn armar(f: &Ficha) -> String {
     for (r, v) in [("Habilidades", &f.habilidades), ("Debilidades", &f.debilidades), ("Gustos", &f.gustos), ("Disgustos", &f.disgustos)] {
         let mut items = v.lines().map(str::trim).filter(|l| !l.is_empty()).peekable();
         if items.peek().is_some() {
-            t += &format!("## {r}\n");
+            t += &format!("## {}\n", tr!(r));
             for i in items {
                 t += &format!("- {}\n", i.trim_start_matches(['-', '•']).trim_start());
             }
@@ -134,10 +134,10 @@ fn armar(f: &Ficha) -> String {
     let medidas: Vec<String> = [("Altura", &f.altura), ("Peso", &f.peso)]
         .into_iter()
         .filter(|(_, v)| !v.trim().is_empty())
-        .map(|(r, v)| format!("**{r}:** {}", v.trim()))
+        .map(|(r, v)| format!("**{}:** {}", tr!(r), v.trim()))
         .collect();
     if !medidas.is_empty() || !f.apariencia.trim().is_empty() {
-        t += "## Apariencia\n";
+        t += &format!("## {}\n", tr!("Apariencia"));
         if !medidas.is_empty() {
             t += &format!("{}\n", medidas.join(" · "));
         }

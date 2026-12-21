@@ -3,6 +3,8 @@
 //! La interfaz (Slint, render por software) sólo se redibuja cuando algo cambia; la ficha la
 //! dibuja `dibujo` y se muestra como una imagen, la misma que luego se exporta.
 
+#[macro_use]
+mod idioma;
 mod actualizar;
 mod almacen;
 mod dibujo;
@@ -89,7 +91,7 @@ fn fila_personaje(r: &Resumen, actual: &str) -> PersonajeFila {
     };
     PersonajeFila {
         id: (&r.id).into(),
-        nombre: if r.nombre.trim().is_empty() { "Sin nombre".into() } else { r.nombre.trim().into() },
+        nombre: if r.nombre.trim().is_empty() { tr!("Sin nombre").into() } else { r.nombre.trim().into() },
         detalle: detalle.join(" · ").into(),
         imagen,
         actual: r.id == actual,
@@ -189,7 +191,7 @@ impl Ctx {
         let app = self.app();
         let d = app.global::<Datos>();
         let e = self.e.borrow();
-        d.set_tema(tema::buscar(&e.ficha.tema).nombre.into());
+        d.set_tema(tr!(tema::buscar(&e.ficha.tema).nombre).into());
         drop(e);
         self.mostrar_color();
     }
@@ -198,7 +200,7 @@ impl Ctx {
     fn mostrar_colores(&self) {
         let e = self.e.borrow();
         let filas = dibujo::paleta(&e.ficha).into_iter().zip(COLORES).zip(e.ficha.colores).map(|((c, nombre), propio)| {
-            ColorFila { nombre: nombre.into(), valor: color(c), propio: propio.is_some() }
+            ColorFila { nombre: tr!(nombre).into(), valor: color(c), propio: propio.is_some() }
         });
         let (filas, m) = (filas.collect::<Vec<_>>(), e.colores.clone());
         drop(e);
@@ -248,7 +250,7 @@ impl Ctx {
         let f = &e.ficha;
         let ids = tema::TEMAS.iter().map(|t| t.id).zip(dibujo::ESCENAS.iter().copied()).chain([("imagen", "Imagen propia")]);
         let filas = ids.map(|(id, nombre)| BannerFila {
-            nombre: nombre.into(),
+            nombre: tr!(nombre).into(),
             vista: (id != "imagen" || f.banner_imagen.is_some())
                 .then(|| dibujo::miniatura_escena(f, id, 84))
                 .flatten()
@@ -404,7 +406,7 @@ impl Ctx {
         }
         if let Err(m) = e.almacen.guardar(&e.id, &e.ficha) {
             drop(e);
-            self.aviso(Err(format!("No se pudo guardar el personaje: {m}")));
+            self.aviso(Err(tr!("No se pudo guardar el personaje: {}", m)));
             return false;
         }
         e.sucia = false;
@@ -417,7 +419,7 @@ impl Ctx {
             Some(i) => m.set_row_data(i, fila),
             None => m.insert(0, fila),
         }
-        self.aviso(Ok("Guardado".into()));
+        self.aviso(Ok(tr!("Guardado").into()));
         true
     }
 
@@ -458,7 +460,7 @@ impl Ctx {
                 self.aviso(Ok(String::new()));
                 self.abrir(id.into(), f, false);
             }
-            Err(m) => self.aviso(Err(format!("No se pudo abrir: {m}"))),
+            Err(m) => self.aviso(Err(tr!("No se pudo abrir: {}", m))),
         }
     }
 
@@ -483,7 +485,7 @@ impl Ctx {
                 e.mis_stickers.push(ruta);
                 e.miniaturas.push(i.miniatura(96).map(|m| a_slint(&m.pix)).unwrap_or_default());
             }
-            Err(m) => self.aviso(Err(format!("No se pudo guardar el sticker: {m}"))),
+            Err(m) => self.aviso(Err(tr!("No se pudo guardar el sticker: {}", m))),
         }
     }
 
@@ -502,7 +504,7 @@ impl Ctx {
         self.mostrar_stickers(n);
         self.recomponer();
         self.marcar();
-        self.aviso(Ok("Arrastra la imagen en la ficha para ubicarla".into()));
+        self.aviso(Ok(tr!("Arrastra la imagen en la ficha para ubicarla").into()));
     }
 
     /// Nombre de archivo sugerido, sin caracteres que Windows prohíbe.
@@ -520,7 +522,7 @@ impl Ctx {
             let Some(a) = archivos.into_iter().next() else { return };
             match Ficha::desde_json(&a.datos) {
                 Ok(f) => c.abrir(almacen::nuevo_id(), f, true),
-                Err(e) => c.aviso(Err(format!("No se pudo importar: {e}"))),
+                Err(e) => c.aviso(Err(tr!("No se pudo importar: {}", e))),
             }
         });
     }
@@ -575,7 +577,7 @@ fn buscar_version(app: &App, a_mano: bool) {
     if a_mano {
         let d = app.global::<Datos>();
         d.set_aviso_error(false);
-        d.set_aviso("Buscando actualizaciones…".into());
+        d.set_aviso(tr!("Buscando actualizaciones…").into());
     }
     std::thread::spawn(move || {
         let ultima = actualizar::ultima().map(|v| v.numero);
@@ -593,10 +595,10 @@ fn buscar_version(app: &App, a_mano: bool) {
                         d.invoke_actualizar();
                     }
                 }
-                Some(_) if a_mano => d.set_aviso(format!("Ya tienes la última versión ({}).", actualizar::ACTUAL).into()),
+                Some(_) if a_mano => d.set_aviso(tr!("Ya tienes la última versión ({}).", actualizar::ACTUAL).into()),
                 None if a_mano => {
                     d.set_aviso_error(true);
-                    d.set_aviso("No se pudo consultar GitHub. Revisa la conexión a internet.".into());
+                    d.set_aviso(tr!("No se pudo consultar GitHub. Revisa la conexión a internet.").into());
                 }
                 _ => {}
             }
@@ -632,7 +634,7 @@ fn conectar(c: &C) {
         if r.is_ok() {
             m.set_row_data(i, ParteFila { copiada: true, ..fila });
         }
-        c.aviso(r.map(|_| format!("Parte {} de {} copiada: {} en el hilo", i + 1, p.len(), plataforma::PEGAR)));
+        c.aviso(r.map(|_| tr!("Parte {} de {} copiada: {} en el hilo", i + 1, p.len(), tr!(plataforma::PEGAR))));
     });
     al!(d, c, on_elegir_tema, move |i| {
         if let Some(t) = tema::TEMAS.get(i as usize) {
@@ -640,7 +642,7 @@ fn conectar(c: &C) {
             c.mostrar_tema();
             c.cambio();
             if c.e.borrow().ficha.colores.iter().any(Option::is_some) {
-                c.aviso(Ok("Se conservan tus colores propios; en Estilo puedes volver a los del clan".into()));
+                c.aviso(Ok(tr!("Se conservan tus colores propios; en Estilo puedes volver a los del clan").into()));
             }
         }
     });
@@ -717,7 +719,7 @@ fn conectar(c: &C) {
         stats.set_row_data(i, f);
         c.mostrar_puntos();
         c.cambio();
-        c.aviso(if ok { Ok(String::new()) } else { Err("No quedan puntos: sube el límite o baja otra estadística".into()) });
+        c.aviso(if ok { Ok(String::new()) } else { Err(tr!("No quedan puntos: sube el límite o baja otra estadística").into()) });
     });
     al!(d, c, on_stat_nombre, move |i, t| {
         if let Some(s) = c.e.borrow_mut().ficha.stats.get_mut(i as usize) {
@@ -728,11 +730,11 @@ fn conectar(c: &C) {
     al!(d, c, on_stat_agregar, move || {
         let mut e = c.e.borrow_mut();
         let err = if e.ficha.stats.len() >= MAX_STATS {
-            Some(format!("El máximo es de {MAX_STATS} estadísticas"))
+            Some(tr!("El máximo es de {} estadísticas", MAX_STATS))
         } else if e.ficha.puntos() >= e.ficha.limite {
-            Some("No quedan puntos para otra estadística: sube el límite".into())
+            Some(tr!("No quedan puntos para otra estadística: sube el límite").into())
         } else {
-            e.ficha.stats.push(Stat { nombre: "Nueva".into(), valor: 1 });
+            e.ficha.stats.push(Stat { nombre: tr!("Nueva").into(), valor: 1 });
             None
         };
         drop(e);
@@ -910,7 +912,7 @@ fn conectar(c: &C) {
                     if !e.ficha.fuentes_propias.iter().any(|f| f.nombre == nombre) {
                         e.ficha.fuentes_propias.push(FuentePropia { nombre: nombre.clone(), datos: a.datos });
                     }
-                    format!("«{nombre}» ya está en las listas de tipografías")
+                    tr!("«{}» ya está en las listas de tipografías", nombre)
                 })
             };
             c2.mostrar_fuentes();
@@ -922,7 +924,7 @@ fn conectar(c: &C) {
     al!(d, c, on_nuevo, move || {
         c.abrir(almacen::nuevo_id(), Ficha::default(), false);
         c.app().set_pagina(1);
-        c.aviso(Ok("Personaje nuevo: se guarda solo cuando empiezas a escribir".into()));
+        c.aviso(Ok(tr!("Personaje nuevo: se guarda solo cuando empiezas a escribir").into()));
     });
     al!(d, c, on_elegir_personaje, move |id| c.abrir_guardado(&id));
     al!(d, c, on_duplicar, move |id| {
@@ -930,7 +932,7 @@ fn conectar(c: &C) {
         let f = c.e.borrow().almacen.cargar(&id);
         match f {
             Ok(mut f) => {
-                f.nombre = format!("{} (copia)", f.nombre.trim());
+                f.nombre = tr!("{} (copia)", f.nombre.trim());
                 c.abrir(almacen::nuevo_id(), f, true);
             }
             Err(m) => c.aviso(Err(m)),
@@ -949,7 +951,7 @@ fn conectar(c: &C) {
         let Some(id) = c.e.borrow_mut().por_borrar.take().filter(|_| si) else { return };
         let r = c.e.borrow().almacen.borrar(&id);
         if let Err(m) = r {
-            return c.aviso(Err(format!("No se pudo borrar: {m}")));
+            return c.aviso(Err(tr!("No se pudo borrar: {}", m)));
         }
         let m = c.e.borrow().personajes.clone();
         if let Some(i) = m.iter().position(|p| p.id == id) {
@@ -962,7 +964,7 @@ fn conectar(c: &C) {
                 None => c.abrir(almacen::nuevo_id(), Ficha::default(), false),
             }
         }
-        c.aviso(Ok("Personaje borrado".into()));
+        c.aviso(Ok(tr!("Personaje borrado").into()));
     });
     al!(d, c, on_importar_ficha, move || c.importar_ficha());
     al!(d, c, on_exportar_ficha, move || c.exportar("ficha", |f, _| f.a_json()));
@@ -990,7 +992,7 @@ fn conectar(c: &C) {
         let d = app.global::<Datos>();
         d.set_actualizando(true);
         d.set_aviso_error(false);
-        d.set_aviso(format!("Descargando la versión {}…", d.get_version_nueva()).into());
+        d.set_aviso(tr!("Descargando la versión {}…", d.get_version_nueva()).into());
         let w = app.as_weak();
         std::thread::spawn(move || {
             let r = actualizar::descargar();
@@ -1020,7 +1022,7 @@ fn conectar(c: &C) {
             Ok(false) => {
                 d.set_actualizando(false);
                 d.set_version_nueva("".into());
-                c.aviso(Ok("Confirma la instalación en la ventana de Android; tus personajes se conservan".into()));
+                c.aviso(Ok(tr!("Confirma la instalación en la ventana de Android; tus personajes se conservan").into()));
             }
             Err(m) => {
                 d.set_actualizando(false);
@@ -1033,6 +1035,24 @@ fn conectar(c: &C) {
         let mut e = c.e.borrow_mut();
         e.ajustes.buscar_versiones = c.app().global::<Datos>().get_buscar_versiones();
         e.almacen.guardar_ajustes(&e.ajustes);
+    });
+    al!(d, c, on_cambiar_idioma, move |codigo| {
+        if !idioma::IDIOMAS.contains(&codigo.as_str()) {
+            return;
+        }
+        idioma::poner(&codigo);
+        {
+            let mut e = c.e.borrow_mut();
+            e.ajustes.idioma = codigo.to_string();
+            e.almacen.guardar_ajustes(&e.ajustes);
+        }
+        let app = c.app();
+        app.global::<Datos>().set_idioma(codigo);
+        app.global::<Datos>().set_aviso("".into());
+        listas(&app);
+        c.mostrar_tema();
+        c.mostrar_banners();
+        c.redibujar();
     });
     al!(d, c, on_exportar_png, move || c.exportar("png", exportar::png));
     al!(d, c, on_exportar_pdf, move || c.exportar("pdf", exportar::pdf));
@@ -1050,7 +1070,7 @@ fn conectar(c: &C) {
             d.set_parte(i as i32 + 1); // queda listo el siguiente mensaje
             c.discord();
         }
-        c.aviso(r.map(|_| if p.len() == 1 { "Texto copiado".into() } else { format!("Mensaje {} de {} copiado", i + 1, p.len()) }));
+        c.aviso(r.map(|_| if p.len() == 1 { tr!("Texto copiado").into() } else { tr!("Mensaje {} de {} copiado", i + 1, p.len()) }));
     });
     al!(d, c, on_tam_vista, move |ancho| {
         // Diferido: en el arranque la ventana todavía no conoce su escala.
@@ -1067,11 +1087,38 @@ fn lista(v: impl Iterator<Item = &'static str>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(v.map(SharedString::from).collect::<Vec<_>>()))
 }
 
+/// Las listas que vienen de Rust y dependen del idioma.
+fn listas(app: &App) {
+    let d = app.global::<Datos>();
+    d.set_temas(lista(tema::TEMAS.iter().map(|t| tr!(t.nombre))));
+    // En inglés varios rangos son iguales en masculino y femenino: van una sola vez.
+    let mut rangos: Vec<&'static str> = Vec::new();
+    for r in tema::RANGOS.iter().map(|r| tr!(*r)) {
+        if !rangos.contains(&r) {
+            rangos.push(r);
+        }
+    }
+    d.set_rangos(lista(rangos.into_iter()));
+    let razas = tema::RAZAS.iter().chain([&tema::TITULO_GRANDES]).chain(tema::RAZAS_GRANDES).map(|r| tr!(*r));
+    d.set_razas(lista(razas));
+    d.set_separador_razas(tema::RAZAS.len() as i32);
+    let temas = app.global::<Tono>().get_temas();
+    for (i, id) in ventana::TEMAS.iter().enumerate() {
+        if let Some(mut f) = temas.row_data(i) {
+            f.nombre = tr!(tema::buscar(id).nombre).into();
+            temas.set_row_data(i, f);
+        }
+    }
+}
+
 /// Abre la ventana y corre la app hasta que se cierra.
 pub fn ejecutar() -> Result<(), slint::PlatformError> {
     let app = App::new()?;
     let almacen = Almacen::del_usuario();
     let ajustes = almacen.ajustes();
+    // Antes de crear la primera ficha, que nace con los textos en el idioma elegido.
+    idioma::poner(&ajustes.idioma);
+    app.global::<Datos>().set_idioma(ajustes.idioma.as_str().into());
     let guardados = almacen.personajes();
 
     // Orden: ficha pasada como argumento, última abierta, más reciente, o una nueva.
@@ -1107,7 +1154,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     let temas = ventana::TEMAS.iter().map(|id| {
         let t = tema::buscar(id);
         TemaFila {
-            nombre: t.nombre.into(),
+            nombre: tr!(t.nombre).into(),
             emblema: dibujo::emblema(id, 160).map(|p| a_slint(&p)).unwrap_or_default(),
             fondo: slint::Color::from_argb_encoded(0xff00_0000 | tema::mezcla(t.oscuro, t.medio, 0.4)),
             acento: slint::Color::from_argb_encoded(0xff00_0000 | t.acento),
@@ -1126,11 +1173,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     d.set_banners(banners.clone().into());
     d.set_rueda(dibujo::rueda(400).map(|p| a_slint(&p)).unwrap_or_default());
     d.set_partes_historia(partes.clone().into());
-    d.set_temas(lista(tema::TEMAS.iter().map(|t| t.nombre)));
-    d.set_rangos(lista(tema::RANGOS.iter().copied()));
-    let razas = tema::RAZAS.iter().chain([&tema::TITULO_GRANDES]).chain(tema::RAZAS_GRANDES).copied();
-    d.set_razas(lista(razas));
-    d.set_separador_razas(tema::RAZAS.len() as i32);
+    listas(&app);
 
     let mut fuentes = Fuentes::new();
     // Sólo los que el sistema sabe dibujar; `emojis` recuerda a cuál de EMOJIS corresponde cada uno.

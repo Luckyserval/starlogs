@@ -109,7 +109,7 @@ impl Fuentes {
             return Ok(());
         }
         if rustybuzz::Face::from_slice(datos, 0).is_none() {
-            return Err("El archivo no es una tipografía TTF/OTF válida".into());
+            return Err(tr!("El archivo no es una tipografía TTF/OTF válida").into());
         }
         let datos: &'static [u8] = Box::leak(datos.to_vec().into_boxed_slice());
         self.lista.push(Fuente { nombre: nombre.into(), datos, cara: None });

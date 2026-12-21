@@ -87,6 +87,9 @@ export global Datos {
     callback instalar(string);
     callback buscar-version();
     callback cambio-busqueda();
+    // Idioma de la app: "es" o "en".
+    in-out property <string> idioma: "es";
+    callback cambiar-idioma(string);
     in property <bool> aviso-error;
 
     in-out property <int> elegido: -1;
@@ -544,43 +547,43 @@ component Recortador inherits Rectangle {
 component PagIdentidad inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    Seccion { text: "1 · Nombre"; }
-    Campo { pista: "Zarpa de Ámbar"; text <=> Datos.nombre; editado => { Datos.cambio(); } }
+    Seccion { text: @tr("1 · Nombre"); }
+    Campo { pista: @tr("Zarpa de Ámbar"); text <=> Datos.nombre; editado => { Datos.cambio(); } }
     Rectangle { height: 6px; }
-    Seccion { text: "2 · Afiliación"; }
-    Lista { pista: "Clan, tribu o grupo"; opciones: Datos.temas; text <=> Datos.afiliacion; elegido(n) => { Datos.elegir-tema(n); } editado => { Datos.cambio(); } }
-    Ayuda { text: "Elegir un clan cambia también los colores y el emblema. Puedes escribir encima para inventar el tuyo."; }
-    Rotulo { text: "Rango"; }
-    Lista { pista: "Guerrera, aprendiz, líder…"; opciones: Datos.rangos; text <=> Datos.rango; editado => { Datos.cambio(); } }
+    Seccion { text: @tr("2 · Afiliación"); }
+    Lista { pista: @tr("Clan, tribu o grupo"); opciones: Datos.temas; text <=> Datos.afiliacion; elegido(n) => { Datos.elegir-tema(n); } editado => { Datos.cambio(); } }
+    Ayuda { text: @tr("Elegir un clan cambia también los colores y el emblema. Puedes escribir encima para inventar el tuyo."); }
+    Rotulo { text: @tr("Rango"); }
+    Lista { pista: @tr("Guerrera, aprendiz, líder…"); opciones: Datos.rangos; text <=> Datos.rango; editado => { Datos.cambio(); } }
     Rectangle { height: 6px; }
-    Seccion { text: "3 · Raza"; }
-    Lista { pista: "Bosque de Noruega"; opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
+    Seccion { text: @tr("3 · Raza"); }
+    Lista { pista: @tr("Bosque de Noruega"); opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
     Rectangle { height: 6px; }
-    Seccion { text: "Retrato"; }
+    Seccion { text: @tr("Retrato"); }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Boton { text: Datos.tiene-retrato ? "Cambiar imagen…" : "Cargar imagen…"; clicked => { Datos.cargar-retrato(); } }
-        if Datos.tiene-retrato: Boton { text: "Quitar"; clicked => { Datos.quitar-retrato(); } }
-        if Datos.tiene-retrato: Boton { text: "Restablecer encuadre"; clicked => { Datos.centrar-retrato(); } }
+        Boton { text: Datos.tiene-retrato ? @tr("Cambiar imagen…") : @tr("Cargar imagen…"); clicked => { Datos.cargar-retrato(); } }
+        if Datos.tiene-retrato: Boton { text: @tr("Quitar"); clicked => { Datos.quitar-retrato(); } }
+        if Datos.tiene-retrato: Boton { text: @tr("Restablecer encuadre"); clicked => { Datos.centrar-retrato(); } }
     }
     if Datos.tiene-retrato: Recortador { }
-    if Datos.tiene-retrato: Rotulo { text: "Tamaño: " + round(Datos.retrato-zoom) + " %"; }
+    if Datos.tiene-retrato: Rotulo { text: @tr("Tamaño: {} %", round(Datos.retrato-zoom)); }
     if Datos.tiene-retrato: Deslizador { minimum: 30; maximum: 500; value <=> Datos.retrato-zoom; changed-by-user => { Datos.cambio(); } }
-    if Datos.tiene-retrato: Rotulo { text: "Horizontal"; }
+    if Datos.tiene-retrato: Rotulo { text: @tr("Horizontal"); }
     if Datos.tiene-retrato: Deslizador { minimum: 0; maximum: 100; value <=> Datos.retrato-x; changed-by-user => { Datos.cambio(); } }
-    if Datos.tiene-retrato: Rotulo { text: "Vertical"; }
+    if Datos.tiene-retrato: Rotulo { text: @tr("Vertical"); }
     if Datos.tiene-retrato: Deslizador { minimum: 0; maximum: 100; value <=> Datos.retrato-y; changed-by-user => { Datos.cambio(); } }
     if Datos.tiene-retrato: Ayuda {
-        text: Datos.movil ? "Arrastra el recuadro con el dedo para elegir qué parte se ve y usa «Tamaño» para acercar o alejar."
-            : "Arrastra el recuadro para elegir qué parte se ve y usa la rueda del ratón o «Tamaño» para acercar o alejar.";
+        text: Datos.movil ? @tr("Arrastra el recuadro con el dedo para elegir qué parte se ve y usa «Tamaño» para acercar o alejar.")
+            : @tr("Arrastra el recuadro para elegir qué parte se ve y usa la rueda del ratón o «Tamaño» para acercar o alejar.");
     }
 }
 
 component PagStats inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    Seccion { text: "4 · Estadísticas"; }
+    Seccion { text: @tr("4 · Estadísticas"); }
     Rectangle {
         border-radius: 6px;
         background: Tono.tarjeta;
@@ -591,10 +594,10 @@ component PagStats inherits VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
                 spacing: 2px;
-                Text { text: "Límite de puntos"; color: Tono.texto; font-size: 14px; }
+                Text { text: @tr("Límite de puntos"); color: Tono.texto; font-size: 14px; }
                 Text {
-                    text: Datos.puntos > Datos.limite ? "Te pasaste por " + (Datos.puntos - Datos.limite)
-                        : "Usados " + Datos.puntos + ", quedan " + (Datos.limite - Datos.puntos);
+                    text: Datos.puntos > Datos.limite ? @tr("Te pasaste por {}", Datos.puntos - Datos.limite)
+                        : @tr("Usados {}, quedan {}", Datos.puntos, Datos.limite - Datos.puntos);
                     color: Datos.puntos > Datos.limite ? Tono.error : Tono.suave;
                     font-size: 12px;
                 }
@@ -604,7 +607,7 @@ component PagStats inherits VerticalLayout {
     }
     for s[n] in Datos.stats: HorizontalLayout {
         spacing: 8px;
-        Campo { text: s.nombre; pista: "Estadística"; horizontal-stretch: 1; editado => { Datos.stat-nombre(n, self.text); } }
+        Campo { text: s.nombre; pista: @tr("Estadística"); horizontal-stretch: 1; editado => { Datos.stat-nombre(n, self.text); } }
         HorizontalLayout {
             for e in 5: TouchArea {
                 width: 27px;
@@ -618,33 +621,33 @@ component PagStats inherits VerticalLayout {
         }
         Boton { text: "×"; activo: Datos.stats.length > 1; clicked => { Datos.stat-quitar(n); } }
     }
-    HorizontalLayout { alignment: start; Boton { text: "+ Agregar estadística"; clicked => { Datos.stat-agregar(); } } }
-    Ayuda { text: "Cada estadística va de 1 a 5 estrellas y el nombre se puede cambiar."; }
+    HorizontalLayout { alignment: start; Boton { text: @tr("+ Agregar estadística"); clicked => { Datos.stat-agregar(); } } }
+    Ayuda { text: @tr("Cada estadística va de 1 a 5 estrellas y el nombre se puede cambiar."); }
 }
 
 component PagHabilidades inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    Seccion { text: "5 · Habilidades"; }
-    Area { minimo: 190px; pista: "Rastreo: sigue un olor aun después de la lluvia.\nSalto del trueno: cae sobre su presa desde lo alto."; text <=> Datos.habilidades; editado => { Datos.cambio(); } }
+    Seccion { text: @tr("5 · Habilidades"); }
+    Area { minimo: 190px; pista: @tr("Rastreo: sigue un olor aun después de la lluvia.\nSalto del trueno: cae sobre su presa desde lo alto."); text <=> Datos.habilidades; editado => { Datos.cambio(); } }
     Rectangle { height: 6px; }
-    Seccion { text: "Debilidades"; }
-    Area { minimo: 190px; pista: "Agua profunda: entra en pánico.\nOído izquierdo dañado"; text <=> Datos.debilidades; editado => { Datos.cambio(); } }
-    Ayuda { text: "Una por renglón. Lo que va antes de los dos puntos sale en negrita."; }
+    Seccion { text: @tr("Debilidades"); }
+    Area { minimo: 190px; pista: @tr("Agua profunda: entra en pánico.\nOído izquierdo dañado"); text <=> Datos.debilidades; editado => { Datos.cambio(); } }
+    Ayuda { text: @tr("Una por renglón. Lo que va antes de los dos puntos sale en negrita."); }
 }
 
 component PagPersonajes inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    Seccion { text: "Mis personajes"; }
+    Seccion { text: @tr("Mis personajes"); }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Boton { text: "+ Nuevo"; principal: true; clicked => { Datos.nuevo(); } }
-        Boton { text: "Importar ficha…"; clicked => { Datos.importar-ficha(); } }
-        Boton { text: "Guardar copia…"; clicked => { Datos.exportar-ficha(); } }
+        Boton { text: @tr("+ Nuevo"); principal: true; clicked => { Datos.nuevo(); } }
+        Boton { text: @tr("Importar ficha…"); clicked => { Datos.importar-ficha(); } }
+        Boton { text: @tr("Guardar copia…"); clicked => { Datos.exportar-ficha(); } }
     }
-    Ayuda { text: "Todo se guarda solo mientras escribes. «Guardar copia» crea un archivo para compartir o respaldar."; }
+    Ayuda { text: @tr("Todo se guarda solo mientras escribes. «Guardar copia» crea un archivo para compartir o respaldar."); }
     for p in Datos.personajes: Rectangle {
         height: 60px;
         border-radius: 8px;
@@ -670,18 +673,27 @@ component PagPersonajes inherits VerticalLayout {
                 Text { text: p.nombre; color: Tono.texto; font-size: 15px; overflow: elide; min-width: 0; }
                 Text { text: p.detalle; color: Tono.suave; font-size: 12px; overflow: elide; min-width: 0; }
             }
-            VerticalLayout { alignment: center; Boton { text: "Duplicar"; clicked => { Datos.duplicar(p.id); } } }
+            VerticalLayout { alignment: center; Boton { text: @tr("Duplicar"); clicked => { Datos.duplicar(p.id); } } }
             VerticalLayout { alignment: center; Boton { text: "×"; clicked => { Datos.pedir-borrar(p.id); } } }
         }
     }
 }
 
-component PagVentana inherits VerticalLayout {
+component PagConfiguracion inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    Seccion { text: "Tema de la ventana"; }
-    Ayuda { text: "Cambia el aspecto del programa. Los colores de la ficha están en Estilo."; }
-    Interruptor { text: "Modo claro"; checked <=> Tono.modo-claro; toggled => { Tono.cambio(); } }
+    Seccion { text: @tr("Idioma"); }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        // Cada idioma con su propio nombre, para encontrarlo aunque no se entienda el otro.
+        Boton { text: "Español"; principal: Datos.idioma == "es"; clicked => { Datos.cambiar-idioma("es"); } }
+        Boton { text: "English"; principal: Datos.idioma == "en"; clicked => { Datos.cambiar-idioma("en"); } }
+    }
+    Rectangle { height: 6px; }
+    Seccion { text: @tr("Tema"); }
+    Ayuda { text: @tr("Cambia el aspecto de la app. Los colores de la ficha están en Estilo."); }
+    Interruptor { text: @tr("Modo claro"); checked <=> Tono.modo-claro; toggled => { Tono.cambio(); } }
     for t[n] in Tono.temas: Rectangle {
         height: 64px;
         border-radius: 8px;
@@ -693,51 +705,51 @@ component PagVentana inherits VerticalLayout {
         accessible-action-default => { tv.clicked(); }
         Image { x: 12px; width: 44px; height: 44px; source: t.emblema; }
         Text { x: 70px; width: parent.width - 110px; text: t.nombre; color: #f6efdf; font-family: Tono.titulo; font-size: 16px; overflow: elide; }
-        if Tono.elegido == n: Text { x: parent.width - 34px; text: "✓"; color: t.acento; font-size: 20px; font-family: "Segoe UI Symbol"; }
+        if Tono.elegido == n: Path { x: parent.width - 36px; width: 18px; height: 14px; commands: "M 0 7 L 6 13 L 18 1"; stroke: t.acento; stroke-width: 3px; }
         tv := TouchArea { mouse-cursor: pointer; clicked => { Tono.elegido = n; Tono.cambio(); } }
     }
     Rectangle { height: 6px; }
-    Seccion { text: "Actualizaciones"; }
+    Seccion { text: @tr("Actualizaciones"); }
     Ayuda {
-        text: Datos.movil ? "Versión instalada: " + Datos.version + ". Al abrirse, la app busca en GitHub si hay una versión nueva, la baja sola y Android te pide confirmar la instalación. Tus personajes se conservan."
-            : "Versión instalada: " + Datos.version + ". La app consulta en GitHub si hay una versión nueva y te pregunta antes de instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan.";
+        text: Datos.movil ? @tr("Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva, la baja sola y Android te pide confirmar la instalación. Tus personajes se conservan.", Datos.version)
+            : @tr("Versión instalada: {}. La app consulta en GitHub si hay una versión nueva y te pregunta antes de instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan.", Datos.version);
     }
-    Interruptor { text: "Buscar versiones nuevas al abrir"; checked <=> Datos.buscar-versiones; toggled => { Datos.cambio-busqueda(); } }
+    Interruptor { text: @tr("Buscar versiones nuevas automáticamente"); checked <=> Datos.buscar-versiones; toggled => { Datos.cambio-busqueda(); } }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Boton { text: "Buscar ahora"; clicked => { Datos.buscar-version(); } }
+        Boton { text: @tr("Buscar ahora"); clicked => { Datos.buscar-version(); } }
     }
 }
 
 component PagGustos inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    Seccion { text: "6 · Gustos y disgustos"; }
-    Rotulo { text: "Gustos (uno por renglón)"; }
-    Area { pista: "Las siestas al sol"; text <=> Datos.gustos; editado => { Datos.cambio(); } }
-    Rotulo { text: "Disgustos (uno por renglón)"; }
-    Area { pista: "Los perros"; text <=> Datos.disgustos; editado => { Datos.cambio(); } }
+    Seccion { text: @tr("6 · Gustos y disgustos"); }
+    Rotulo { text: @tr("Gustos (uno por renglón)"); }
+    Area { pista: @tr("Las siestas al sol"); text <=> Datos.gustos; editado => { Datos.cambio(); } }
+    Rotulo { text: @tr("Disgustos (uno por renglón)"); }
+    Area { pista: @tr("Los perros"); text <=> Datos.disgustos; editado => { Datos.cambio(); } }
 }
 
 component PagApariencia inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    Seccion { text: "7 · Apariencia"; }
+    Seccion { text: @tr("7 · Apariencia"); }
     HorizontalLayout {
         spacing: 12px;
-        VerticalLayout { spacing: 4px; horizontal-stretch: 1; Rotulo { text: "Altura"; } Campo { pista: "32 cm"; text <=> Datos.altura; editado => { Datos.cambio(); } } }
-        VerticalLayout { spacing: 4px; horizontal-stretch: 1; Rotulo { text: "Peso"; } Campo { pista: "5,4 kg"; text <=> Datos.peso; editado => { Datos.cambio(); } } }
+        VerticalLayout { spacing: 4px; horizontal-stretch: 1; Rotulo { text: @tr("Altura"); } Campo { pista: @tr("32 cm"); text <=> Datos.altura; editado => { Datos.cambio(); } } }
+        VerticalLayout { spacing: 4px; horizontal-stretch: 1; Rotulo { text: @tr("Peso"); } Campo { pista: @tr("5,4 kg"); text <=> Datos.peso; editado => { Datos.cambio(); } } }
     }
-    Rotulo { text: "Descripción física"; }
-    Area { minimo: 200px; pista: "Pelaje, ojos, cicatrices…"; text <=> Datos.apariencia; editado => { Datos.cambio(); } }
+    Rotulo { text: @tr("Descripción física"); }
+    Area { minimo: 200px; pista: @tr("Pelaje, ojos, cicatrices…"); text <=> Datos.apariencia; editado => { Datos.cambio(); } }
 }
 
 component PagHistoria inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    Seccion { text: "Historia"; }
-    Ayuda { text: "No sale en la imagen ni en el PDF. Se divide sola en mensajes de hasta 2000 caracteres para pegarlos en orden en un hilo de Discord."; }
+    Seccion { text: @tr("Historia"); }
+    Ayuda { text: @tr("No sale en la imagen ni en el PDF. Se divide sola en mensajes de hasta 2000 caracteres para pegarlos en orden en un hilo de Discord."); }
     for p[n] in Datos.partes-historia: Rectangle {
         height: 46px;
         border-radius: 6px;
@@ -749,31 +761,31 @@ component PagHistoria inherits VerticalLayout {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                Text { text: "Parte " + (n + 1) + " de " + Datos.partes-historia.length + " · " + p.largo + " / 2000"; color: Tono.texto; font-size: 13px; }
+                Text { text: @tr("Parte {} de {} · {} / 2000", n + 1, Datos.partes-historia.length, p.largo); color: Tono.texto; font-size: 13px; }
                 Text { text: p.inicio; color: Tono.suave; font-size: 11px; overflow: elide; min-width: 0; }
             }
-            Boton { text: p.copiada ? "✓ Copiada" : "Copiar"; principal: !p.copiada; clicked => { Datos.copiar-historia(n); } }
+            Boton { text: p.copiada ? @tr("✓ Copiada") : @tr("Copiar"); principal: !p.copiada; clicked => { Datos.copiar-historia(n); } }
         }
     }
-    Area { minimo: 380px; pista: "Nació durante la peor estación sin hojas…"; text <=> Datos.historia; editado => { Datos.cambio-historia(); } }
+    Area { minimo: 380px; pista: @tr("Nació durante la peor estación sin hojas…"); text <=> Datos.historia; editado => { Datos.cambio-historia(); } }
 }
 
 component PagImagenes inherits VerticalLayout {
     in property <length> ancho;
     spacing: 8px;
     alignment: start;
-    Seccion { text: "Imágenes y stickers"; }
+    Seccion { text: @tr("Imágenes y stickers"); }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Boton { text: "Importar…"; principal: true; clicked => { Datos.cargar-sticker(); } }
-        if !Datos.movil: Boton { text: "Pegar copiada"; clicked => { Datos.pegar-sticker(); } }
+        Boton { text: @tr("Importar…"); principal: true; clicked => { Datos.cargar-sticker(); } }
+        if !Datos.movil: Boton { text: @tr("Pegar copiada"); clicked => { Datos.pegar-sticker(); } }
     }
     Ayuda {
-        text: Datos.movil ? "Aparecen en la parte de la ficha que estabas viendo. En «Ver ficha» se arrastran con el dedo y el cuadradito de la esquina cambia el tamaño."
-            : "Aparecen en la parte de la ficha que estás viendo y se arrastran a cualquier lugar. El cuadradito de la esquina cambia el tamaño. También puedes tocar la ficha y pegar con Ctrl+V.";
+        text: Datos.movil ? @tr("Aparecen en la parte de la ficha que estabas viendo. En «Ver ficha» se arrastran con el dedo y el cuadradito de la esquina cambia el tamaño.")
+            : @tr("Aparecen en la parte de la ficha que estás viendo y se arrastran a cualquier lugar. El cuadradito de la esquina cambia el tamaño. También puedes tocar la ficha y pegar con Ctrl+V.");
     }
-    if Datos.mis-stickers.length > 0: Rotulo { text: "Mis stickers (tócalos para pegarlos)"; }
+    if Datos.mis-stickers.length > 0: Rotulo { text: @tr("Mis stickers (tócalos para pegarlos)"); }
     if Datos.mis-stickers.length > 0: Rectangle {
         property <length> paso: root.ancho / 5;
         height: ceil(Datos.mis-stickers.length / 5) * paso;
@@ -798,7 +810,7 @@ component PagImagenes inherits VerticalLayout {
             tq := TouchArea { x: parent.width - 22px; y: 2px; width: 20px; height: 20px; mouse-cursor: pointer; clicked => { Datos.quitar-mi-sticker(n); } }
         }
     }
-    Rotulo { text: "Emojis"; }
+    Rotulo { text: @tr("Emojis"); }
     Rectangle {
         property <int> columnas: 8;
         property <length> paso: root.ancho / columnas;
@@ -814,24 +826,24 @@ component PagImagenes inherits VerticalLayout {
             te := TouchArea { mouse-cursor: pointer; clicked => { Datos.emoji-sticker(n); } }
         }
     }
-    if !Datos.movil: Ayuda { text: "En los textos puedes abrir el panel de emojis de Windows con Win + punto."; }
+    if !Datos.movil: Ayuda { text: @tr("En los textos puedes abrir el panel de emojis de Windows con Win + punto."); }
     if Datos.elegido >= 0: Rectangle {
         border-radius: 6px;
         background: Tono.tarjeta;
         VerticalLayout {
             padding: 12px;
             spacing: 6px;
-            Text { text: "Imagen seleccionada"; color: Tono.texto; font-size: 14px; }
-            Rotulo { text: "Tamaño"; }
+            Text { text: @tr("Imagen seleccionada"); color: Tono.texto; font-size: 14px; }
+            Rotulo { text: @tr("Tamaño"); }
             Deslizador { minimum: 30; maximum: 900; value <=> Datos.tam-sticker; changed-by-user => { Datos.ajustar-sticker(); } }
-            Rotulo { text: "Giro: " + round(Datos.giro) + "°"; }
+            Rotulo { text: @tr("Giro: {}°", round(Datos.giro)); }
             Deslizador { minimum: -180; maximum: 180; value <=> Datos.giro; changed-by-user => { Datos.ajustar-sticker(); } }
-            Interruptor { text: "Detrás del texto"; checked <=> Datos.detras; toggled => { Datos.ajustar-sticker(); } }
+            Interruptor { text: @tr("Detrás del texto"); checked <=> Datos.detras; toggled => { Datos.ajustar-sticker(); } }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Boton { text: "Traer al frente"; clicked => { Datos.al-frente(); } }
-                Boton { text: "Borrar"; clicked => { Datos.borrar-sticker(); } }
+                Boton { text: @tr("Traer al frente"); clicked => { Datos.al-frente(); } }
+                Boton { text: @tr("Borrar"); clicked => { Datos.borrar-sticker(); } }
             }
         }
     }
@@ -847,7 +859,7 @@ component GrillaBanners inherits Rectangle {
         width: root.paso - 6px;
         height: root.alto - 4px;
         accessible-role: button;
-        accessible-label: "Banner " + b.nombre;
+        accessible-label: @tr("Banner {}", b.nombre);
         accessible-action-default => { Datos.elegir-banner(n); }
         Rectangle {
             y: 0;
@@ -933,14 +945,14 @@ component SelectorColor inherits Rectangle {
                 alignment: center;
                 spacing: 8px;
                 horizontal-stretch: 1;
-                Rotulo { text: "Brillo"; }
+                Rotulo { text: @tr("Brillo"); }
                 Deslizador { minimum: 0; maximum: 100; value <=> Datos.color-brillo; changed-by-user => { Datos.color-hsv(); } }
-                Rotulo { text: "Código"; }
+                Rotulo { text: @tr("Código"); }
                 Campo { pista: "#RRGGBB"; text <=> Datos.color-hex; editado => { Datos.color-escrito(); } }
-                Boton { text: "Color del clan"; activo: Datos.colores[Datos.color-elegido].propio; clicked => { Datos.color-del-clan(false); } }
+                Boton { text: @tr("Color del clan"); activo: Datos.colores[Datos.color-elegido].propio; clicked => { Datos.color-del-clan(false); } }
             }
         }
-        Boton { text: "Volver todos a los del clan"; clicked => { Datos.color-del-clan(true); } }
+        Boton { text: @tr("Volver todos a los del clan"); clicked => { Datos.color-del-clan(true); } }
     }
 }
 
@@ -948,40 +960,40 @@ component PagEstilo inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
     init => { Datos.ver-estilo(); }
-    Seccion { text: "Estilo"; }
-    Rotulo { text: "Clan (colores y emblema)"; }
+    Seccion { text: @tr("Estilo"); }
+    Rotulo { text: @tr("Clan (colores y emblema)"); }
     Lista { fijo: true; opciones: Datos.temas; text <=> Datos.tema; elegido(n) => { Datos.elegir-tema(n); } }
-    Interruptor { text: "Papel oscuro"; checked <=> Datos.papel-oscuro; toggled => { Datos.cambio(); } }
+    Interruptor { text: @tr("Papel oscuro"); checked <=> Datos.papel-oscuro; toggled => { Datos.cambio(); } }
     Rectangle { height: 4px; }
-    Seccion { text: "Banner"; }
+    Seccion { text: @tr("Banner"); }
     GrillaBanners { }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Boton { text: Datos.banner-propio ? "Cambiar imagen…" : "Cargar imagen…"; clicked => { Datos.cargar-banner(); } }
-        if Datos.banner-propio: Boton { text: "Quitar imagen"; clicked => { Datos.quitar-banner(); } }
+        Boton { text: Datos.banner-propio ? @tr("Cambiar imagen…") : @tr("Cargar imagen…"); clicked => { Datos.cargar-banner(); } }
+        if Datos.banner-propio: Boton { text: @tr("Quitar imagen"); clicked => { Datos.quitar-banner(); } }
     }
-    if Datos.banner-propio: Rotulo { text: "Encuadre"; }
+    if Datos.banner-propio: Rotulo { text: @tr("Encuadre"); }
     if Datos.banner-propio: Deslizador { minimum: 0; maximum: 100; value <=> Datos.banner-encuadre; changed-by-user => { Datos.cambio(); } }
-    if Datos.banner-propio: Rotulo { text: "Oscurecer detrás del nombre"; }
+    if Datos.banner-propio: Rotulo { text: @tr("Oscurecer detrás del nombre"); }
     if Datos.banner-propio: Deslizador { minimum: 0; maximum: 100; value <=> Datos.banner-sombra; changed-by-user => { Datos.cambio(); } }
-    if !Datos.banner-propio: Ayuda { text: "La imagen propia queda mejor si es ancha, por ejemplo de 2000 × 480."; }
+    if !Datos.banner-propio: Ayuda { text: @tr("La imagen propia queda mejor si es ancha, por ejemplo de 2000 × 480."); }
     Rectangle { height: 4px; }
-    Seccion { text: "Colores"; }
+    Seccion { text: @tr("Colores"); }
     SelectorColor { }
     Rectangle { height: 4px; }
-    Seccion { text: "Tipografías"; }
-    Rotulo { text: "Nombre del personaje"; }
+    Seccion { text: @tr("Tipografías"); }
+    Rotulo { text: @tr("Nombre del personaje"); }
     Lista { fijo: true; opciones: Datos.fuentes; text <=> Datos.fuente-nombre; editado => { Datos.cambio(); } }
-    Rotulo { text: "Títulos de las secciones"; }
+    Rotulo { text: @tr("Títulos de las secciones"); }
     Lista { fijo: true; opciones: Datos.fuentes; text <=> Datos.fuente-titulos; editado => { Datos.cambio(); } }
-    Rotulo { text: "Textos"; }
+    Rotulo { text: @tr("Textos"); }
     Lista { fijo: true; opciones: Datos.fuentes; text <=> Datos.fuente-texto; editado => { Datos.cambio(); } }
     HorizontalLayout {
-        Text { text: "Tamaño de los textos"; color: Tono.texto; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: @tr("Tamaño de los textos"); color: Tono.texto; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
         Contador { value: Datos.tam-texto; pedir(v) => { Datos.tam-texto = clamp(v, 14, 34); Datos.cambio(); } }
     }
-    HorizontalLayout { alignment: start; Boton { text: "Cargar tipografía (.ttf, .otf)…"; clicked => { Datos.cargar-fuente(); } } }
+    HorizontalLayout { alignment: start; Boton { text: @tr("Cargar tipografía (.ttf, .otf)…"); clicked => { Datos.cargar-fuente(); } } }
 }
 
 // ───────────── Vista previa ─────────────
@@ -1066,7 +1078,7 @@ component PestanaMovil inherits Rectangle {
     in property <image> icono;
     in property <bool> elegida;
     callback clicked;
-    width: 74px;
+    width: 84px;
     border-radius: 6px;
     background: elegida ? Tono.elegida : transparent;
     accessible-role: tab;
@@ -1154,13 +1166,13 @@ export component App inherits Window {
                     spacing: 7px;
                     Image { width: 34px; source: Tono.temas[Tono.elegido].emblema; }
                     Text { text: "Warrior Cats Sheet Maker"; font-family: Tono.titulo; font-size: 18px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 60px; }
-                    Boton { text: "Nuevo"; clicked => { Datos.nuevo(); } }
-                    Boton { text: "Importar sticker"; clicked => { Datos.cargar-sticker(); } }
+                    Boton { text: @tr("Nuevo"); clicked => { Datos.nuevo(); } }
+                    Boton { text: @tr("Importar sticker"); clicked => { Datos.cargar-sticker(); } }
                     Rectangle { width: 1px; background: Tono.borde; }
-                    Boton { text: "Copiar imagen"; clicked => { Datos.copiar-imagen(); } }
-                    Boton { text: "PDF"; clicked => { Datos.exportar-pdf(); } }
-                    Boton { text: "Imagen PNG"; principal: true; clicked => { Datos.exportar-png(); } }
-                    Boton { text: "Texto Discord"; principal: true; clicked => { Datos.discord(); } }
+                    Boton { text: @tr("Copiar imagen"); clicked => { Datos.copiar-imagen(); } }
+                    Boton { text: @tr("PDF"); clicked => { Datos.exportar-pdf(); } }
+                    Boton { text: @tr("Imagen PNG"); principal: true; clicked => { Datos.exportar-png(); } }
+                    Boton { text: @tr("Texto Discord"); principal: true; clicked => { Datos.discord(); } }
                 }
             }
             if !Datos.movil: HorizontalLayout {
@@ -1174,7 +1186,7 @@ export component App inherits Window {
                         padding: 8px;
                         spacing: 2px;
                         alignment: start;
-                        for t[n] in ["Personajes", "Identidad", "Estadísticas", "Habilidades", "Gustos", "Apariencia", "Historia", "Imágenes", "Estilo", "Ventana"]:
+                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Estilo"), @tr("Configuración")]:
                             Pestana { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
                     }
                 }
@@ -1199,7 +1211,7 @@ export component App inherits Window {
                         if root.pagina == 6: PagHistoria { }
                         if root.pagina == 7: PagImagenes { ancho: forma.util; }
                         if root.pagina == 8: PagEstilo { }
-                        if root.pagina == 9: PagVentana { }
+                        if root.pagina == 9: PagConfiguracion { }
                     }
                 }
                 Visor { horizontal-stretch: 1; tocado => { teclas.focus(); } }
@@ -1215,20 +1227,20 @@ export component App inherits Window {
                     spacing: 6px;
                     Image { width: 32px; source: Tono.temas[Tono.elegido].emblema; }
                     Text { text: "Warrior Cats"; font-family: Tono.titulo; font-size: 17px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
-                    Boton { text: "Discord"; principal: true; clicked => { Datos.discord(); } }
-                    Boton { text: "Menú"; clicked => { root.ver-menu = true; } }
+                    Boton { text: @tr("Discord"); principal: true; clicked => { Datos.discord(); } }
+                    Boton { text: @tr("Menú"); clicked => { root.ver-menu = true; } }
                 }
             }
             if Datos.movil && !root.ver-ficha: Rectangle {
                 height: 56px;
                 background: Tono.lateral;
                 Flickable {
-                    content-width: 10 * 76px + 8px;
+                    content-width: 10 * 86px + 8px;
                     HorizontalLayout {
                         padding-left: 4px;
                         padding-right: 4px;
                         spacing: 2px;
-                        for t[n] in ["Personajes", "Identidad", "Estadísticas", "Habilidades", "Gustos", "Apariencia", "Historia", "Imágenes", "Estilo", "Ventana"]:
+                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Estilo"), @tr("Configuración")]:
                             PestanaMovil { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
                     }
                 }
@@ -1252,7 +1264,7 @@ export component App inherits Window {
                     if root.pagina == 6: PagHistoria { }
                     if root.pagina == 7: PagImagenes { ancho: formam.visible-width - 28px; }
                     if root.pagina == 8: PagEstilo { }
-                    if root.pagina == 9: PagVentana { }
+                    if root.pagina == 9: PagConfiguracion { }
                 }
             }
             if Datos.movil && root.ver-ficha: Visor { vertical-stretch: 1; margen: 8px; tocado => { teclas.focus(); } }
@@ -1262,8 +1274,8 @@ export component App inherits Window {
                 HorizontalLayout {
                     padding: 8px;
                     spacing: 8px;
-                    Boton { text: "Editar"; principal: !root.ver-ficha; horizontal-stretch: 1; clicked => { root.ver-ficha = false; } }
-                    Boton { text: "Ver ficha"; principal: root.ver-ficha; horizontal-stretch: 1; clicked => { root.ver-ficha = true; } }
+                    Boton { text: @tr("Editar"); principal: !root.ver-ficha; horizontal-stretch: 1; clicked => { root.ver-ficha = false; } }
+                    Boton { text: @tr("Ver ficha"); principal: root.ver-ficha; horizontal-stretch: 1; clicked => { root.ver-ficha = true; } }
                 }
             }
 
@@ -1274,10 +1286,10 @@ export component App inherits Window {
                     padding-left: 12px;
                     padding-right: 8px;
                     spacing: 8px;
-                    Text { text: Datos.movil ? "✨ Versión " + Datos.version-nueva : "✨ Hay una versión nueva: " + Datos.version-nueva + " (tienes la " + Datos.version + ")"; color: Tono.texto; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0; }
-                    if !Datos.actualizando: VerticalLayout { alignment: center; Boton { text: "Actualizar ahora"; principal: true; clicked => { Datos.actualizar(); } } }
-                    if !Datos.actualizando: VerticalLayout { alignment: center; Boton { text: "Más tarde"; clicked => { Datos.version-nueva = ""; } } }
-                    if Datos.actualizando: Text { text: "Descargando…"; color: Tono.suave; font-size: 13px; vertical-alignment: center; }
+                    Text { text: Datos.movil ? @tr("✨ Versión {}", Datos.version-nueva) : @tr("✨ Hay una versión nueva: {} (tienes la {})", Datos.version-nueva, Datos.version); color: Tono.texto; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0; }
+                    if !Datos.actualizando: VerticalLayout { alignment: center; Boton { text: @tr("Actualizar ahora"); principal: true; clicked => { Datos.actualizar(); } } }
+                    if !Datos.actualizando: VerticalLayout { alignment: center; Boton { text: @tr("Más tarde"); clicked => { Datos.version-nueva = ""; } } }
+                    if Datos.actualizando: Text { text: @tr("Descargando…"); color: Tono.suave; font-size: 13px; vertical-alignment: center; }
                 }
             }
             Rectangle {
@@ -1303,12 +1315,12 @@ export component App inherits Window {
             TouchArea { }
             menu := VerticalLayout {
                 padding: 6px;
-                OpcionMenu { text: "Nuevo personaje"; clicked => { root.ver-menu = false; Datos.nuevo(); } }
-                OpcionMenu { text: "Importar sticker"; clicked => { root.ver-menu = false; Datos.cargar-sticker(); } }
-                OpcionMenu { text: "Compartir imagen"; clicked => { root.ver-menu = false; Datos.copiar-imagen(); } }
-                OpcionMenu { text: "Guardar imagen PNG"; clicked => { root.ver-menu = false; Datos.exportar-png(); } }
-                OpcionMenu { text: "Guardar PDF"; clicked => { root.ver-menu = false; Datos.exportar-pdf(); } }
-                OpcionMenu { text: "Texto para Discord"; clicked => { root.ver-menu = false; Datos.discord(); } }
+                OpcionMenu { text: @tr("Nuevo personaje"); clicked => { root.ver-menu = false; Datos.nuevo(); } }
+                OpcionMenu { text: @tr("Importar sticker"); clicked => { root.ver-menu = false; Datos.cargar-sticker(); } }
+                OpcionMenu { text: @tr("Compartir imagen"); clicked => { root.ver-menu = false; Datos.copiar-imagen(); } }
+                OpcionMenu { text: @tr("Guardar imagen PNG"); clicked => { root.ver-menu = false; Datos.exportar-png(); } }
+                OpcionMenu { text: @tr("Guardar PDF"); clicked => { root.ver-menu = false; Datos.exportar-pdf(); } }
+                OpcionMenu { text: @tr("Texto para Discord"); clicked => { root.ver-menu = false; Datos.discord(); } }
             }
         }
     }
@@ -1317,7 +1329,7 @@ export component App inherits Window {
         VerticalLayout {
             padding: 18px;
             spacing: 10px;
-            Seccion { text: "Texto para Discord"; }
+            Seccion { text: @tr("Texto para Discord"); }
             Rectangle {
                 vertical-stretch: 1;
                 background: Tono.campo;
@@ -1331,17 +1343,17 @@ export component App inherits Window {
             }
             HorizontalLayout {
                 spacing: 8px;
-                Text { text: Datos.largo-discord + " / 2000 caracteres"; color: Tono.suave; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: @tr("{} / 2000 caracteres", Datos.largo-discord); color: Tono.suave; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
                 if Datos.partes > 1: Boton { text: "‹"; activo: Datos.parte > 0; clicked => { Datos.parte -= 1; Datos.discord(); } }
-                if Datos.partes > 1: Text { text: "Mensaje " + (Datos.parte + 1) + " de " + Datos.partes; color: Tono.texto; font-size: 13px; vertical-alignment: center; }
+                if Datos.partes > 1: Text { text: @tr("Mensaje {} de {}", Datos.parte + 1, Datos.partes); color: Tono.texto; font-size: 13px; vertical-alignment: center; }
                 if Datos.partes > 1: Boton { text: "›"; activo: Datos.parte < Datos.partes - 1; clicked => { Datos.parte += 1; Datos.discord(); } }
             }
-            Interruptor { text: "Recortar para que entre en un solo mensaje"; checked <=> Datos.un-mensaje; toggled => { Datos.parte = 0; Datos.discord(); } }
+            Interruptor { text: @tr("Recortar para que entre en un solo mensaje"); checked <=> Datos.un-mensaje; toggled => { Datos.parte = 0; Datos.discord(); } }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: end;
-                Boton { text: "Cerrar"; clicked => { Datos.ver-discord = false; } }
-                Boton { text: Datos.partes > 1 ? "Copiar mensaje " + (Datos.parte + 1) : "Copiar"; principal: true; clicked => { Datos.copiar-texto(); } }
+                Boton { text: @tr("Cerrar"); clicked => { Datos.ver-discord = false; } }
+                Boton { text: Datos.partes > 1 ? @tr("Copiar mensaje {}", Datos.parte + 1) : @tr("Copiar"); principal: true; clicked => { Datos.copiar-texto(); } }
             }
         }
     }
@@ -1352,13 +1364,13 @@ export component App inherits Window {
         VerticalLayout {
             padding: 18px;
             spacing: 10px;
-            Seccion { text: "Borrar personaje"; }
-            Text { text: "¿Quitar a " + Datos.nombre-borrar + " de la lista? El archivo pasa a la carpeta «papelera» de la app."; color: Tono.texto; font-size: 14px; wrap: word-wrap; vertical-stretch: 1; }
+            Seccion { text: @tr("Borrar personaje"); }
+            Text { text: @tr("¿Quitar a {} de la lista? El archivo pasa a la carpeta «papelera» de la app.", Datos.nombre-borrar); color: Tono.texto; font-size: 14px; wrap: word-wrap; vertical-stretch: 1; }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: end;
-                Boton { text: "Cancelar"; clicked => { Datos.confirmar(false); } }
-                Boton { text: "Borrar"; principal: true; clicked => { Datos.confirmar(true); } }
+                Boton { text: @tr("Cancelar"); clicked => { Datos.confirmar(false); } }
+                Boton { text: @tr("Borrar"); principal: true; clicked => { Datos.confirmar(true); } }
             }
         }
     }

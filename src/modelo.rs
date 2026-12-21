@@ -25,7 +25,7 @@ impl Imagen {
     /// Abre una imagen y la reduce si su lado mayor pasa de `lado`.
     pub fn con_lado(datos: &[u8], lado: u32) -> Result<Self, String> {
         use image::ImageDecoder;
-        let err = |e: image::ImageError| format!("No se pudo leer la imagen: {e}");
+        let err = |e: image::ImageError| tr!("No se pudo leer la imagen: {}", e);
         let lector = image::ImageReader::new(std::io::Cursor::new(datos))
             .with_guessed_format()
             .map_err(|e| e.to_string())?;
@@ -56,7 +56,7 @@ impl Imagen {
     }
 
     pub fn desde_rgba(ancho: u32, alto: u32, rgba: Vec<u8>) -> Result<Self, String> {
-        let img = image::RgbaImage::from_raw(ancho, alto, rgba).ok_or("Imagen inválida")?;
+        let img = image::RgbaImage::from_raw(ancho, alto, rgba).ok_or_else(|| tr!("Imagen inválida").to_string())?;
         Self::desde_bytes(&codificar(&img)?)
     }
 }
@@ -85,8 +85,8 @@ fn a_pixmap(img: image::RgbaImage) -> Result<Pixmap, String> {
             }
         }
     }
-    let tam = tiny_skia::IntSize::from_wh(w, h).ok_or("Imagen vacía")?;
-    Pixmap::from_vec(d, tam).ok_or_else(|| "Imagen inválida".into())
+    let tam = tiny_skia::IntSize::from_wh(w, h).ok_or_else(|| tr!("Imagen vacía").to_string())?;
+    Pixmap::from_vec(d, tam).ok_or_else(|| tr!("Imagen inválida").into())
 }
 
 impl Serialize for Imagen {
@@ -203,11 +203,11 @@ impl Default for Ficha {
         let t = String::new;
         Self {
             nombre: t(),
-            afiliacion: "Clan del Trueno".into(),
+            afiliacion: tr!("Clan del Trueno").into(),
             rango: t(),
             raza: t(),
             stats: ["Fuerza", "Velocidad", "Agilidad", "Sigilo", "Caza", "Combate", "Resistencia", "Inteligencia"]
-                .map(|n| Stat { nombre: n.into(), valor: 1 })
+                .map(|n| Stat { nombre: tr!(n).into(), valor: 1 })
                 .into(),
             limite: 24,
             habilidades: t(),
@@ -272,7 +272,7 @@ impl Ficha {
     }
 
     pub fn desde_json(datos: &[u8]) -> Result<Self, String> {
-        let mut f: Ficha = serde_json::from_slice(datos).map_err(|e| format!("No es una ficha válida: {e}"))?;
+        let mut f: Ficha = serde_json::from_slice(datos).map_err(|e| tr!("No es una ficha válida: {}", e))?;
         // El archivo pudo editarse a mano: se sanean los rangos.
         for s in &mut f.stats {
             s.valor = s.valor.clamp(1, 5);

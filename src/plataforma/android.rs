@@ -185,8 +185,8 @@ pub fn guardar(
     });
     Some(match r {
         Ok(Some(s)) if s.starts_with('!') => Err(s[1..].to_string()),
-        Ok(Some(ruta)) => Ok(format!("Guardada en {ruta} ({:.1} MB)", datos.len() as f64 / 1e6)),
-        Ok(None) => Err("No se pudo guardar".into()),
+        Ok(Some(ruta)) => Ok(tr!("Guardada en {} ({} MB)", ruta, format!("{:.1}", datos.len() as f64 / 1e6))),
+        Ok(None) => Err(tr!("No se pudo guardar").into()),
         Err(e) => Err(e),
     })
 }
@@ -205,11 +205,11 @@ pub fn compartir_imagen(pm: tiny_skia::Pixmap, nombre: &str) -> Result<String, S
         "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
         &[&ruta.to_string_lossy(), mime("png")],
     )?;
-    Ok("Elige Discord (u otra app) para enviar la ficha".into())
+    Ok(tr!("Elige Discord (u otra app) para enviar la ficha").into())
 }
 
 pub fn pegar_imagen() -> Result<Imagen, String> {
-    Err("En el celular usa «Importar» para elegir la imagen".into())
+    Err(tr!("En el celular usa «Importar» para elegir la imagen").into())
 }
 
 // ───────────── Actualización ─────────────
@@ -253,11 +253,11 @@ pub fn destino_descarga() -> Result<PathBuf, String> {
 pub fn instalar(nuevo: &Path) -> Result<bool, String> {
     match llamar_texto("instalar", "(Ljava/lang/String;)Ljava/lang/String;", &[&nuevo.to_string_lossy()])?.as_deref() {
         Some("") | None => Ok(false),
-        Some("permiso") => Err(
+        Some("permiso") => Err(tr!(
             "Android pide permiso: activa «Permitir de esta fuente» para Warrior Cats Sheet Maker y vuelve a tocar «Actualizar ahora»"
-                .into(),
-        ),
-        Some(m) => Err(format!("No se pudo abrir el instalador: {m}")),
+        )
+        .into()),
+        Some(m) => Err(tr!("No se pudo abrir el instalador: {}", m)),
     }
 }
 

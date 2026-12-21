@@ -40,9 +40,9 @@ fn dialogo(app: &App) -> rfd::FileDialog {
 /// Pide uno o varios archivos; `listo` no se llama si el usuario cancela.
 pub fn elegir(app: &App, p: Pedido, listo: impl FnOnce(Vec<Archivo>) + 'static) {
     let nombre = match p {
-        Pedido::Imagen | Pedido::Imagenes => "Imágenes",
-        Pedido::Fuente => "Tipografías",
-        Pedido::Ficha => "Ficha",
+        Pedido::Imagen | Pedido::Imagenes => tr!("Imágenes"),
+        Pedido::Fuente => tr!("Tipografías"),
+        Pedido::Ficha => tr!("Ficha"),
     };
     let d = dialogo(app).add_filter(nombre, p.extensiones());
     let rutas = if p == Pedido::Imagenes { d.pick_files().unwrap_or_default() } else { d.pick_file().into_iter().collect() };
@@ -70,7 +70,7 @@ pub fn guardar(
     let ruta = dialogo(app).add_filter(ext.to_uppercase(), &[ext]).set_file_name(nombre).save_file()?;
     Some(datos().and_then(|d| {
         std::fs::write(&ruta, &d)
-            .map(|_| format!("Guardada en {} ({:.1} MB)", ruta.display(), d.len() as f64 / 1e6))
+            .map(|_| tr!("Guardada en {} ({} MB)", ruta.display(), format!("{:.1}", d.len() as f64 / 1e6)))
             .map_err(|e| e.to_string())
     }))
 }
@@ -85,11 +85,11 @@ pub fn compartir_imagen(pm: tiny_skia::Pixmap, _nombre: &str) -> Result<String, 
     // La ficha es opaca: los bytes premultiplicados ya son RGBA normales.
     let img = arboard::ImageData { width, height, bytes: pm.take().into() };
     arboard::Clipboard::new().and_then(|mut c| c.set_image(img)).map_err(|e| e.to_string())?;
-    Ok("Imagen copiada: pégala en Discord con Ctrl+V".into())
+    Ok(tr!("Imagen copiada: pégala en Discord con Ctrl+V").into())
 }
 
 pub fn pegar_imagen() -> Result<Imagen, String> {
-    let i = arboard::Clipboard::new().and_then(|mut p| p.get_image()).map_err(|_| "No hay ninguna imagen copiada".to_string())?;
+    let i = arboard::Clipboard::new().and_then(|mut p| p.get_image()).map_err(|_| tr!("No hay ninguna imagen copiada").to_string())?;
     Imagen::desde_rgba(i.width as u32, i.height as u32, i.bytes.into_owned())
 }
 
@@ -133,7 +133,7 @@ pub fn paquete_valido(datos: &[u8]) -> bool {
 }
 
 fn propio() -> Result<PathBuf, String> {
-    std::env::current_exe().map_err(|e| format!("No se encontró el programa: {e}"))
+    std::env::current_exe().map_err(|e| tr!("No se encontró el programa: {}", e))
 }
 
 /// Junto al exe, con otra terminación: «WarriorCatsSheetMaker.exe.nuevo».
@@ -155,13 +155,13 @@ pub fn instalar(nuevo: &Path) -> Result<bool, String> {
     let exe = propio()?;
     let viejo = vecino(&exe, ".viejo");
     let _ = std::fs::remove_file(&viejo);
-    let sin_permiso = |e: std::io::Error| format!("No se pudo reemplazar el programa: {e}");
+    let sin_permiso = |e: std::io::Error| tr!("No se pudo reemplazar el programa: {}", e);
     std::fs::rename(&exe, &viejo).map_err(sin_permiso)?;
     if let Err(e) = std::fs::rename(nuevo, &exe) {
         let _ = std::fs::rename(&viejo, &exe); // se deja todo como estaba
         return Err(sin_permiso(e));
     }
-    Command::new(&exe).spawn().map_err(|e| format!("Se actualizó, pero no se pudo abrir: {e}"))?;
+    Command::new(&exe).spawn().map_err(|e| tr!("Se actualizó, pero no se pudo abrir: {}", e))?;
     Ok(true)
 }
 

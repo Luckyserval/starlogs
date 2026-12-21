@@ -24,11 +24,13 @@ pub struct Ajustes {
     pub ultimo: String,
     /// Al abrir, consultar en GitHub si hay una versión nueva.
     pub buscar_versiones: bool,
+    /// Idioma de la app: "es" o "en".
+    pub idioma: String,
 }
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { claro: false, tema: "trueno".into(), ultimo: String::new(), buscar_versiones: true }
+        Self { claro: false, tema: "trueno".into(), ultimo: String::new(), buscar_versiones: true, idioma: "es".into() }
     }
 }
 
