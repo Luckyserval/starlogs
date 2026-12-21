@@ -95,7 +95,7 @@ if ($Prueba) {
     # Otro nombre de paquete y de proveedor: para Android es una app distinta.
     $x = [System.IO.File]::ReadAllText($manifiesto)
     $x = $x.Replace('com.luckyserval.wcsheetmaker.archivos', 'com.luckyserval.wcsheetmaker.prueba.archivos')
-    $x = $x.Replace('android:label="Warrior Cats Sheet Maker"', 'android:label="WC Prueba"')
+    $x = $x.Replace('android:label="Starlogs"', 'android:label="Starlogs Prueba"')
     $manifiesto = Join-Path $tmp "AndroidManifest.xml"
     [System.IO.File]::WriteAllText($manifiesto, $x)
     $renombre = @("--rename-manifest-package", "com.luckyserval.wcsheetmaker.prueba")

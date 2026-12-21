@@ -1,4 +1,4 @@
-//! Warrior Cats Sheet Maker: editor liviano de fichas de rol inspiradas en Warrior Cats.
+//! Starlogs - tu bitácora de rol: fichas, familia e historia de tus personajes de rol de Warrior Cats.
 //!
 //! La interfaz (Slint, render por software) sólo se redibuja cuando algo cambia; la ficha la
 //! dibuja `dibujo` y se muestra como una imagen, la misma que luego se exporta.
@@ -22,7 +22,7 @@ pub use plataforma::android_main;
 use almacen::{Ajustes, Almacen, Resumen};
 use dibujo::Capas;
 use plataforma::Pedido;
-use modelo::{COLORES, Ficha, FuentePropia, Imagen, PAPEL, Stat, Sticker};
+use modelo::{COLORES, Familiar, Ficha, FuentePropia, Imagen, PAPEL, Stat, Sticker, Suceso};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::{
     cell::{Cell, RefCell},
@@ -36,7 +36,8 @@ slint::include_modules!();
 
 /// Versión de prueba (`--features prueba`): convive con la normal sin tocar sus datos.
 const PRUEBA: bool = cfg!(feature = "prueba");
-const TITULO: &str = if PRUEBA { "Warrior Cats Sheet Maker (prueba)" } else { "Warrior Cats Sheet Maker" };
+/// Título de la ventana; también sirve para encontrarla cuando llega un enlace con la app abierta.
+const TITULO: &str = if PRUEBA { "Starlogs (prueba)" } else { "Starlogs - tu bitácora de rol" };
 /// Carpeta de datos de la app.
 const CARPETA: &str = if PRUEBA { "WarriorCatsSheetMaker-prueba" } else { "WarriorCatsSheetMaker" };
 
@@ -45,7 +46,8 @@ const PAG_STATS: i32 = 2;
 /// Contacto del autor, en Configuración.
 const DISCORD_USUARIO: &str = "luckyserval";
 const DISCORD_SERVIDOR: &str = "https://discord.gg/p47XUvuVHE";
-const PAG_ESTILO: i32 = 8;
+const PAG_ARBOL: i32 = 8;
+const PAG_ESTILO: i32 = 10;
 const EMOJIS: &[&str] = &[
     "🐾", "🐱", "🐈", "🦋", "🍃", "🌿", "🍂", "🌲", "☘️", "🍀", "🌻", "🌸", "🍄", "🌙", "🌕", "⭐", "✨", "☀️", "⚡", "🔥",
     "🌊", "❄️", "🧊", "🌧️", "🌨️", "⛈️", "🌩️", "🩸", "💀", "🐭", "🐦", "🐟", "🐿️", "🐇", "🦅", "🕷️", "🦂", "🦴", "🪶", "🪽",
@@ -62,6 +64,12 @@ enum Pendiente {
     Subir(Vec<u8>),
     /// Guardar el personaje que llegó por un enlace.
     Importar(Box<Ficha>),
+    /// Gato del árbol genealógico, por su fila.
+    Familiar(usize),
+    /// Suceso de la línea temporal, por su fila.
+    Suceso(usize),
+    /// Bajar e instalar la versión nueva que se encontró al abrir.
+    Actualizar,
 }
 
 struct Estado {
@@ -86,6 +94,17 @@ struct Estado {
     colores: Rc<VecModel<ColorFila>>,
     banners: Rc<VecModel<BannerFila>>,
     partes: Rc<VecModel<ParteFila>>,
+    familia: Rc<VecModel<FamiliarFila>>,
+    sucesos: Rc<VecModel<SucesoFila>>,
+    /// Lo que muestra la cámara del árbol: trozo del lienzo `[x, y, ancho, alto]` y px reales por unidad.
+    camara: Option<([f32; 4], f32)>,
+    /// Lo que tiene dibujado la imagen del árbol; `None` si hay que volver a dibujarla.
+    arbol_hecho: Option<([f32; 4], f32)>,
+    /// Id del gato que se arrastra: el árbol se dibuja sin él y su recuadro va suelto encima.
+    arrastre: Option<u32>,
+    /// Id de cada opción de las listas de padre y de madre del gato elegido.
+    padres: Vec<Option<u32>>,
+    madres: Vec<Option<u32>>,
 }
 
 struct Ctx {
@@ -100,6 +119,8 @@ struct Ctx {
     guardado: Timer,
     /// Espera a que la ventana termine de cambiar de tamaño.
     vista: Timer,
+    /// El próximo dibujo del árbol, mientras se arrastra un recuadro.
+    arbol: Timer,
 }
 
 type C = Rc<Ctx>;
@@ -111,6 +132,39 @@ thread_local! {
 
 fn fila(s: &Sticker) -> StickerFila {
     StickerFila { x: s.x, y: s.y, ancho: s.ancho, alto: s.alto() }
+}
+
+fn fila_familiar(g: &Familiar, tema: &str) -> FamiliarFila {
+    let imagen = match &g.imagen {
+        Some(i) => i.miniatura(80).map(|m| a_slint(&m.pix)),
+        None => dibujo::emblema(tema, 80).map(|p| a_slint(&p)),
+    };
+    FamiliarFila { x: g.x, y: g.y, nombre: nombre_o_nada(&g.nombre).into(), macho: g.macho, imagen: imagen.unwrap_or_default() }
+}
+
+fn fila_suceso(s: &Suceso) -> SucesoFila {
+    SucesoFila { cuando: s.cuando.trim().into(), titulo: s.titulo.trim().into() }
+}
+
+fn nombre_o_nada(n: &str) -> String {
+    let n = n.trim();
+    if n.is_empty() { tr!("Sin nombre").into() } else { n.into() }
+}
+
+/// Un lugar libre para un recuadro nuevo, lo más cerca posible de `(cx, cy)` (lo que se está mirando).
+fn lugar_libre(arbol: &[Familiar], (cx, cy): (f32, f32)) -> (f32, f32) {
+    use modelo::{CAJA_ALTO, CAJA_ANCHO};
+    let mut lugares: Vec<(f32, f32)> =
+        (-5..=5).flat_map(|fila| (-7..=7).map(move |col| (col as f32 * 197.0, fila as f32 * 247.0))).collect();
+    lugares.sort_by(|a, b| (a.0.abs() + a.1.abs() * 1.4).total_cmp(&(b.0.abs() + b.1.abs() * 1.4)));
+    let libre = |&(x, y): &(f32, f32)| {
+        arbol.iter().all(|g| (g.x - x).abs() >= CAJA_ANCHO + 10.0 || (g.y - y).abs() >= CAJA_ALTO + 10.0)
+    };
+    let (x, y) = lugares.into_iter().map(|(x, y)| (cx + x, cy + y)).find(libre).unwrap_or_else(|| {
+        let n = arbol.len() as f32;
+        (cx + (n % 6.0) * 26.0, cy + (n % 6.0) * 26.0)
+    });
+    modelo::dentro(x, y)
 }
 
 fn color(c: u32) -> slint::Color {
@@ -143,9 +197,11 @@ impl Ctx {
 
     fn pedir_confirmacion(&self, cosa: Pendiente, titulo: &str, texto: &str) {
         let boton = match cosa {
-            Pendiente::Personaje(_) | Pendiente::Stat(_) => tr!("Borrar"),
+            Pendiente::Personaje(_) | Pendiente::Stat(_) | Pendiente::Suceso(_) => tr!("Borrar"),
+            Pendiente::Familiar(_) => tr!("Quitar"),
             Pendiente::Subir(_) => tr!("Crear enlace"),
             Pendiente::Importar(_) => tr!("Importar"),
+            Pendiente::Actualizar => tr!("Descargar e instalar"),
         };
         self.e.borrow_mut().pendiente = Some(cosa);
         let app = self.app();
@@ -184,8 +240,11 @@ impl Ctx {
             f.papel_oscuro = !f.papel_oscuro;
             f.colores[PAPEL] = None; // si no, el interruptor no tendría efecto
         }
-        f.banner_encuadre = d.get_banner_encuadre();
+        f.banner_encuadre = d.get_banner_encuadre().clamp(0.0, 100.0);
         f.banner_sombra = d.get_banner_sombra();
+        f.banner_y = Some(d.get_banner_y().clamp(0.0, 100.0));
+        let (z0, z1) = modelo::zoom_banner(f.banner_relleno);
+        f.banner_zoom = d.get_banner_zoom().clamp(z0, z1);
         f.retrato_zoom = d.get_retrato_zoom().clamp(modelo::ZOOM_MIN, modelo::ZOOM_MAX);
         f.retrato_x = d.get_retrato_x().clamp(0.0, 100.0);
         f.retrato_y = d.get_retrato_y().clamp(0.0, 100.0);
@@ -220,6 +279,9 @@ impl Ctx {
             d.set_papel_oscuro(f.papel_oscuro);
             d.set_banner_encuadre(f.banner_encuadre);
             d.set_banner_sombra(f.banner_sombra);
+            d.set_banner_y(f.banner_alto());
+            d.set_banner_zoom(f.banner_zoom);
+            d.set_banner_relleno(f.banner_relleno as i32);
             d.set_fuente_nombre((&f.fuente_nombre).into());
             d.set_fuente_titulos((&f.fuente_titulos).into());
             d.set_fuente_texto((&f.fuente_texto).into());
@@ -232,7 +294,178 @@ impl Ctx {
         self.mostrar_stats();
         self.mostrar_stickers(-1);
         self.mostrar_partes();
+        self.mostrar_familia(-1);
+        self.mostrar_sucesos(-1);
+        self.e.borrow_mut().arrastre = None;
+        d.set_arrastrando(-1);
+        d.set_arbol_trazos(SharedString::new());
+        // Cada personaje abre su árbol con todos los gatos a la vista (casi exacto: el tamaño
+        // de la pantalla lo sabe la interfaz; «Encuadrar» lo deja justo).
+        let [x, y, w, h] = dibujo::arbol::encuadre(&self.e.borrow().ficha);
+        d.set_camara_zoom((modelo::ARBOL_ANCHO / w).min(modelo::ARBOL_ALTO / h).clamp(0.1, 6.0));
+        d.set_camara_x(x + w / 2.0);
+        d.set_camara_y(y + h / 2.0);
+        self.e.borrow_mut().arbol_hecho = None;
         self.redibujar();
+    }
+
+    /// Recuadros del árbol (rehechos de cero) y el gato elegido.
+    fn mostrar_familia(&self, elegido: i32) {
+        let e = self.e.borrow();
+        let filas: Vec<_> = e.ficha.arbol.iter().map(|g| fila_familiar(g, &e.ficha.tema)).collect();
+        e.familia.set_vec(filas);
+        drop(e);
+        self.mostrar_encuadre();
+        self.mostrar_familiar(elegido);
+    }
+
+    /// Lo que hay que mirar para ver a todos los gatos (para la vista previa y «Encuadrar»).
+    fn mostrar_encuadre(&self) {
+        let [x, y, w, h] = dibujo::arbol::encuadre(&self.e.borrow().ficha);
+        let app = self.app();
+        let d = app.global::<Datos>();
+        (d.set_encuadre_x(x), d.set_encuadre_y(y), d.set_encuadre_w(w), d.set_encuadre_h(h));
+    }
+
+    /// Lleva a la página del árbol los datos del gato elegido; -1 para ninguno.
+    fn mostrar_familiar(&self, i: i32) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let mut e = self.e.borrow_mut();
+        let Some(g) = e.ficha.arbol.get(i.max(0) as usize).filter(|_| i >= 0).cloned() else {
+            d.set_familiar(-1);
+            return;
+        };
+        // Cada lista empieza con «Ninguno» y sigue con los gatos del sexo que corresponde.
+        let lista = |macho: bool| -> (Vec<Option<u32>>, Vec<SharedString>) {
+            let otros = e.ficha.arbol.iter().filter(|o| o.id != g.id && o.macho == macho);
+            std::iter::once((None, tr!("Ninguno").into()))
+                .chain(otros.map(|o| (Some(o.id), nombre_o_nada(&o.nombre).into())))
+                .unzip()
+        };
+        let ((padres, n_padres), (madres, n_madres)) = (lista(true), lista(false));
+        let nombre = |ids: &[Option<u32>], nombres: &[SharedString], id: Option<u32>| {
+            nombres[ids.iter().position(|o| *o == id).unwrap_or(0)].clone()
+        };
+        d.set_padre_nombre(nombre(&padres, &n_padres, g.padre));
+        d.set_madre_nombre(nombre(&madres, &n_madres, g.madre));
+        d.set_padres(ModelRc::new(VecModel::from(n_padres)));
+        d.set_madres(ModelRc::new(VecModel::from(n_madres)));
+        (e.padres, e.madres) = (padres, madres);
+        drop(e);
+        d.set_familiar_nombre((&g.nombre).into());
+        d.set_familiar_macho(g.macho);
+        d.set_familiar_con_imagen(g.imagen.is_some());
+        d.set_familiar(i);
+    }
+
+    /// Dibuja lo que ve la cámara del árbol (con un margen, para poder moverla sin redibujar
+    /// a cada paso), salvo que la imagen que ya hay alcance.
+    fn dibujar_arbol(&self) {
+        let hecho = {
+            let mut e = self.e.borrow_mut();
+            let Estado { ficha, fuentes, camara, arbol_hecho, arrastre, .. } = &mut *e;
+            let Some(([x, y, w, h], esc)) = *camara else { return };
+            // El papel no tiene bordes: se dibuja todo lo visible.
+            let (x0, y0, x1, y1) = (x, y, x + w, y + h);
+            let alcanza = |&([hx, hy, hw, hh], he): &([f32; 4], f32)| {
+                hx <= x0 + 0.5 && hy <= y0 + 0.5 && hx + hw >= x1 - 0.5 && hy + hh >= y1 - 0.5 && he >= esc * 0.85 && he <= esc * 1.25
+            };
+            if arbol_hecho.as_ref().is_some_and(alcanza) {
+                return;
+            }
+            let r = if w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite() {
+                // Medio cuadro de margen a cada lado.
+                let (mx, my) = (w * 0.5, h * 0.5);
+                let (rx, ry, rw, rh) = (x0 - mx, y0 - my, w + 2.0 * mx, h + 2.0 * my);
+                // Muy de cerca, mejor un poco menos nítido que una imagen enorme.
+                let tope = (6.0e6 / (rw * rh)).sqrt().min(4096.0 / rw.max(rh));
+                dibujo::arbol::vista(ficha, fuentes, [rx, ry, rw, rh], esc.min(tope), *arrastre).map(|p| (p, [rx, ry, rw, rh]))
+            } else {
+                None
+            };
+            *arbol_hecho = Some((r.as_ref().map_or([x, y, w, h], |r| r.1), esc));
+            r
+        };
+        let app = self.app();
+        let d = app.global::<Datos>();
+        match hecho {
+            Some((pm, [x, y, w, h])) => {
+                d.set_arbol_vista(a_slint(&pm));
+                (d.set_arbol_x(x), d.set_arbol_y(y), d.set_arbol_w(w), d.set_arbol_h(h));
+            }
+            None => d.set_arbol_vista(Default::default()),
+        }
+    }
+
+    /// Como `pedir_dibujo`, para el árbol: mientras se arrastra, sin encadenar un dibujo tras otro.
+    fn pedir_arbol(self: &C) {
+        self.e.borrow_mut().arbol_hecho = None;
+        self.programar_arbol();
+    }
+
+    fn programar_arbol(self: &C) {
+        if !self.arbol.running() {
+            let c = self.clone();
+            self.arbol.start(TimerMode::SingleShot, Duration::from_millis(16), move || c.dibujar_arbol());
+        }
+    }
+
+    /// Cambio en el árbol: se guarda y se vuelve a dibujar.
+    fn cambio_arbol(self: &C, elegido: i32) {
+        self.e.borrow_mut().ficha.sanear_arbol();
+        self.mostrar_familia(elegido);
+        self.marcar();
+        self.pedir_arbol();
+    }
+
+    fn agregar_familiar(self: &C, mut g: Familiar) {
+        let centro = {
+            let app = self.app();
+            let d = app.global::<Datos>();
+            (d.get_camara_x(), d.get_camara_y())
+        };
+        let n = {
+            let f = &mut self.e.borrow_mut().ficha;
+            if f.arbol.len() >= modelo::MAX_FAMILIARES {
+                None
+            } else {
+                g.id = f.id_familiar();
+                (g.x, g.y) = lugar_libre(&f.arbol, centro);
+                f.arbol.push(g);
+                Some(f.arbol.len() as i32 - 1)
+            }
+        };
+        match n {
+            Some(n) => {
+                self.cambio_arbol(n);
+                self.aviso(Ok(tr!("Arrastra el recuadro para ubicarlo y elige si es macho o hembra").into()));
+            }
+            None => self.aviso(Err(tr!("El árbol admite hasta {} gatos", modelo::MAX_FAMILIARES))),
+        }
+    }
+
+    fn mostrar_sucesos(&self, elegido: i32) {
+        let e = self.e.borrow();
+        e.sucesos.set_vec(e.ficha.sucesos.iter().map(fila_suceso).collect::<Vec<_>>());
+        drop(e);
+        self.mostrar_suceso(elegido);
+    }
+
+    /// Abre un suceso de la línea temporal para escribirlo; -1 los cierra.
+    fn mostrar_suceso(&self, i: i32) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let e = self.e.borrow();
+        match e.ficha.sucesos.get(i.max(0) as usize).filter(|_| i >= 0) {
+            Some(s) => {
+                d.set_suceso_cuando((&s.cuando).into());
+                d.set_suceso_titulo((&s.titulo).into());
+                d.set_suceso_texto((&s.texto).into());
+                d.set_suceso(i);
+            }
+            None => d.set_suceso(-1),
+        }
     }
 
     fn mostrar_fuentes(&self) {
@@ -324,8 +557,16 @@ impl Ctx {
         });
         let (filas, m) = (filas.collect::<Vec<_>>(), e.banners.clone());
         let propia = f.escena() == "imagen";
+        // La imagen entera, para elegir qué parte se ve.
+        let vista = f.banner_imagen.as_ref().filter(|_| propia).and_then(|i| i.miniatura(640)).map(|m| a_slint(&m.pix));
         drop(e);
-        self.app().global::<Datos>().set_banner_propio(propia);
+        let app = self.app();
+        let d = app.global::<Datos>();
+        d.set_banner_propio(propia);
+        d.set_banner_vista(vista.unwrap_or_default());
+        if !propia {
+            d.set_recortando_banner(false);
+        }
         if m.row_count() == filas.len() {
             filas.into_iter().enumerate().for_each(|(i, f)| m.set_row_data(i, f));
         } else {
@@ -338,9 +579,24 @@ impl Ctx {
             {
                 let f = &mut c.e.borrow_mut().ficha;
                 (f.banner, f.banner_imagen) = ("imagen".into(), Some(i));
+                // Imagen nueva: llena la cabecera, centrada.
+                (f.banner_relleno, f.banner_zoom, f.banner_encuadre, f.banner_y) = (modelo::RELLENO_CUBRIR, 100.0, 50.0, Some(50.0));
             }
+            c.mostrar_encuadre_banner();
             c.cambio();
         });
+    }
+
+    /// Relleno, tamaño y posición del banner propio, desde la ficha.
+    fn mostrar_encuadre_banner(&self) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let e = self.e.borrow();
+        let f = &e.ficha;
+        d.set_banner_encuadre(f.banner_encuadre);
+        d.set_banner_y(f.banner_alto());
+        d.set_banner_zoom(f.banner_zoom);
+        d.set_banner_relleno(f.banner_relleno as i32);
     }
 
     /// Encuadre e imagen del recortador del retrato.
@@ -444,6 +700,11 @@ impl Ctx {
         }
         if self.app().get_pagina() == PAG_STATS {
             self.mostrar_grafico();
+        }
+        // El árbol usa los colores y las tipografías de la ficha.
+        if self.app().get_pagina() == PAG_ARBOL {
+            self.e.borrow_mut().arbol_hecho = None;
+            self.dibujar_arbol();
         }
         // Las miniaturas sólo hacen falta con la pestaña Estilo abierta.
         if self.app().get_pagina() == PAG_ESTILO {
@@ -756,9 +1017,10 @@ fn buscar_version(app: &App, a_mano: bool) {
                     if a_mano {
                         d.set_aviso("".into());
                     }
-                    // En Android se baja sola al entrar; Android pide confirmar antes de instalar.
-                    if plataforma::AUTO_INSTALAR && !a_mano && !d.get_actualizando() {
-                        d.invoke_actualizar();
+                    // Al abrir, se pregunta si se quiere bajar e instalar (también queda el aviso
+                    // de arriba, para hacerlo más tarde).
+                    if !a_mano && !d.get_actualizando() {
+                        d.invoke_ofrecer_version();
                     }
                 }
                 Some(_) if a_mano => d.set_aviso(tr!("Ya tienes la última versión ({}).", actualizar::ACTUAL).into()),
@@ -827,6 +1089,24 @@ fn conectar(c: &C) {
         c.cambio();
     });
     al!(d, c, on_cargar_banner, move || c.cargar_banner());
+    // Otro relleno empieza desde su tamaño de partida y centrado.
+    al!(d, c, on_relleno_banner, move |n| {
+        {
+            let f = &mut c.e.borrow_mut().ficha;
+            f.banner_relleno = (n.max(0) as u8).min(modelo::RELLENO_MOSAICO);
+            (f.banner_zoom, f.banner_encuadre, f.banner_y) = (100.0, 50.0, Some(50.0));
+        }
+        c.mostrar_encuadre_banner();
+        c.cambio();
+    });
+    al!(d, c, on_centrar_banner, move || {
+        {
+            let f = &mut c.e.borrow_mut().ficha;
+            (f.banner_zoom, f.banner_encuadre, f.banner_y) = (100.0, 50.0, Some(50.0));
+        }
+        c.mostrar_encuadre_banner();
+        c.cambio();
+    });
     al!(d, c, on_quitar_banner, move || {
         {
             let f = &mut c.e.borrow_mut().ficha;
@@ -1101,6 +1381,257 @@ fn conectar(c: &C) {
         c.marcar();
     });
 
+    // ───── Árbol genealógico ─────
+    al!(d, c, on_ver_arbol, move || {
+        c.leer();
+        let i = c.app().global::<Datos>().get_familiar();
+        c.mostrar_familia(i);
+        c.e.borrow_mut().arbol_hecho = None;
+        c.dibujar_arbol();
+    });
+    al!(d, c, on_vista_arbol, move |x, y, w, h, esc| {
+        let esc = esc * c.app().window().scale_factor();
+        if [x, y, w, h, esc].iter().all(|v| v.is_finite()) && w > 0.0 && h > 0.0 && esc > 0.0 {
+            c.e.borrow_mut().camara = Some(([x, y, w, h], esc));
+            c.programar_arbol();
+        }
+    });
+    al!(d, c, on_agregar_familiar, move || c.agregar_familiar(Familiar::default()));
+    al!(d, c, on_agregar_personaje, move |id| {
+        c.leer();
+        let f = if id.as_str() == c.e.borrow().id {
+            Ok(c.e.borrow().ficha.clone())
+        } else {
+            c.e.borrow().almacen.cargar(&id)
+        };
+        match f {
+            Ok(f) => {
+                let imagen = f.retrato.as_ref().and_then(|r| r.miniatura(400)).or(f.mini);
+                c.agregar_familiar(Familiar { nombre: f.nombre.trim().into(), imagen, ..Default::default() });
+            }
+            Err(m) => c.aviso(Err(tr!("No se pudo abrir: {}", m))),
+        }
+    });
+    al!(d, c, on_elegir_familiar, move |i| c.mostrar_familiar(i));
+    // Arrastrar no redibuja el árbol: al empezar se dibuja una vez sin ese gato y su recuadro
+    // suelto; mientras tanto sólo se mueven el recuadro y sus uniones; al soltar, todo de nuevo.
+    al!(d, c, on_mover_familiar, move |i, dx, dy| {
+        let app = c.app();
+        let d = app.global::<Datos>();
+        let i = i as usize;
+        let mut e = c.e.borrow_mut();
+        let Some(g) = e.ficha.arbol.get_mut(i) else { return };
+        (g.x, g.y) = modelo::dentro(g.x + dx, g.y + dy);
+        let (id, x, y, m) = (g.id, g.x, g.y, e.familia.clone());
+        let empieza = e.arrastre != Some(id);
+        if empieza {
+            e.arrastre = Some(id);
+            let esc = e.camara.map_or(1.0, |c| c.1);
+            let Estado { ficha, fuentes, .. } = &mut *e;
+            let suelto = dibujo::arbol::recuadro(ficha, fuentes, id, esc);
+            d.set_arbol_caja(suelto.map(|p| a_slint(&p)).unwrap_or_default());
+            d.set_arbol_tinta(color(dibujo::arbol::tinta(ficha)));
+        }
+        let trazos = dibujo::arbol::trazos(&e.ficha, id);
+        drop(e);
+        if let Some(f) = m.row_data(i) {
+            m.set_row_data(i, FamiliarFila { x, y, ..f });
+        }
+        d.set_arbol_trazos(trazos.into());
+        if empieza {
+            d.set_arrastrando(i as i32);
+            c.e.borrow_mut().arbol_hecho = None;
+            c.dibujar_arbol();
+        }
+        c.marcar();
+    });
+    al!(d, c, on_soltar_familiar, move || {
+        if c.e.borrow_mut().arrastre.take().is_some() {
+            let app = c.app();
+            let d = app.global::<Datos>();
+            c.e.borrow_mut().arbol_hecho = None;
+            c.dibujar_arbol();
+            d.set_arrastrando(-1);
+            d.set_arbol_trazos(SharedString::new());
+            c.mostrar_encuadre();
+        }
+    });
+    al!(d, c, on_familiar_editado, move || {
+        let app = c.app();
+        let d = app.global::<Datos>();
+        let i = d.get_familiar();
+        let mut e = c.e.borrow_mut();
+        let Some(g) = e.ficha.arbol.get_mut(i.max(0) as usize).filter(|_| i >= 0) else { return };
+        g.nombre = d.get_familiar_nombre().into();
+        let (nombre, m) = (nombre_o_nada(&g.nombre), e.familia.clone());
+        drop(e);
+        if let Some(f) = m.row_data(i as usize) {
+            m.set_row_data(i as usize, FamiliarFila { nombre: nombre.into(), ..f });
+        }
+        c.marcar();
+        c.pedir_arbol();
+    });
+    al!(d, c, on_sexo_familiar, move |macho| {
+        let i = c.app().global::<Datos>().get_familiar();
+        let cambio = match c.e.borrow_mut().ficha.arbol.get_mut(i.max(0) as usize).filter(|_| i >= 0) {
+            Some(g) if g.macho != macho => {
+                g.macho = macho;
+                true
+            }
+            _ => false,
+        };
+        // Quien lo tenía de padre o de madre lo pierde si ya no corresponde.
+        if cambio {
+            c.cambio_arbol(i);
+        }
+    });
+    al!(d, c, on_imagen_familiar, move || {
+        let i = c.app().global::<Datos>().get_familiar();
+        let id = c.e.borrow().ficha.arbol.get(i.max(0) as usize).filter(|_| i >= 0).map(|g| g.id);
+        let Some(id) = id else { return };
+        c.pedir_imagen(400, move |c, img| {
+            // Se busca por id: mientras se elegía la imagen pudo cambiar el orden.
+            let n = {
+                let a = &mut c.e.borrow_mut().ficha.arbol;
+                a.iter().position(|g| g.id == id).inspect(|&n| a[n].imagen = Some(img))
+            };
+            if let Some(n) = n {
+                c.cambio_arbol(n as i32);
+            }
+        });
+    });
+    al!(d, c, on_quitar_imagen_familiar, move || {
+        let i = c.app().global::<Datos>().get_familiar();
+        if let Some(g) = c.e.borrow_mut().ficha.arbol.get_mut(i.max(0) as usize).filter(|_| i >= 0) {
+            g.imagen = None;
+        }
+        c.cambio_arbol(i);
+    });
+    al!(d, c, on_elegir_padre, move |n| {
+        let i = c.app().global::<Datos>().get_familiar();
+        let id = c.e.borrow().padres.get(n.max(0) as usize).copied().flatten();
+        if let Some(g) = c.e.borrow_mut().ficha.arbol.get_mut(i.max(0) as usize).filter(|_| i >= 0) {
+            g.padre = id;
+        }
+        c.cambio_arbol(i);
+    });
+    al!(d, c, on_elegir_madre, move |n| {
+        let i = c.app().global::<Datos>().get_familiar();
+        let id = c.e.borrow().madres.get(n.max(0) as usize).copied().flatten();
+        if let Some(g) = c.e.borrow_mut().ficha.arbol.get_mut(i.max(0) as usize).filter(|_| i >= 0) {
+            g.madre = id;
+        }
+        c.cambio_arbol(i);
+    });
+    al!(d, c, on_borrar_familiar, move || {
+        let i = c.app().global::<Datos>().get_familiar();
+        let Some(nombre) = c.e.borrow().ficha.arbol.get(i.max(0) as usize).filter(|_| i >= 0).map(|g| g.nombre.trim().to_string())
+        else {
+            return;
+        };
+        let texto = if nombre.is_empty() {
+            tr!("¿Quitar este gato del árbol? Se borran su recuadro, su imagen y sus uniones.").to_string()
+        } else {
+            tr!("¿Quitar a {} del árbol? Se borran su recuadro, su imagen y sus uniones.", nombre)
+        };
+        c.pedir_confirmacion(Pendiente::Familiar(i as usize), tr!("Quitar del árbol"), &texto);
+    });
+    al!(d, c, on_exportar_arbol, move || {
+        c.leer();
+        let nombre = c.e.borrow().ficha.nombre.trim().to_string();
+        if c.e.borrow().ficha.arbol.is_empty() {
+            return c.aviso(Err(tr!("Agrega al menos un gato al árbol").into()));
+        }
+        let titulo = if nombre.is_empty() { tr!("Árbol genealógico").to_string() } else { tr!("Árbol genealógico de {}", nombre) };
+        let archivo = format!("{} - {}.png", c.nombre_archivo("png").trim_end_matches(".png"), tr!("árbol"));
+        let datos = || {
+            let mut e = c.e.borrow_mut();
+            let Estado { ficha, fuentes, .. } = &mut *e;
+            let pm = dibujo::arbol::imagen(ficha, fuentes, &titulo).ok_or_else(|| tr!("El árbol es demasiado grande").to_string())?;
+            exportar::png_de(pm)
+        };
+        if let Some(r) = plataforma::guardar(&c.app(), &archivo, "png", datos) {
+            c.aviso(r.map_err(|e| tr!("No se pudo exportar: {}", e)));
+        }
+    });
+
+    // ───── Línea temporal ─────
+    al!(d, c, on_agregar_suceso, move || {
+        let i = c.app().global::<Datos>().get_suceso();
+        let n = {
+            let s = &mut c.e.borrow_mut().ficha.sucesos;
+            if s.len() >= modelo::MAX_SUCESOS {
+                None
+            } else {
+                // Después del que está abierto, o al final.
+                let n = if i >= 0 && (i as usize) < s.len() { i as usize + 1 } else { s.len() };
+                s.insert(n, Suceso::default());
+                Some(n)
+            }
+        };
+        match n {
+            Some(n) => {
+                let c = c.clone();
+                // Diferido: el editor abierto (si lo hay) pertenece a una fila que se rehace.
+                Timer::single_shot(Duration::ZERO, move || {
+                    c.mostrar_sucesos(n as i32);
+                    c.marcar();
+                });
+            }
+            None => c.aviso(Err(tr!("La línea temporal admite hasta {} sucesos", modelo::MAX_SUCESOS))),
+        }
+    });
+    al!(d, c, on_elegir_suceso, move |i| c.mostrar_suceso(i));
+    al!(d, c, on_suceso_editado, move || {
+        let app = c.app();
+        let d = app.global::<Datos>();
+        let i = d.get_suceso();
+        let mut e = c.e.borrow_mut();
+        let Some(s) = e.ficha.sucesos.get_mut(i.max(0) as usize).filter(|_| i >= 0) else { return };
+        s.cuando = d.get_suceso_cuando().into();
+        s.titulo = d.get_suceso_titulo().into();
+        s.texto = d.get_suceso_texto().into();
+        let (fila, m) = (fila_suceso(s), e.sucesos.clone());
+        drop(e);
+        if m.row_data(i as usize).as_ref() != Some(&fila) {
+            m.set_row_data(i as usize, fila);
+        }
+        c.marcar();
+    });
+    al!(d, c, on_mover_suceso, move |paso| {
+        let i = c.app().global::<Datos>().get_suceso();
+        let movido = {
+            let s = &mut c.e.borrow_mut().ficha.sucesos;
+            let j = i + paso;
+            if i >= 0 && j >= 0 && (i as usize) < s.len() && (j as usize) < s.len() {
+                s.swap(i as usize, j as usize);
+                Some(j)
+            } else {
+                None
+            }
+        };
+        if let Some(j) = movido {
+            let c = c.clone();
+            Timer::single_shot(Duration::ZERO, move || {
+                c.mostrar_sucesos(j);
+                c.marcar();
+            });
+        }
+    });
+    al!(d, c, on_borrar_suceso, move || {
+        let i = c.app().global::<Datos>().get_suceso();
+        let Some(titulo) = c.e.borrow().ficha.sucesos.get(i.max(0) as usize).filter(|_| i >= 0).map(|s| s.titulo.trim().to_string())
+        else {
+            return;
+        };
+        let texto = if titulo.is_empty() {
+            tr!("¿Borrar este suceso de la línea temporal? Se perderá lo que escribiste.").to_string()
+        } else {
+            tr!("¿Borrar «{}» de la línea temporal? Se perderá lo que escribiste.", titulo)
+        };
+        c.pedir_confirmacion(Pendiente::Suceso(i as usize), tr!("Borrar suceso"), &texto);
+    });
+
     al!(d, c, on_cargar_fuente, move || {
         let c2 = c.clone();
         plataforma::elegir(&c.app(), Pedido::Fuente, move |archivos| {
@@ -1151,6 +1682,7 @@ fn conectar(c: &C) {
         let id = match cosa {
             Pendiente::Personaje(id) => id,
             Pendiente::Subir(datos) => return c.subir_enlace(datos),
+            Pendiente::Actualizar => return c.app().global::<Datos>().invoke_actualizar(),
             Pendiente::Importar(f) => {
                 let id = almacen::nuevo_id();
                 c.abrir(id.clone(), *f, true);
@@ -1163,6 +1695,34 @@ fn conectar(c: &C) {
                     c.app().set_pagina(1);
                     c.aviso(Ok(tr!("Personaje importado").into()));
                 }
+                return;
+            }
+            Pendiente::Familiar(i) => {
+                {
+                    let a = &mut c.e.borrow_mut().ficha.arbol;
+                    if i >= a.len() {
+                        return;
+                    }
+                    a.remove(i);
+                }
+                // Los que lo tenían de padre o de madre lo pierden.
+                let c = c.clone();
+                Timer::single_shot(Duration::ZERO, move || c.cambio_arbol(-1));
+                return;
+            }
+            Pendiente::Suceso(i) => {
+                {
+                    let s = &mut c.e.borrow_mut().ficha.sucesos;
+                    if i >= s.len() {
+                        return;
+                    }
+                    s.remove(i);
+                }
+                let c = c.clone();
+                Timer::single_shot(Duration::ZERO, move || {
+                    c.mostrar_sucesos(-1);
+                    c.marcar();
+                });
                 return;
             }
             Pendiente::Stat(i) => {
@@ -1219,6 +1779,20 @@ fn conectar(c: &C) {
         }
         let e = c.e.borrow();
         e.almacen.guardar_ajustes(&e.ajustes);
+    });
+    al!(d, c, on_ofrecer_version, move || {
+        let app = c.app();
+        let d = app.global::<Datos>();
+        // Si hay otra pregunta abierta, no se la pisa: queda el aviso de arriba.
+        if d.get_ver_confirmar() {
+            return;
+        }
+        let texto = tr!(
+            "Salió la versión {} (tienes la {}). ¿Quieres descargarla e instalarla ahora? Tus personajes se conservan.",
+            d.get_version_nueva(),
+            actualizar::ACTUAL
+        );
+        c.pedir_confirmacion(Pendiente::Actualizar, &tr!("Versión nueva"), &texto);
     });
     al!(d, c, on_actualizar, move || {
         // Se guarda antes de bajar nada; el nuevo exe abre el mismo personaje.
@@ -1359,11 +1933,11 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     let app = App::new()?;
-    app.global::<Datos>().set_titulo(TITULO.into());
     let almacen = Almacen::del_usuario();
     let ajustes = almacen.ajustes();
     // Antes de crear la primera ficha, que nace con los textos en el idioma elegido.
     idioma::poner(&ajustes.idioma);
+    app.global::<Datos>().set_titulo(TITULO.into());
     app.global::<Datos>().set_idioma(ajustes.idioma.as_str().into());
     let guardados = almacen.personajes();
 
@@ -1381,6 +1955,8 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     let stickers = Rc::new(VecModel::default());
     let stats = Rc::new(VecModel::default());
     let partes = Rc::new(VecModel::default());
+    let familia = Rc::new(VecModel::default());
+    let sucesos = Rc::new(VecModel::default());
     let colores = Rc::new(VecModel::default());
     let banners = Rc::new(VecModel::default());
     let personajes = Rc::new(VecModel::from(guardados.iter().map(|r| fila_personaje(r, &id)).collect::<Vec<_>>()));
@@ -1398,7 +1974,10 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     t.set_modo_claro(ajustes.claro);
     t.set_elegido(ventana::indice(ventana::TEMAS, &ajustes.tema) as i32);
     t.set_acabado(ventana::indice(ventana::ACABADOS, &ajustes.acabado) as i32);
-    let emblemas = ventana::TEMAS.iter().map(|(id, _)| dibujo::emblema(id, 160).map(|p| a_slint(&p)).unwrap_or_default());
+    let emblemas = ventana::TEMAS.iter().map(|(id, _)| match *id {
+        "starlogs" => Imagen::desde_bytes(include_bytes!("../assets/emblema-starlogs.png")).map(|i| a_slint(&i.pix)).unwrap_or_default(),
+        id => dibujo::emblema(id, 160).map(|p| a_slint(&p)).unwrap_or_default(),
+    });
     t.set_emblemas(ModelRc::new(VecModel::from(emblemas.collect::<Vec<_>>())));
     t.set_iconos(ModelRc::new(VecModel::from(dibujo::iconos(40).iter().map(a_slint).collect::<Vec<_>>())));
     ventana::aplicar(&app, &ajustes);
@@ -1412,6 +1991,12 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     d.set_banners(banners.clone().into());
     d.set_rueda(dibujo::rueda(400).map(|p| a_slint(&p)).unwrap_or_default());
     d.set_partes_historia(partes.clone().into());
+    d.set_familia(familia.clone().into());
+    d.set_sucesos(sucesos.clone().into());
+    d.set_lienzo_ancho(modelo::ARBOL_ANCHO);
+    d.set_lienzo_alto(modelo::ARBOL_ALTO);
+    d.set_caja_ancho(modelo::CAJA_ANCHO);
+    d.set_caja_alto(modelo::CAJA_ALTO);
     listas(&app);
 
     let mut fuentes = Fuentes::new();
@@ -1441,12 +2026,20 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
             colores,
             banners,
             partes,
+            familia,
+            sucesos,
+            camara: None,
+            arbol_hecho: None,
+            arrastre: None,
+            padres: vec![],
+            madres: vec![],
         }),
         dibujar: Timer::default(),
         costo: Cell::new(Duration::ZERO),
         fin: Cell::new(Instant::now()),
         guardado: Timer::default(),
         vista: Timer::default(),
+        arbol: Timer::default(),
     });
     plataforma::limpiar();
     conectar(&c);

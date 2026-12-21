@@ -13,8 +13,6 @@ pub const MOVIL: bool = false;
 pub const PEGAR: &str = "pégala con Ctrl+V";
 /// Nombre del archivo de cada versión publicada en GitHub.
 pub const PAQUETE: &str = "WarriorCatsSheetMaker.exe";
-/// En Windows se pregunta antes de bajar la actualización.
-pub const AUTO_INSTALAR: bool = false;
 /// Sin ventana de consola al llamar a curl o certutil.
 const SIN_VENTANA: u32 = 0x0800_0000;
 

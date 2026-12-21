@@ -6,12 +6,16 @@ use crate::texto::Fuentes;
 
 /// Máximo de caracteres por mensaje en Discord sin Nitro.
 pub const LIMITE_DISCORD: usize = 2000;
-/// Tamaño máximo por archivo en Discord sin Nitro (10 MB), con un pequeño margen.
-const PESO_DISCORD: usize = 9_800_000;
+/// Peso máximo de la imagen de la ficha, para poder mandarla por Discord (19 MB, con margen).
+const PESO_DISCORD: usize = 19_000_000;
 
 /// Dibuja y compacta RGBA→RGB en el mismo buffer para no duplicar memoria.
 fn rgb(f: &Ficha, fu: &mut Fuentes, esc: f32) -> Result<(Vec<u8>, u32, u32), String> {
-    let pm = dibujo::completa(f, fu, esc)?;
+    Ok(a_rgb(dibujo::completa(f, fu, esc)?))
+}
+
+/// La imagen tiene que ser opaca: así los bytes premultiplicados ya son RGB normales.
+fn a_rgb(pm: tiny_skia::Pixmap) -> (Vec<u8>, u32, u32) {
     let (w, h) = (pm.width(), pm.height());
     let mut d = pm.take();
     let n = w as usize * h as usize;
@@ -19,14 +23,26 @@ fn rgb(f: &Ficha, fu: &mut Fuentes, esc: f32) -> Result<(Vec<u8>, u32, u32), Str
         d.copy_within(i * 4..i * 4 + 3, i * 3);
     }
     d.truncate(n * 3);
-    Ok((d, w, h))
+    (d, w, h)
 }
 
-/// PNG a doble resolución; si no entra en Discord gratis, baja la escala hasta que entre.
+/// PNG de una imagen opaca ya dibujada (el árbol genealógico).
+pub fn png_de(pm: tiny_skia::Pixmap) -> Result<Vec<u8>, String> {
+    use image::{ExtendedColorType::Rgb8, ImageEncoder, codecs::png::*};
+    let (d, w, h) = a_rgb(pm);
+    let mut sal = Vec::new();
+    PngEncoder::new_with_quality(&mut sal, CompressionType::Default, FilterType::Adaptive)
+        .write_image(&d, w, h, Rgb8)
+        .map_err(|e| e.to_string())?;
+    Ok(sal)
+}
+
+/// PNG a doble resolución (2000 px de ancho); si pesa demasiado, baja la escala lo justo, sin
+/// pasar de 1000 px de ancho para que el texto siempre se lea.
 pub fn png(f: &Ficha, fu: &mut Fuentes) -> Result<Vec<u8>, String> {
     use image::{ExtendedColorType::Rgb8, ImageEncoder, codecs::png::*};
     let mut sal = Vec::new();
-    for esc in [2.0, 1.6, 1.3, 1.0, 0.75] {
+    for esc in [2.0, 1.8, 1.6, 1.4, 1.2, 1.0] {
         let (d, w, h) = rgb(f, fu, esc)?;
         sal.clear();
         PngEncoder::new_with_quality(&mut sal, CompressionType::Default, FilterType::Adaptive)

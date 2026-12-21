@@ -9,6 +9,10 @@ export struct ParteFila { inicio: string, largo: int, copiada: bool }
 
 export struct PersonajeFila { id: string, nombre: string, detalle: string, imagen: image, actual: bool }
 
+// Centro del recuadro en unidades del lienzo del árbol.
+export struct FamiliarFila { x: float, y: float, nombre: string, macho: bool, imagen: image }
+export struct SucesoFila { cuando: string, titulo: string }
+
 export struct ColorFila { nombre: string, valor: color, propio: bool }
 export struct BannerFila { nombre: string, vista: image, elegido: bool, del-clan: bool }
 
@@ -17,6 +21,14 @@ export global Datos {
     in property <bool> banner-propio;
     in-out property <float> banner-encuadre: 50;
     in-out property <float> banner-sombra: 45;
+    // Imagen propia del banner: entera (para recortarla), relleno, tamaño y posición vertical.
+    in property <image> banner-vista;
+    in-out property <int> banner-relleno;
+    in-out property <float> banner-zoom: 100;
+    in-out property <float> banner-y: 50;
+    in-out property <bool> recortando-banner;
+    callback relleno-banner(int);
+    callback centrar-banner();
     // Encuadre del retrato; `retrato-marco` es ancho / alto del marco en la ficha.
     in property <image> retrato-vista;
     in property <float> retrato-marco: 0.75;
@@ -86,6 +98,8 @@ export global Datos {
     in-out property <bool> buscar-versiones: true;
     in property <bool> actualizando;
     callback actualizar();
+    // Al abrir la app con una versión nueva publicada: pregunta si se instala.
+    callback ofrecer-version();
     callback instalar(string);
     callback buscar-version();
     callback copiar-contacto();
@@ -111,7 +125,7 @@ export global Datos {
     in property <string> confirmar-titulo;
     in property <string> confirmar-texto;
     in property <string> confirmar-boton;
-    in property <string> titulo: "Warrior Cats Sheet Maker";
+    in property <string> titulo: "Starlogs";
     // Subiendo o bajando un personaje compartido con un enlace.
     in-out property <bool> enlace-ocupado;
     in property <[PersonajeFila]> personajes;
@@ -165,6 +179,73 @@ export global Datos {
     callback discord();
     callback copiar-texto();
     callback tam-vista(length);
+
+    // Árbol genealógico: el lienzo lo dibuja Rust; los recuadros se arrastran encima.
+    in property <[FamiliarFila]> familia;
+    in property <image> arbol-vista;
+    // Vista de partida del árbol (el lienzo no tiene bordes) y lo que ocupan sus gatos.
+    in property <float> lienzo-ancho: 1600;
+    in property <float> lienzo-alto: 1000;
+    in property <float> encuadre-x: 0;
+    in property <float> encuadre-y: 0;
+    in property <float> encuadre-w: 1600;
+    in property <float> encuadre-h: 1000;
+    in property <float> caja-ancho: 170;
+    in property <float> caja-alto: 214;
+    // Gato elegido (-1: ninguno) y sus datos.
+    in-out property <int> familiar: -1;
+    in-out property <string> familiar-nombre;
+    in property <bool> familiar-macho;
+    in property <bool> familiar-con-imagen;
+    in property <[string]> padres;
+    in-out property <string> padre-nombre;
+    in property <[string]> madres;
+    in-out property <string> madre-nombre;
+    // En el celular el árbol se acomoda a pantalla completa (en la página, arrastrar desplaza).
+    in-out property <bool> acomodando;
+    callback ver-arbol();
+    // Trozo del lienzo que trae la imagen (en unidades del lienzo).
+    in property <float> arbol-x;
+    in property <float> arbol-y;
+    in property <float> arbol-w: 1600;
+    in property <float> arbol-h: 1000;
+    // Cámara del árbol: acercamiento (1 = entero) y punto del lienzo en el centro.
+    in-out property <float> camara-zoom: 1;
+    in-out property <float> camara-x: 800;
+    in-out property <float> camara-y: 500;
+    // Lo que muestra un lienzo: x, y, ancho, alto (unidades del lienzo) y px por unidad.
+    callback vista-arbol(float, float, float, float, float);
+    // Mientras se arrastra un recuadro: cuál (-1: ninguno), su imagen suelta y sus uniones.
+    in property <int> arrastrando: -1;
+    in property <image> arbol-caja;
+    in property <float> caja-borde: 12;
+    in property <string> arbol-trazos;
+    in property <color> arbol-tinta;
+    callback soltar-familiar();
+    callback agregar-familiar();
+    callback agregar-personaje(string);
+    callback elegir-familiar(int);
+    callback mover-familiar(int, float, float);
+    callback familiar-editado();
+    callback sexo-familiar(bool);
+    callback imagen-familiar();
+    callback quitar-imagen-familiar();
+    callback elegir-padre(int);
+    callback elegir-madre(int);
+    callback borrar-familiar();
+    callback exportar-arbol();
+
+    // Línea temporal: sucesos en orden; el abierto se edita con estos campos.
+    in property <[SucesoFila]> sucesos;
+    in-out property <int> suceso: -1;
+    in-out property <string> suceso-cuando;
+    in-out property <string> suceso-titulo;
+    in-out property <string> suceso-texto;
+    callback agregar-suceso();
+    callback elegir-suceso(int);
+    callback suceso-editado();
+    callback mover-suceso(int);
+    callback borrar-suceso();
 }
 
 export global Tono {
@@ -579,11 +660,21 @@ component Pestana inherits Rectangle {
 
 /// La imagen entera con el recuadro de lo que se ve en la ficha: se arrastra para mover el recorte
 /// y se tira de sus esquinas para cambiar el tamaño.
+/// Sirve para el retrato y para el banner: `vista` es la imagen, `marco` el ancho / alto de donde
+/// va, y `zoom` (en %), `px` y `py` (0 a 100) el encuadre, como los dibuja Rust.
 component Recortador inherits Rectangle {
+    in property <image> vista;
+    in property <float> marco: 1;
+    in-out property <float> zoom: 100;
+    in-out property <float> px: 50;
+    in-out property <float> py: 50;
+    in property <float> zmin: 30;
+    in property <float> zmax: 500;
+    callback cambio();
     // Proporciones de la imagen y del marco, y fracción visible de la imagen en cada eje.
-    property <float> img: Datos.retrato-vista.width / max(1, Datos.retrato-vista.height);
-    property <float> a: Datos.retrato-marco / max(0.01, img);
-    property <float> acerca: Datos.retrato-zoom / 100;
+    property <float> img: vista.width / max(1, vista.height);
+    property <float> a: marco / max(0.01, img);
+    property <float> acerca: zoom / 100;
     property <float> vw: a >= 1 ? 1 / acerca : a / acerca;
     property <float> vh: a >= 1 ? 1 / (a * acerca) : 1 / acerca;
     // Imagen encajada en la caja.
@@ -592,8 +683,8 @@ component Recortador inherits Rectangle {
     property <length> ox: (self.width - dw) / 2;
     property <length> oy: (self.height - dh) / 2;
     // Recuadro visible.
-    property <length> rx: ox + dw * (1 - vw) * Datos.retrato-x / 100;
-    property <length> ry: oy + dh * (1 - vh) * Datos.retrato-y / 100;
+    property <length> rx: ox + dw * (1 - vw) * px / 100;
+    property <length> ry: oy + dh * (1 - vh) * py / 100;
     property <length> rw: dw * vw;
     property <length> rh: dh * vh;
     property <float> x0;
@@ -613,14 +704,14 @@ component Recortador inherits Rectangle {
     // Lleva la esquina arrastrada a (px, py), sin deformar el recuadro.
     function estirar(der: bool, abajo: bool, px: length, py: length) {
         root.pedido = max(abs(px - root.ax), abs(py - root.ay) * root.rw / max(1px, root.rh), 1px);
-        Datos.retrato-zoom = clamp(100 * (root.a >= 1 ? 1 : root.a) * root.dw / root.pedido, 30, 500);
+        root.zoom = clamp(100 * (root.a >= 1 ? 1 : root.a) * root.dw / root.pedido, root.zmin, root.zmax);
         if (abs(1 - root.vw) > 0.001) {
-            Datos.retrato-x = clamp(((der ? root.ax : root.ax - root.rw) - root.ox) / (root.dw * (1 - root.vw)) * 100, 0, 100);
+            root.px = clamp(((der ? root.ax : root.ax - root.rw) - root.ox) / (root.dw * (1 - root.vw)) * 100, 0, 100);
         }
         if (abs(1 - root.vh) > 0.001) {
-            Datos.retrato-y = clamp(((abajo ? root.ay : root.ay - root.rh) - root.oy) / (root.dh * (1 - root.vh)) * 100, 0, 100);
+            root.py = clamp(((abajo ? root.ay : root.ay - root.rh) - root.oy) / (root.dh * (1 - root.vh)) * 100, 0, 100);
         }
-        Datos.cambio();
+        root.cambio();
     }
 
     preferred-height: 220px;
@@ -628,7 +719,7 @@ component Recortador inherits Rectangle {
     border-radius: 6px;
     background: Tono.tarjeta;
     clip: true;
-    Image { x: ox; y: oy; width: dw; height: dh; source: Datos.retrato-vista; image-fit: fill; }
+    Image { x: ox; y: oy; width: dw; height: dh; source: root.vista; image-fit: fill; }
     // Sombra fuera del recorte.
     Rectangle { x: 0; y: 0; width: root.width; height: max(0px, ry); background: #000000a0; }
     Rectangle { x: 0; y: ry + rh; width: root.width; height: max(0px, root.height - ry - rh); background: #000000a0; }
@@ -639,19 +730,19 @@ component Recortador inherits Rectangle {
         mouse-cursor: move;
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
-                root.x0 = Datos.retrato-x;
-                root.y0 = Datos.retrato-y;
+                root.x0 = root.px;
+                root.y0 = root.py;
             }
         }
         moved => {
             // Lo que se arrastra en la caja, pasado a la escala de 0 a 100 de cada eje.
             if (abs(1 - root.vw) > 0.001) {
-                Datos.retrato-x = clamp(root.x0 + (self.mouse-x - self.pressed-x) / root.dw / (1 - root.vw) * 100, 0, 100);
+                root.px = clamp(root.x0 + (self.mouse-x - self.pressed-x) / root.dw / (1 - root.vw) * 100, 0, 100);
             }
             if (abs(1 - root.vh) > 0.001) {
-                Datos.retrato-y = clamp(root.y0 + (self.mouse-y - self.pressed-y) / root.dh / (1 - root.vh) * 100, 0, 100);
+                root.py = clamp(root.y0 + (self.mouse-y - self.pressed-y) / root.dh / (1 - root.vh) * 100, 0, 100);
             }
-            Datos.cambio();
+            root.cambio();
         }
     }
     // Las cuatro esquinas: 0 arriba izq., 1 arriba der., 2 abajo izq., 3 abajo der.
@@ -721,7 +812,7 @@ component PagIdentidad inherits VerticalLayout {
         if Datos.tiene-retrato: Boton { text: @tr("Quitar"); clicked => { Datos.quitar-retrato(); } }
         if Datos.tiene-retrato: Boton { text: @tr("Restablecer encuadre"); clicked => { Datos.centrar-retrato(); } }
     }
-    if Datos.tiene-retrato && !Datos.movil: Recortador { }
+    if Datos.tiene-retrato && !Datos.movil: Recortador { vista: Datos.retrato-vista; marco: Datos.retrato-marco; zoom <=> Datos.retrato-zoom; px <=> Datos.retrato-x; py <=> Datos.retrato-y; cambio => { Datos.cambio(); } }
     if Datos.tiene-retrato && Datos.movil: Boton { text: @tr("Recortar retrato…"); principal: true; clicked => { Datos.recortando = true; } }
     if Datos.tiene-retrato: Rotulo { text: @tr("Tamaño: {} %", round(Datos.retrato-zoom)); }
     if Datos.tiene-retrato: Deslizador { minimum: 30; maximum: 500; value <=> Datos.retrato-zoom; changed-by-user => { Datos.cambio(); } }
@@ -938,8 +1029,8 @@ component PagConfiguracion inherits VerticalLayout {
     Rectangle { height: 6px; }
     Seccion { text: @tr("Actualizaciones"); }
     Ayuda {
-        text: Datos.movil ? @tr("Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva, la baja sola y Android te pide confirmar la instalación. Tus personajes se conservan.", Datos.version)
-            : @tr("Versión instalada: {}. La app consulta en GitHub si hay una versión nueva y te pregunta antes de instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan.", Datos.version);
+        text: Datos.movil ? @tr("Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla; después Android te pide confirmar. Tus personajes se conservan.", Datos.version)
+            : @tr("Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan.", Datos.version);
     }
     Interruptor { text: @tr("Buscar versiones nuevas automáticamente"); checked <=> Datos.buscar-versiones; toggled => { Datos.cambio-busqueda(); } }
     HorizontalLayout {
@@ -1114,6 +1205,376 @@ component PagImagenes inherits VerticalLayout {
     }
 }
 
+/// Lienzo del árbol: la imagen que dibuja Rust y, encima, un recuadro que se arrastra por cada gato.
+/// La cámara se mueve arrastrando el fondo y se acerca con la rueda, con dos dedos o con los botones.
+/// El lienzo no tiene bordes; el zoom 1 muestra la vista de partida (`lienzo-ancho` × `lienzo-alto`).
+/// `cubrir`: esa vista llena el alto (celular parado). `fijo`: sólo se mira (vista previa) y
+/// muestra a todos los gatos.
+component Lienzo inherits Rectangle {
+    in property <bool> cubrir;
+    in property <bool> fijo;
+    // Sólo uno de los lienzos a la vista le pide a Rust qué dibujar.
+    in property <bool> manda: true;
+    in-out property <float> zoom;
+    in-out property <float> cx;
+    in-out property <float> cy;
+    callback tocado();
+    property <length> margen: 12px;
+    property <length> u0: cubrir ? (self.height - 2 * margen) / Datos.lienzo-alto
+        : min((self.width - 2 * margen) / Datos.lienzo-ancho, (self.height - 2 * margen) / Datos.lienzo-alto);
+    // Lo justo para que entren todos los gatos.
+    property <length> ujusto: min((self.width - 2 * margen) / Datos.encuadre-w, (self.height - 2 * margen) / Datos.encuadre-h);
+    property <length> u: fijo ? ujusto : u0 * zoom;
+    property <length> ox: self.width / 2 - (fijo ? Datos.encuadre-x + Datos.encuadre-w / 2 : cx) * u;
+    property <length> oy: self.height / 2 - (fijo ? Datos.encuadre-y + Datos.encuadre-h / 2 : cy) * u;
+    property <float> limite: 100000;
+    property <float> z0;
+    function avisar() {
+        if (root.manda && root.width > 0 && root.height > 0 && root.u > 0) {
+            Datos.vista-arbol(-root.ox / root.u, -root.oy / root.u, root.width / root.u, root.height / root.u, root.u / 1px);
+        }
+    }
+    // Acerca o aleja dejando quieto el punto (px, py) de la pantalla.
+    function acercar(z: float, px: length, py: length) {
+        if (root.u0 <= 0) { return; }
+        let wx = (px - root.ox) / root.u;
+        let wy = (py - root.oy) / root.u;
+        root.zoom = clamp(z, 0.1, 6);
+        root.cx = clamp(wx - (px - root.width / 2) / (root.u0 * root.zoom), -limite, limite);
+        root.cy = clamp(wy - (py - root.height / 2) / (root.u0 * root.zoom), -limite, limite);
+    }
+    // Todos los gatos a la vista.
+    public function encuadrar() {
+        if (root.u0 > 0) { root.zoom = clamp(root.ujusto / root.u0, 0.1, 6); }
+        root.cx = Datos.encuadre-x + Datos.encuadre-w / 2;
+        root.cy = Datos.encuadre-y + Datos.encuadre-h / 2;
+    }
+    changed u => { root.avisar(); }
+    changed ox => { root.avisar(); }
+    changed oy => { root.avisar(); }
+    changed manda => { root.avisar(); }
+    init => { root.avisar(); }
+    background: Tono.visor;
+    clip: true;
+    gesto := ScaleRotateGestureHandler {
+        enabled: !root.fijo;
+        started => { root.z0 = root.zoom; }
+        updated => { root.acercar(root.z0 * self.scale, self.center.x, self.center.y); }
+        // Fondo: tocar suelta la selección; arrastrar mueve la cámara; la rueda acerca y aleja.
+        fondo := TouchArea {
+            property <bool> arrastro;
+            property <float> bx;
+            property <float> by;
+            mouse-cursor: root.fijo ? pointer : self.pressed && self.arrastro ? grabbing : grab;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) {
+                    self.arrastro = false;
+                    self.bx = root.cx;
+                    self.by = root.cy;
+                }
+            }
+            moved => {
+                if (abs(self.mouse-x - self.pressed-x) > 8px || abs(self.mouse-y - self.pressed-y) > 8px) { self.arrastro = true; }
+                if (!root.fijo && !gesto.active && root.u > 0) {
+                    root.cx = clamp(self.bx - (self.mouse-x - self.pressed-x) / root.u, -limite, limite);
+                    root.cy = clamp(self.by - (self.mouse-y - self.pressed-y) / root.u, -limite, limite);
+                }
+            }
+            clicked => {
+                if (root.fijo) { root.tocado(); } else if (!self.arrastro) { Datos.elegir-familiar(-1); }
+            }
+            scroll-event(e) => {
+                if (root.fijo || e.delta-y == 0) { return reject; }
+                root.acercar(root.zoom * (e.delta-y > 0 ? 1.15 : 1 / 1.15), self.mouse-x, self.mouse-y);
+                return accept;
+            }
+        }
+        Image {
+            x: root.ox + Datos.arbol-x * root.u;
+            y: root.oy + Datos.arbol-y * root.u;
+            width: Datos.arbol-w * root.u;
+            height: Datos.arbol-h * root.u;
+            source: Datos.arbol-vista;
+            image-fit: fill;
+        }
+        // Uniones del recuadro que se arrastra (las demás están en la imagen).
+        // Cubre lo visible: el lienzo sigue más allá en todas las direcciones.
+        if Datos.arrastrando >= 0 && Datos.arbol-trazos != "" && root.u > 0: Path {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            viewbox-x: -root.ox / root.u;
+            viewbox-y: -root.oy / root.u;
+            viewbox-width: root.width / root.u;
+            viewbox-height: root.height / root.u;
+            commands: Datos.arbol-trazos;
+            stroke: Datos.arbol-tinta;
+            stroke-width: 5 * root.u;
+            fill: transparent;
+        }
+        for g[n] in Datos.familia: Rectangle {
+            property <bool> sel: Datos.familiar == n;
+            if Datos.arrastrando == n: Image {
+                x: -Datos.caja-borde * root.u;
+                y: -Datos.caja-borde * root.u;
+                width: (Datos.caja-ancho + 2 * Datos.caja-borde) * root.u;
+                height: (Datos.caja-alto + 2 * Datos.caja-borde) * root.u;
+                source: Datos.arbol-caja;
+                image-fit: fill;
+            }
+            x: root.ox + (g.x - Datos.caja-ancho / 2) * root.u;
+            y: root.oy + (g.y - Datos.caja-alto / 2) * root.u;
+            width: Datos.caja-ancho * root.u;
+            height: Datos.caja-alto * root.u;
+            border-radius: 4px;
+            border-width: sel ? 3px : tg.has-hover ? 1.5px : 0px;
+            border-color: sel ? Tono.acento : #ffffffa0;
+            accessible-role: button;
+            accessible-label: g.nombre;
+            accessible-action-default => { Datos.elegir-familiar(n); }
+            tg := TouchArea {
+                enabled: !root.fijo;
+                mouse-cursor: move;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down) { Datos.elegir-familiar(n); }
+                    if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { Datos.soltar-familiar(); }
+                }
+                moved => {
+                    if (!gesto.active) {
+                        Datos.mover-familiar(n, (self.mouse-x - self.pressed-x) / root.u, (self.mouse-y - self.pressed-y) / root.u);
+                    }
+                }
+            }
+        }
+    }
+    if Datos.familia.length == 0: Text {
+        width: parent.width - 60px;
+        text: @tr("Agrega gatos desde la pestaña «Árbol genealógico» y arrástralos para armar la familia.");
+        color: Tono.suave;
+        font-size: 14px;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+    }
+    // Controles de la cámara, abajo a la derecha.
+    if !root.fijo: HorizontalLayout {
+        x: root.width - self.width - 10px;
+        y: root.height - self.height - 10px;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        spacing: 6px;
+        Boton { text: "−"; min-width: 38px; activo: root.zoom > 0.11; clicked => { root.acercar(root.zoom / 1.25, root.width / 2, root.height / 2); } }
+        Boton { text: "+"; min-width: 38px; activo: root.zoom < 5.99; clicked => { root.acercar(root.zoom * 1.25, root.width / 2, root.height / 2); } }
+        Boton { text: @tr("Encuadrar"); clicked => { root.encuadrar(); } }
+    }
+}
+
+component PagArbol inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    init => { Datos.ver-arbol(); }
+    Seccion { text: @tr("Árbol genealógico"); }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Boton { text: @tr("+ Agregar gato"); principal: true; clicked => { Datos.agregar-familiar(); } }
+        mp := Boton {
+            text: @tr("Desde mis personajes…");
+            clicked => { lista.show(); }
+            lista := PopupWindow {
+                y: mp.height + 2px;
+                width: 260px;
+                height: min(320px, Datos.personajes.length * 46px + 8px);
+                close-policy: close-on-click-outside;
+                Rectangle {
+                    background: Tono.opaco;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Tono.acento;
+                    ScrollView {
+                        x: 4px;
+                        y: 4px;
+                        width: parent.width - 8px;
+                        height: parent.height - 8px;
+                        content-width: self.width - 14px;
+                        content-height: Datos.personajes.length * 46px;
+                        for p[n] in Datos.personajes: Rectangle {
+                            y: n * 46px;
+                            height: 46px;
+                            border-radius: 4px;
+                            background: tp.has-hover ? Tono.hover : transparent;
+                            Rectangle {
+                                x: 6px;
+                                width: 34px;
+                                height: 34px;
+                                border-radius: 6px;
+                                clip: true;
+                                Image { width: 100%; height: 100%; source: p.imagen; image-fit: cover; }
+                            }
+                            Text { x: 48px; width: parent.width - 54px; height: parent.height; text: p.nombre; color: Tono.texto; font-size: 13px; overflow: elide; vertical-alignment: center; }
+                            tp := TouchArea { clicked => { Datos.agregar-personaje(p.id); lista.close(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout { alignment: start; Boton { text: @tr("Descargar imagen"); activo: Datos.familia.length > 0; clicked => { Datos.exportar-arbol(); } } }
+    Ayuda {
+        text: Datos.movil ? @tr("Cada gato es un recuadro con su imagen, su nombre y su sexo. Elige a su padre y a su madre para unirlos. Toca el árbol para moverlos a pantalla completa.")
+            : @tr("Cada gato es un recuadro con su imagen, su nombre y su sexo. Arrástralos en el lienzo de la derecha y elige a su padre y a su madre para unirlos. Arrastra el fondo para mover la vista y usa la rueda del mouse para acercarte.");
+    }
+    // Vista previa: a lo ancho, pero sin pasar de un alto cómodo con el celular acostado.
+    if Datos.movil: Rectangle {
+        property <length> vw: min(self.width, 380px * Datos.lienzo-ancho / Datos.lienzo-alto);
+        height: vw * Datos.lienzo-alto / Datos.lienzo-ancho;
+        Lienzo {
+            width: parent.vw;
+            border-radius: 6px;
+            fijo: true;
+            manda: !Datos.acomodando;
+            tocado => { Datos.acomodando = true; }
+        }
+    }
+    if Datos.movil: Boton { text: @tr("Mover recuadros…"); principal: true; clicked => { Datos.acomodando = true; } }
+    for g[n] in Datos.familia: Rectangle {
+        height: 48px;
+        border-radius: 8px;
+        border-width: Datos.familiar == n ? 1.5px : 1px;
+        border-color: Datos.familiar == n ? Tono.acento : Tono.borde;
+        background: Datos.familiar == n ? Tono.elegida : tf.has-hover ? Tono.hover : Tono.tarjeta;
+        accessible-role: button;
+        accessible-label: g.nombre;
+        accessible-action-default => { Datos.elegir-familiar(n); }
+        tf := TouchArea { mouse-cursor: pointer; clicked => { Datos.elegir-familiar(Datos.familiar == n ? -1 : n); } }
+        HorizontalLayout {
+            padding: 6px;
+            spacing: 10px;
+            Rectangle {
+                width: 36px;
+                border-radius: 6px;
+                clip: true;
+                Image { width: 100%; height: 100%; source: g.imagen; image-fit: cover; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text { text: g.nombre; color: Tono.texto; font-size: 14px; overflow: elide; min-width: 0; }
+                Text { text: g.macho ? @tr("Macho") : @tr("Hembra"); color: Tono.suave; font-size: 12px; }
+            }
+        }
+    }
+    if Datos.familiar >= 0: Rectangle {
+        border-radius: 6px;
+        background: Tono.tarjeta;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            Rotulo { text: @tr("Nombre"); }
+            Campo { pista: @tr("Estrella de Fuego"); text <=> Datos.familiar-nombre; editado => { Datos.familiar-editado(); } }
+            Rotulo { text: @tr("Sexo"); }
+            HorizontalLayout {
+                spacing: 8px;
+                Boton { text: @tr("Macho"); principal: Datos.familiar-macho; horizontal-stretch: 1; clicked => { Datos.sexo-familiar(true); } }
+                Boton { text: @tr("Hembra"); principal: !Datos.familiar-macho; horizontal-stretch: 1; clicked => { Datos.sexo-familiar(false); } }
+            }
+            Rotulo { text: @tr("Padre"); }
+            Lista { fijo: true; opciones: Datos.padres; text <=> Datos.padre-nombre; elegido(n) => { Datos.elegir-padre(n); } }
+            Rotulo { text: @tr("Madre"); }
+            Lista { fijo: true; opciones: Datos.madres; text <=> Datos.madre-nombre; elegido(n) => { Datos.elegir-madre(n); } }
+            Rotulo { text: @tr("Imagen"); }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Boton { text: Datos.familiar-con-imagen ? @tr("Cambiar imagen…") : @tr("Cargar imagen…"); clicked => { Datos.imagen-familiar(); } }
+                if Datos.familiar-con-imagen: Boton { text: @tr("Quitar"); clicked => { Datos.quitar-imagen-familiar(); } }
+            }
+            Rectangle { height: 4px; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Boton { text: @tr("Quitar del árbol"); clicked => { Datos.borrar-familiar(); } }
+                Boton { text: @tr("Listo"); clicked => { Datos.elegir-familiar(-1); } }
+            }
+        }
+    }
+}
+
+component PagLinea inherits VerticalLayout {
+    spacing: 8px;
+    alignment: start;
+    Seccion { text: @tr("Línea temporal"); }
+    Ayuda { text: @tr("Los sucesos van en orden, de arriba hacia abajo. Toca uno de la línea para abrirlo y escribir con detalle lo que pasó."); }
+    HorizontalLayout { alignment: start; Boton { text: @tr("+ Agregar suceso"); principal: true; clicked => { Datos.agregar-suceso(); } } }
+    if Datos.sucesos.length == 0: Ayuda { text: @tr("Todavía no hay sucesos. Por ejemplo: su nacimiento, cuando se volvió aprendiz, su ceremonia de guerrero…"); }
+    for s[n] in Datos.sucesos: VerticalLayout {
+        property <bool> abierto: Datos.suceso == n;
+        property <bool> ultimo: n == Datos.sucesos.length - 1;
+        Rectangle {
+            height: 54px;
+            accessible-role: button;
+            accessible-label: s.titulo;
+            accessible-action-default => { Datos.elegir-suceso(abierto ? -1 : n); }
+            // La línea: entra por arriba (salvo el primero) y sigue hacia abajo (salvo el último cerrado).
+            // Sube también por el espacio que deja la página entre un suceso y otro.
+            if n > 0: Rectangle { x: 15px; y: -8px; width: 3px; height: parent.height / 2 + 8px; background: Tono.acento; }
+            if !ultimo || abierto: Rectangle { x: 15px; y: parent.height / 2; width: 3px; height: parent.height / 2; background: Tono.acento; }
+            Rectangle {
+                x: abierto ? 6.5px : 8.5px;
+                width: abierto ? 20px : 16px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: abierto ? Tono.acento : Tono.fondo;
+                border-width: 3px;
+                border-color: Tono.acento;
+            }
+            Rectangle {
+                x: 38px;
+                width: parent.width - 38px;
+                border-radius: 6px;
+                background: abierto ? Tono.elegida : ts.has-hover ? Tono.hover : transparent;
+                VerticalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    alignment: center;
+                    if s.cuando != "": Text { text: s.cuando; color: Tono.rotulo; font-size: 11px; overflow: elide; min-width: 0; }
+                    Text { text: s.titulo != "" ? s.titulo : @tr("Sin título"); color: s.titulo != "" ? Tono.texto : Tono.suave; font-size: 14px; overflow: elide; min-width: 0; }
+                }
+            }
+            ts := TouchArea { mouse-cursor: pointer; clicked => { Datos.elegir-suceso(abierto ? -1 : n); } }
+        }
+        if abierto: HorizontalLayout {
+            Rectangle {
+                width: 38px;
+                if !ultimo: Rectangle { x: 15px; width: 3px; background: Tono.acento; }
+            }
+            Rectangle {
+                border-radius: 6px;
+                background: Tono.tarjeta;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+                    Rotulo { text: @tr("Suceso {} de {}", n + 1, Datos.sucesos.length); }
+                    Rotulo { text: @tr("Cuándo"); }
+                    Campo { pista: @tr("Luna 12, estación de la hoja nueva…"); text <=> Datos.suceso-cuando; editado => { Datos.suceso-editado(); } }
+                    Rotulo { text: @tr("Título"); }
+                    Campo { pista: @tr("Se convierte en aprendiz"); text <=> Datos.suceso-titulo; editado => { Datos.suceso-editado(); } }
+                    Rotulo { text: @tr("Qué pasó"); }
+                    Area { minimo: 200px; pista: @tr("Cuenta con detalle lo que pasó, quiénes estaban y cómo cambió todo…"); text <=> Datos.suceso-texto; editado => { Datos.suceso-editado(); } }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Boton { text: @tr("Antes"); activo: n > 0; clicked => { Datos.mover-suceso(-1); } }
+                        Boton { text: @tr("Después"); activo: !ultimo; clicked => { Datos.mover-suceso(1); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        Boton { text: @tr("Borrar"); clicked => { Datos.borrar-suceso(); } }
+                        Boton { text: @tr("Cerrar"); principal: true; clicked => { Datos.elegir-suceso(-1); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
 component GrillaBanners inherits Rectangle {
     property <length> paso: self.width / 3;
     property <length> alto: 74px;
@@ -1248,8 +1709,45 @@ component PagEstilo inherits VerticalLayout {
         Boton { text: Datos.banner-propio ? @tr("Cambiar imagen…") : @tr("Cargar imagen…"); clicked => { Datos.cargar-banner(); } }
         if Datos.banner-propio: Boton { text: @tr("Quitar imagen"); clicked => { Datos.quitar-banner(); } }
     }
-    if Datos.banner-propio: Rotulo { text: @tr("Encuadre"); }
-    if Datos.banner-propio: Deslizador { minimum: 0; maximum: 100; value <=> Datos.banner-encuadre; changed-by-user => { Datos.cambio(); } }
+    if Datos.banner-propio: Rotulo { text: @tr("Relleno"); }
+    if Datos.banner-propio: HorizontalLayout {
+        spacing: 6px;
+        for r[n] in [@tr("Cubrir"), @tr("Ajustar"), @tr("Estirar"), @tr("Mosaico")]: Boton {
+            text: r;
+            principal: Datos.banner-relleno == n;
+            horizontal-stretch: 1;
+            min-width: 0;
+            clicked => { Datos.relleno-banner(n); }
+        }
+    }
+    if Datos.banner-propio: Ayuda {
+        text: Datos.banner-relleno == 0 ? @tr("Llena el banner y recorta lo que sobra.")
+            : Datos.banner-relleno == 1 ? @tr("Se ve la imagen entera; a los lados queda el color del clan.")
+            : Datos.banner-relleno == 2 ? @tr("La imagen se estira hasta los bordes, aunque se deforme.")
+            : @tr("La imagen se repite a lo largo del banner.");
+    }
+    if Datos.banner-propio && Datos.banner-relleno == 0 && !Datos.movil: Recortador {
+        vista: Datos.banner-vista;
+        marco: 1000 / 240;
+        zoom <=> Datos.banner-zoom;
+        px <=> Datos.banner-encuadre;
+        py <=> Datos.banner-y;
+        zmin: 100;
+        cambio => { Datos.cambio(); }
+    }
+    if Datos.banner-propio && Datos.banner-relleno == 0 && Datos.movil: Boton { text: @tr("Recortar banner…"); principal: true; clicked => { Datos.recortando-banner = true; } }
+    if Datos.banner-propio && Datos.banner-relleno != 2: Rotulo { text: @tr("Tamaño: {} %", round(Datos.banner-zoom)); }
+    if Datos.banner-propio && Datos.banner-relleno != 2: Deslizador {
+        minimum: Datos.banner-relleno == 1 ? 20 : Datos.banner-relleno == 3 ? 10 : 100;
+        maximum: Datos.banner-relleno == 1 ? 100 : Datos.banner-relleno == 3 ? 200 : 500;
+        value <=> Datos.banner-zoom;
+        changed-by-user => { Datos.cambio(); }
+    }
+    if Datos.banner-propio && Datos.banner-relleno != 2: Rotulo { text: @tr("Horizontal"); }
+    if Datos.banner-propio && Datos.banner-relleno != 2: Deslizador { minimum: 0; maximum: 100; value <=> Datos.banner-encuadre; changed-by-user => { Datos.cambio(); } }
+    if Datos.banner-propio && Datos.banner-relleno != 2: Rotulo { text: @tr("Vertical"); }
+    if Datos.banner-propio && Datos.banner-relleno != 2: Deslizador { minimum: 0; maximum: 100; value <=> Datos.banner-y; changed-by-user => { Datos.cambio(); } }
+    if Datos.banner-propio && Datos.banner-relleno != 2: HorizontalLayout { alignment: start; Boton { text: @tr("Restablecer encuadre"); clicked => { Datos.centrar-banner(); } } }
     if Datos.banner-propio: Rotulo { text: @tr("Oscurecer detrás del nombre"); }
     if Datos.banner-propio: Deslizador { minimum: 0; maximum: 100; value <=> Datos.banner-sombra; changed-by-user => { Datos.cambio(); } }
     if !Datos.banner-propio: Ayuda { text: @tr("La imagen propia queda mejor si es ancha, por ejemplo de 2000 × 480."); }
@@ -1412,13 +1910,15 @@ export component App inherits Window {
                 if (e.text == "n") { Datos.nuevo(); return accept; }
                 if (e.text == "e") { Datos.exportar-png(); return accept; }
             }
-            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-confirmar = false; Datos.recortando = false; root.ver-menu = false; return accept; }
+            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
             // «Atrás» de Android: cierra lo que esté abierto antes de salir de la app.
             if (e.text == Key.Back) {
-                if (Datos.ver-discord || Datos.ver-confirmar || Datos.recortando || root.ver-menu) {
+                if (Datos.ver-discord || Datos.ver-confirmar || Datos.recortando || Datos.recortando-banner || Datos.acomodando || root.ver-menu) {
                     Datos.ver-discord = false;
                     Datos.ver-confirmar = false;
                     Datos.recortando = false;
+                    Datos.recortando-banner = false;
+                    Datos.acomodando = false;
                     root.ver-menu = false;
                     return accept;
                 }
@@ -1442,8 +1942,14 @@ export component App inherits Window {
                 HorizontalLayout {
                     padding: 11px;
                     spacing: 7px;
-                    Image { width: 34px; source: Tono.emblemas[Tono.elegido]; }
-                    Text { text: "Warrior Cats Sheet Maker"; font-family: Tono.titulo; font-size: 18px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 60px; }
+                    Image { width: 36px; source: @image-url("../assets/logo.svg"); }
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        min-width: 60px;
+                        spacing: 8px;
+                        Text { text: "Starlogs"; font-family: Tono.titulo; font-size: 20px; color: Tono.rotulo; vertical-alignment: center; }
+                        Text { text: @tr("tu bitácora de rol"); color: Tono.suave; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0; }
+                    }
                     Boton { text: @tr("Nuevo"); clicked => { Datos.nuevo(); } }
                     Boton { text: @tr("Importar sticker"); clicked => { Datos.cargar-sticker(); } }
                     Rectangle { width: 1px; background: Tono.borde; }
@@ -1464,7 +1970,7 @@ export component App inherits Window {
                         padding: 8px;
                         spacing: 2px;
                         alignment: start;
-                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Estilo"), @tr("Configuración")]:
+                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Árbol genealógico"), @tr("Línea temporal"), @tr("Estilo"), @tr("Configuración")]:
                             Pestana { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
                     }
                 }
@@ -1488,11 +1994,20 @@ export component App inherits Window {
                         if root.pagina == 5: PagApariencia { }
                         if root.pagina == 6: PagHistoria { }
                         if root.pagina == 7: PagImagenes { ancho: forma.util; }
-                        if root.pagina == 8: PagEstilo { }
-                        if root.pagina == 9: PagConfiguracion { }
+                        if root.pagina == 8: PagArbol { }
+                        if root.pagina == 9: PagLinea { }
+                        if root.pagina == 10: PagEstilo { }
+                        if root.pagina == 11: PagConfiguracion { }
                     }
                 }
-                Visor { horizontal-stretch: 1; tocado => { teclas.focus(); } }
+                // En la pestaña del árbol, el lugar de la ficha es para acomodarlo.
+                if root.pagina == 8: Lienzo {
+                    horizontal-stretch: 1;
+                    zoom <=> Datos.camara-zoom;
+                    cx <=> Datos.camara-x;
+                    cy <=> Datos.camara-y;
+                }
+                if root.pagina != 8: Visor { horizontal-stretch: 1; tocado => { teclas.focus(); } }
             }
 
             // ───── Celular: pestañas arriba, y el formulario o la ficha a pantalla completa ─────
@@ -1503,8 +2018,8 @@ export component App inherits Window {
                     padding: 8px;
                     padding-left: 10px;
                     spacing: 6px;
-                    Image { width: 32px; source: Tono.emblemas[Tono.elegido]; }
-                    Text { text: "Warrior Cats"; font-family: Tono.titulo; font-size: 17px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
+                    Image { width: 34px; source: @image-url("../assets/logo.svg"); }
+                    Text { text: "Starlogs"; font-family: Tono.titulo; font-size: 18px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
                     Boton { text: @tr("Discord"); principal: true; clicked => { Datos.discord(); } }
                     Boton { text: @tr("Menú"); clicked => { root.ver-menu = true; } }
                 }
@@ -1513,12 +2028,12 @@ export component App inherits Window {
                 height: 56px;
                 background: Tono.lateral;
                 Flickable {
-                    content-width: 10 * 86px + 8px;
+                    content-width: 12 * 86px + 8px;
                     HorizontalLayout {
                         padding-left: 4px;
                         padding-right: 4px;
                         spacing: 2px;
-                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Estilo"), @tr("Configuración")]:
+                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Árbol"), @tr("Línea temporal"), @tr("Estilo"), @tr("Configuración")]:
                             PestanaMovil { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
                     }
                 }
@@ -1541,8 +2056,10 @@ export component App inherits Window {
                     if root.pagina == 5: PagApariencia { }
                     if root.pagina == 6: PagHistoria { }
                     if root.pagina == 7: PagImagenes { ancho: formam.visible-width - 28px; }
-                    if root.pagina == 8: PagEstilo { }
-                    if root.pagina == 9: PagConfiguracion { }
+                    if root.pagina == 8: PagArbol { }
+                    if root.pagina == 9: PagLinea { }
+                    if root.pagina == 10: PagEstilo { }
+                    if root.pagina == 11: PagConfiguracion { }
                 }
             }
             if Datos.movil && root.ver-ficha: Visor { vertical-stretch: 1; margen: 8px; tocado => { teclas.focus(); } }
@@ -1588,7 +2105,7 @@ export component App inherits Window {
             padding-bottom: root.safe-area-insets.bottom + 14px;
             spacing: 10px;
             Seccion { text: @tr("Retrato"); }
-            Recortador { vertical-stretch: 1; }
+            Recortador { vertical-stretch: 1; vista: Datos.retrato-vista; marco: Datos.retrato-marco; zoom <=> Datos.retrato-zoom; px <=> Datos.retrato-x; py <=> Datos.retrato-y; cambio => { Datos.cambio(); } }
             Rotulo { text: @tr("Tamaño: {} %", round(Datos.retrato-zoom)); }
             Ayuda { text: @tr("Arrastra el recuadro para elegir qué parte se ve y tira de sus esquinas para agrandarlo o achicarlo."); }
             HorizontalLayout {
@@ -1596,6 +2113,65 @@ export component App inherits Window {
                 Boton { text: @tr("Restablecer encuadre"); clicked => { Datos.centrar-retrato(); } }
                 Boton { text: @tr("Listo"); principal: true; horizontal-stretch: 1; clicked => { Datos.recortando = false; } }
             }
+        }
+    }
+    // Recorte del banner en el celular, a pantalla completa.
+    if Datos.recortando-banner && Datos.banner-propio: Rectangle {
+        background: Tono.fondo;
+        TouchArea { }
+        VerticalLayout {
+            padding: 14px;
+            padding-top: root.safe-area-insets.top + 14px;
+            padding-bottom: root.safe-area-insets.bottom + 14px;
+            spacing: 10px;
+            Seccion { text: @tr("Banner"); }
+            Recortador {
+                vertical-stretch: 1;
+                vista: Datos.banner-vista;
+                marco: 1000 / 240;
+                zoom <=> Datos.banner-zoom;
+                px <=> Datos.banner-encuadre;
+                py <=> Datos.banner-y;
+                zmin: 100;
+                cambio => { Datos.cambio(); }
+            }
+            Rotulo { text: @tr("Tamaño: {} %", round(Datos.banner-zoom)); }
+            Ayuda { text: @tr("Arrastra el recuadro para elegir qué parte se ve y tira de sus esquinas para agrandarlo o achicarlo."); }
+            HorizontalLayout {
+                spacing: 8px;
+                Boton { text: @tr("Restablecer encuadre"); clicked => { Datos.centrar-banner(); } }
+                Boton { text: @tr("Listo"); principal: true; horizontal-stretch: 1; clicked => { Datos.recortando-banner = false; } }
+            }
+        }
+    }
+    // Árbol a pantalla completa en el celular: llena el alto y se recorre de lado.
+    if Datos.acomodando: Rectangle {
+        background: Tono.fondo;
+        TouchArea { }
+        VerticalLayout {
+            padding: 14px;
+            padding-top: root.safe-area-insets.top + 10px;
+            padding-bottom: root.safe-area-insets.bottom + 10px;
+            padding-left: root.safe-area-insets.left + 14px;
+            padding-right: root.safe-area-insets.right + 14px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Boton { text: @tr("Descargar imagen"); activo: Datos.familia.length > 0; clicked => { Datos.exportar-arbol(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Boton { text: @tr("Listo"); principal: true; min-width: 120px; clicked => { Datos.acomodando = false; } }
+            }
+            Lienzo {
+                vertical-stretch: 1;
+                cubrir: root.height > root.width;
+                border-radius: 6px;
+                zoom <=> Datos.camara-zoom;
+                cx <=> Datos.camara-x;
+                cy <=> Datos.camara-y;
+            }
+            Ayuda { text: @tr("Arrastra cada recuadro con el dedo. Arrastra el fondo para mover la vista y pellizca con dos dedos para acercarte o alejarte."); }
+            // El aviso de abajo queda tapado: aquí se ve, por ejemplo, dónde se guardó la imagen.
+            Text { text: Datos.aviso; color: Datos.aviso-error ? Tono.error : Tono.suave; font-size: 12px; overflow: elide; }
         }
     }
     if root.ver-menu: Rectangle {

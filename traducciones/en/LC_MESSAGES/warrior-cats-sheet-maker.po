@@ -1,4 +1,4 @@
-# Warrior Cats Sheet Maker: textos en inglés.
+# Starlogs: textos en inglés.
 # El texto original (msgid) es el castellano que aparece en el código.
 msgid ""
 msgstr ""
@@ -143,11 +143,11 @@ msgstr "Light mode"
 msgid "Actualizaciones"
 msgstr "Updates"
 
-msgid "Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva, la baja sola y Android te pide confirmar la instalación. Tus personajes se conservan."
-msgstr "Installed version: {}. When it opens, the app checks GitHub for a new version, downloads it by itself and Android asks you to confirm the installation. Your characters are kept."
+msgid "Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla; después Android te pide confirmar. Tus personajes se conservan."
+msgstr "Installed version: {}. When it opens, the app checks GitHub for a new version and asks whether you want to download and install it; then Android asks you to confirm. Your characters are kept."
 
-msgid "Versión instalada: {}. La app consulta en GitHub si hay una versión nueva y te pregunta antes de instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan."
-msgstr "Installed version: {}. The app checks GitHub for a new version and asks you before installing it. When it updates, it closes and reopens by itself; your characters are kept."
+msgid "Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan."
+msgstr "Installed version: {}. When it opens, the app checks GitHub for a new version and asks whether you want to download and install it. When it updates, it closes and reopens by itself; your characters are kept."
 
 msgid "Buscar versiones nuevas automáticamente"
 msgstr "Check for new versions automatically"
@@ -564,8 +564,8 @@ msgstr "Choose Discord (or another app) to send the sheet"
 msgid "En el celular usa «Importar» para elegir la imagen"
 msgstr "On the phone, use “Import” to pick the image"
 
-msgid "Android pide permiso: activa «Permitir de esta fuente» para Warrior Cats Sheet Maker y vuelve a tocar «Actualizar ahora»"
-msgstr "Android needs permission: turn on “Allow from this source” for Warrior Cats Sheet Maker and tap “Update now” again"
+msgid "Android pide permiso: activa «Permitir de esta fuente» para Starlogs y vuelve a tocar «Actualizar ahora»"
+msgstr "Android needs permission: turn on “Allow from this source” for Starlogs and tap “Update now” again"
 
 msgid "No se pudo abrir el instalador: {}"
 msgstr "Couldn't open the installer: {}"
@@ -1049,3 +1049,188 @@ msgstr "“Share link” uploads the open character and copies a link that lasts
 
 msgid "Espera a que termine el enlace anterior y prueba de nuevo."
 msgstr "Wait for the previous link to finish and try again."
+
+msgid "Agrega gatos desde la pestaña «Árbol genealógico» y arrástralos para armar la familia."
+msgstr "Add cats from the “Family tree” tab and drag them to build the family."
+
+msgid "Árbol genealógico"
+msgstr "Family tree"
+
+msgid "+ Agregar gato"
+msgstr "+ Add cat"
+
+msgid "Desde mis personajes…"
+msgstr "From my characters…"
+
+msgid "Descargar imagen"
+msgstr "Download image"
+
+msgid "Cada gato es un recuadro con su imagen, su nombre y su sexo. Elige a su padre y a su madre para unirlos. Toca el árbol para moverlos a pantalla completa."
+msgstr "Each cat is a box with its picture, name and sex. Choose its father and mother to connect them. Tap the tree to move them in full screen."
+
+msgid "Cada gato es un recuadro con su imagen, su nombre y su sexo. Arrástralos en el lienzo de la derecha y elige a su padre y a su madre para unirlos. Arrastra el fondo para mover la vista y usa la rueda del mouse para acercarte."
+msgstr "Each cat is a box with its picture, name and sex. Drag them on the canvas on the right and choose their father and mother to connect them. Drag the background to move the view and use the mouse wheel to zoom in."
+
+msgid "Mover recuadros…"
+msgstr "Move boxes…"
+
+msgid "Macho"
+msgstr "Tom"
+
+msgid "Hembra"
+msgstr "She-cat"
+
+msgid "Nombre"
+msgstr "Name"
+
+msgid "Estrella de Fuego"
+msgstr "Firestar"
+
+msgid "Sexo"
+msgstr "Sex"
+
+msgid "Padre"
+msgstr "Father"
+
+msgid "Madre"
+msgstr "Mother"
+
+msgid "Imagen"
+msgstr "Picture"
+
+msgid "Quitar del árbol"
+msgstr "Remove from tree"
+
+msgid "Línea temporal"
+msgstr "Timeline"
+
+msgid "Los sucesos van en orden, de arriba hacia abajo. Toca uno de la línea para abrirlo y escribir con detalle lo que pasó."
+msgstr "Events go in order, from top to bottom. Tap one on the line to open it and write in detail what happened."
+
+msgid "+ Agregar suceso"
+msgstr "+ Add event"
+
+msgid "Todavía no hay sucesos. Por ejemplo: su nacimiento, cuando se volvió aprendiz, su ceremonia de guerrero…"
+msgstr "No events yet. For example: their birth, when they became an apprentice, their warrior ceremony…"
+
+msgid "Sin título"
+msgstr "Untitled"
+
+msgid "Suceso {} de {}"
+msgstr "Event {} of {}"
+
+msgid "Cuándo"
+msgstr "When"
+
+msgid "Luna 12, estación de la hoja nueva…"
+msgstr "Moon 12, newleaf…"
+
+msgid "Título"
+msgstr "Title"
+
+msgid "Se convierte en aprendiz"
+msgstr "Becomes an apprentice"
+
+msgid "Qué pasó"
+msgstr "What happened"
+
+msgid "Cuenta con detalle lo que pasó, quiénes estaban y cómo cambió todo…"
+msgstr "Tell in detail what happened, who was there and how everything changed…"
+
+msgid "Antes"
+msgstr "Earlier"
+
+msgid "Después"
+msgstr "Later"
+
+msgid "Árbol"
+msgstr "Tree"
+
+msgid "Arrastra cada recuadro con el dedo. Arrastra el fondo para mover la vista y pellizca con dos dedos para acercarte o alejarte."
+msgstr "Drag each box with your finger. Drag the background to move the view and pinch with two fingers to zoom in or out."
+
+msgid "Ninguno"
+msgstr "None"
+
+msgid "Arrastra el recuadro para ubicarlo y elige si es macho o hembra"
+msgstr "Drag the box to place it and choose whether it's a tom or a she-cat"
+
+msgid "El árbol admite hasta {} gatos"
+msgstr "The tree holds up to {} cats"
+
+msgid "¿Quitar este gato del árbol? Se borran su recuadro, su imagen y sus uniones."
+msgstr "Remove this cat from the tree? Its box, picture and connections are deleted."
+
+msgid "¿Quitar a {} del árbol? Se borran su recuadro, su imagen y sus uniones."
+msgstr "Remove {} from the tree? Their box, picture and connections are deleted."
+
+msgid "Agrega al menos un gato al árbol"
+msgstr "Add at least one cat to the tree"
+
+msgid "Árbol genealógico de {}"
+msgstr "{}'s family tree"
+
+msgid "árbol"
+msgstr "tree"
+
+msgid "El árbol es demasiado grande"
+msgstr "The tree is too large"
+
+msgid "La línea temporal admite hasta {} sucesos"
+msgstr "The timeline holds up to {} events"
+
+msgid "¿Borrar este suceso de la línea temporal? Se perderá lo que escribiste."
+msgstr "Delete this event from the timeline? What you wrote will be lost."
+
+msgid "¿Borrar «{}» de la línea temporal? Se perderá lo que escribiste."
+msgstr "Delete “{}” from the timeline? What you wrote will be lost."
+
+msgid "Borrar suceso"
+msgstr "Delete event"
+msgid "Encuadrar"
+msgstr "Fit"
+
+msgid "Relleno"
+msgstr "Fill"
+
+msgid "Cubrir"
+msgstr "Cover"
+
+msgid "Ajustar"
+msgstr "Fit"
+
+msgid "Estirar"
+msgstr "Stretch"
+
+msgid "Mosaico"
+msgstr "Tile"
+
+msgid "Llena el banner y recorta lo que sobra."
+msgstr "Fills the banner and crops whatever is left over."
+
+msgid "Se ve la imagen entera; a los lados queda el color del clan."
+msgstr "The whole image is shown; the clan colour fills the sides."
+
+msgid "La imagen se estira hasta los bordes, aunque se deforme."
+msgstr "The image is stretched to the edges, even if it gets distorted."
+
+msgid "La imagen se repite a lo largo del banner."
+msgstr "The image repeats along the banner."
+
+msgid "Recortar banner…"
+msgstr "Crop banner…"
+
+msgid "Descargar e instalar"
+msgstr "Download and install"
+
+msgid "Versión nueva"
+msgstr "New version"
+
+msgid "Salió la versión {} (tienes la {}). ¿Quieres descargarla e instalarla ahora? Tus personajes se conservan."
+msgstr "Version {} is out (you have {}). Do you want to download and install it now? Your characters are kept."
+
+msgid "tu bitácora de rol"
+msgstr "your roleplay journal"
+
+msgid "Starlogs"
+msgstr "Starlogs"

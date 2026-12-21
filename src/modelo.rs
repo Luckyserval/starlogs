@@ -137,6 +137,64 @@ pub struct Stat {
     pub valor: u8,
 }
 
+/// El lienzo del árbol no tiene bordes: esto es lo que se ve al empezar, en unidades lógicas.
+pub const ARBOL_ANCHO: f32 = 1600.0;
+pub const ARBOL_ALTO: f32 = 1000.0;
+/// Hasta dónde se puede llevar un recuadro, para que los números no se vuelvan absurdos.
+pub const ARBOL_LIMITE: f32 = 100_000.0;
+/// Recuadro de cada gato del árbol.
+pub const CAJA_ANCHO: f32 = 170.0;
+pub const CAJA_ALTO: f32 = 214.0;
+pub const MAX_FAMILIARES: usize = 60;
+pub const MAX_SUCESOS: usize = 300;
+
+/// Un gato del árbol genealógico. `x` e `y` son el centro de su recuadro.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Familiar {
+    pub id: u32,
+    pub nombre: String,
+    /// Macho o hembra: no hay otras opciones.
+    pub macho: bool,
+    pub imagen: Option<Imagen>,
+    pub x: f32,
+    pub y: f32,
+    pub padre: Option<u32>,
+    pub madre: Option<u32>,
+}
+
+impl Default for Familiar {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            nombre: String::new(),
+            macho: true,
+            imagen: None,
+            x: ARBOL_ANCHO / 2.0,
+            y: ARBOL_ALTO / 2.0,
+            padre: None,
+            madre: None,
+        }
+    }
+}
+
+/// Un momento de la línea temporal.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Suceso {
+    /// Cuándo pasó, como lo quiera escribir el usuario («Luna 12», «Estación sin hojas»).
+    pub cuando: String,
+    pub titulo: String,
+    pub texto: String,
+}
+
+/// Un lugar válido para el centro de un recuadro: el lienzo no tiene bordes, pero tiene un límite.
+pub fn dentro(x: f32, y: f32) -> (f32, f32) {
+    let x = if x.is_finite() { x } else { ARBOL_ANCHO / 2.0 };
+    let y = if y.is_finite() { y } else { ARBOL_ALTO / 2.0 };
+    (x.clamp(-ARBOL_LIMITE, ARBOL_LIMITE), y.clamp(-ARBOL_LIMITE, ARBOL_LIMITE))
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct FuentePropia {
     pub nombre: String,
@@ -148,6 +206,23 @@ pub struct FuentePropia {
 pub const COLORES: [&str; 6] =
     ["Títulos y marcos", "Cielo y fondos", "Detalles y estrellas", "Luna y brillos", "Papel", "Texto"];
 pub const PAPEL: usize = 4;
+
+/// Rellenos de la imagen propia del banner: la llena recortando lo que sobra, entra entera,
+/// se estira hasta los bordes o se repite.
+pub const RELLENO_CUBRIR: u8 = 0;
+pub const RELLENO_AJUSTAR: u8 = 1;
+pub const RELLENO_ESTIRAR: u8 = 2;
+pub const RELLENO_MOSAICO: u8 = 3;
+
+/// Tamaños que admite cada relleno del banner, en %.
+pub fn zoom_banner(relleno: u8) -> (f32, f32) {
+    match relleno {
+        RELLENO_AJUSTAR => (20.0, 100.0),
+        RELLENO_MOSAICO => (10.0, 200.0),
+        RELLENO_ESTIRAR => (100.0, 100.0),
+        _ => (100.0, 500.0),
+    }
+}
 
 /// Encuadre inicial del retrato: llena el marco, centrado y con algo más de peso arriba (la cara).
 pub const RETRATO_ZOOM: f32 = 100.0;
@@ -180,9 +255,15 @@ pub struct Ficha {
     /// Escena de la cabecera (id de tema), «imagen», o vacío para la del clan.
     pub banner: String,
     pub banner_imagen: Option<Imagen>,
-    /// Qué parte de la imagen se ve (0 a 100) y cuánto se oscurece (0 a 100).
+    /// Posición horizontal de la imagen (0 a 100) y cuánto se oscurece (0 a 100).
     pub banner_encuadre: f32,
     pub banner_sombra: f32,
+    /// Cómo llena la imagen la cabecera: `RELLENO_CUBRIR`, `_AJUSTAR`, `_ESTIRAR` o `_MOSAICO`.
+    pub banner_relleno: u8,
+    /// Tamaño de la imagen en % (100 = su tamaño de partida en ese relleno).
+    pub banner_zoom: f32,
+    /// Posición vertical (0 a 100). Los archivos de antes no la tienen: usaban la horizontal.
+    pub banner_y: Option<f32>,
     pub fuente_nombre: String,
     pub fuente_titulos: String,
     pub fuente_texto: String,
@@ -196,6 +277,8 @@ pub struct Ficha {
     /// Retrato reducido para la lista de personajes.
     pub mini: Option<Imagen>,
     pub stickers: Vec<Sticker>,
+    pub arbol: Vec<Familiar>,
+    pub sucesos: Vec<Suceso>,
 }
 
 impl Default for Ficha {
@@ -225,6 +308,9 @@ impl Default for Ficha {
             banner_imagen: None,
             banner_encuadre: 50.0,
             banner_sombra: 45.0,
+            banner_relleno: RELLENO_CUBRIR,
+            banner_zoom: 100.0,
+            banner_y: None,
             fuente_nombre: "Metamorphous".into(),
             fuente_titulos: "Almendra".into(),
             fuente_texto: "Crimson Text".into(),
@@ -236,6 +322,8 @@ impl Default for Ficha {
             retrato_y: RETRATO_Y,
             mini: None,
             stickers: vec![],
+            arbol: vec![],
+            sucesos: vec![],
         }
     }
 }
@@ -283,13 +371,46 @@ impl Ficha {
         f.colores.iter_mut().flatten().for_each(|c| *c &= 0xff_ffff);
         f.banner_encuadre = f.banner_encuadre.clamp(0.0, 100.0);
         f.banner_sombra = f.banner_sombra.clamp(0.0, 100.0);
+        f.banner_relleno = f.banner_relleno.min(RELLENO_MOSAICO);
+        let (z0, z1) = zoom_banner(f.banner_relleno);
+        f.banner_zoom = if f.banner_zoom.is_finite() { f.banner_zoom.clamp(z0, z1) } else { 100.0 };
+        f.banner_y = f.banner_y.filter(|y| y.is_finite()).map(|y| y.clamp(0.0, 100.0));
         f.retrato_zoom = f.retrato_zoom.clamp(ZOOM_MIN, ZOOM_MAX);
         f.retrato_x = f.retrato_x.clamp(0.0, 100.0);
         f.retrato_y = f.retrato_y.clamp(0.0, 100.0);
         for s in &mut f.stickers {
             s.ancho = s.ancho.clamp(20.0, 1000.0);
         }
+        f.sanear_arbol();
+        f.sucesos.truncate(MAX_SUCESOS);
         Ok(f)
+    }
+
+    /// Posición vertical de la imagen del banner.
+    pub fn banner_alto(&self) -> f32 {
+        self.banner_y.unwrap_or(self.banner_encuadre)
+    }
+
+    /// Id libre para un gato nuevo del árbol.
+    pub fn id_familiar(&self) -> u32 {
+        self.arbol.iter().map(|g| g.id + 1).max().unwrap_or(1)
+    }
+
+    /// Deja el árbol coherente: ids únicos, recuadros dentro del lienzo, y cada padre macho y
+    /// cada madre hembra de otro gato que exista. Se llama al abrir y después de cada cambio de
+    /// sexo o borrado.
+    pub fn sanear_arbol(&mut self) {
+        self.arbol.truncate(MAX_FAMILIARES);
+        let mut vistos = std::collections::HashSet::new();
+        self.arbol.retain(|g| vistos.insert(g.id));
+        let sexos: std::collections::HashMap<u32, bool> = self.arbol.iter().map(|g| (g.id, g.macho)).collect();
+        for g in &mut self.arbol {
+            (g.x, g.y) = dentro(g.x, g.y);
+            let id = g.id;
+            let vale = |p: Option<u32>, macho: bool| p.filter(|p| *p != id && sexos.get(p) == Some(&macho));
+            g.padre = vale(g.padre, true);
+            g.madre = vale(g.madre, false);
+        }
     }
 }
 
@@ -328,7 +449,53 @@ mod pruebas {
         v["retrato_x"] = (-5).into();
         let r = Ficha::desde_json(&serde_json::to_vec(&v).unwrap()).unwrap();
         assert_eq!((r.retrato_zoom, r.retrato_x), (ZOOM_MAX, 0.0));
+        // El banner: un archivo de antes usa la posición horizontal también en vertical, y los
+        // valores raros vuelven a su rango.
+        let mut v: serde_json::Value = serde_json::from_slice(&f.a_json().unwrap()).unwrap();
+        v["banner_encuadre"] = 30.into();
+        v.as_object_mut().unwrap().remove("banner_y");
+        let b = Ficha::desde_json(&serde_json::to_vec(&v).unwrap()).unwrap();
+        assert_eq!((b.banner_relleno, b.banner_zoom, b.banner_alto()), (RELLENO_CUBRIR, 100.0, 30.0));
+        v["banner_relleno"] = 9.into();
+        v["banner_zoom"] = 1.into();
+        v["banner_y"] = 400.into();
+        let b = Ficha::desde_json(&serde_json::to_vec(&v).unwrap()).unwrap();
+        assert_eq!((b.banner_relleno, b.banner_zoom, b.banner_alto()), (RELLENO_MOSAICO, 10.0, 100.0));
         assert!(Ficha::desde_json(b"{}").is_ok());
         assert!(Ficha::desde_json(b"hola").is_err());
+    }
+
+    #[test]
+    fn arbol_y_sucesos() {
+        let img = Imagen::desde_rgba(2, 2, vec![9; 16]).unwrap();
+        let gato = |id, macho, padre, madre| Familiar { id, macho, padre, madre, ..Default::default() };
+        let mut f = Ficha::default();
+        f.arbol = vec![
+            Familiar { nombre: "Estrella de Fuego".into(), imagen: Some(img), x: 1e9, y: -5.0, ..gato(1, true, None, None) },
+            gato(2, false, None, None),
+            // Padre hembra, madre inexistente y padre él mismo: no valen.
+            gato(3, true, Some(2), Some(7)),
+            gato(4, false, Some(1), Some(2)),
+            gato(4, true, None, None),
+            gato(5, true, Some(5), None),
+        ];
+        f.sucesos = vec![Suceso { cuando: "Luna 3".into(), titulo: "Aprendiz".into(), texto: "Primera cacería".into() }];
+        let g = Ficha::desde_json(&f.a_json().unwrap()).unwrap();
+        assert_eq!(g.arbol.len(), 5, "el id repetido se descarta");
+        assert_eq!(g.arbol[0].nombre, "Estrella de Fuego");
+        assert!(g.arbol[0].imagen.is_some());
+        // Fuera de los límites vuelve al borde; adentro (aunque sea negativo) se queda donde está.
+        assert_eq!((g.arbol[0].x, g.arbol[0].y), (ARBOL_LIMITE, -5.0));
+        assert_eq!((g.arbol[2].padre, g.arbol[2].madre), (None, None));
+        assert_eq!((g.arbol[3].padre, g.arbol[3].madre), (Some(1), Some(2)));
+        assert_eq!(g.arbol[4].padre, None);
+        assert_eq!(g.id_familiar(), 6);
+        assert_eq!(g.sucesos[0].texto, "Primera cacería");
+        // Un archivo de antes, sin árbol ni sucesos, se sigue abriendo.
+        let mut v: serde_json::Value = serde_json::from_slice(&f.a_json().unwrap()).unwrap();
+        v.as_object_mut().unwrap().remove("arbol");
+        v.as_object_mut().unwrap().remove("sucesos");
+        let h = Ficha::desde_json(&serde_json::to_vec(&v).unwrap()).unwrap();
+        assert!(h.arbol.is_empty() && h.sucesos.is_empty());
     }
 }

@@ -6,7 +6,9 @@ use crate::{App, Tono};
 use slint::{Color, ComponentHandle};
 
 /// Temas de la ventana: el clan del que toma los colores (es lo que se guarda) y su nombre.
+/// El primero, el de la app, tiene colores propios y es el que se usa si no hay otro elegido.
 pub const TEMAS: &[(&str, &str)] = &[
+    ("starlogs", "Starlogs"),
     ("trueno", "Bosque"),
     ("rio", "Océano"),
     ("viento", "Arena"),
@@ -17,6 +19,18 @@ pub const TEMAS: &[(&str, &str)] = &[
 
 /// Acabados de la ventana.
 pub const ACABADOS: &[(&str, &str)] = &[("mate", "Mate"), ("cristal", "Cristal"), ("neutro", "Neutro"), ("contraste", "Contraste alto")];
+
+/// Los colores del logo: cielo de noche, la órbita índigo y el azul de la estrella.
+const STARLOGS: (u32, u32, u32) = (0x141a3a, 0x5c5ccf, 0x45b4f2);
+
+/// Fondo oscuro, tinte y acento de un tema de la ventana.
+pub fn colores(id: &str) -> (u32, u32, u32) {
+    if id == "starlogs" {
+        return STARLOGS;
+    }
+    let t = tema::buscar(id);
+    (t.oscuro, t.medio, t.acento)
+}
 
 pub fn indice(lista: &[(&str, &str)], id: &str) -> usize {
     lista.iter().position(|(i, _)| *i == id).unwrap_or(0)
@@ -33,11 +47,10 @@ fn velado(rgb: u32, alfa: u32) -> Color {
 
 pub fn aplicar(app: &App, a: &Ajustes) {
     let t = app.global::<Tono>();
-    let clan = tema::buscar(TEMAS[indice(TEMAS, &a.tema)].0);
+    let (oscuro, medio, acento) = colores(TEMAS[indice(TEMAS, &a.tema)].0);
     let acabado = ACABADOS[indice(ACABADOS, &a.acabado)].0;
-    let acento = clan.acento;
     // Neutro: superficies grises, sólo el acento lleva el color del tema.
-    let (tinte, oscuro) = if acabado == "neutro" { (0x6f7074, 0x101113) } else { (clan.medio, clan.oscuro) };
+    let (tinte, oscuro) = if acabado == "neutro" { (0x6f7074, 0x101113) } else { (medio, oscuro) };
     let fuerte = acabado == "contraste";
 
     // Cuánto tinte lleva cada superficie, del fondo a los bordes.
@@ -107,12 +120,14 @@ mod pruebas {
 
     #[test]
     fn acentos_legibles_en_todos_los_temas() {
-        for t in TEMAS.iter().map(|(id, _)| tema::buscar(id)) {
+        for (_, medio, acento) in TEMAS.iter().map(|(id, _)| colores(id)) {
             for base in [0xfbf9f4, 0x0b0c0d] {
-                let f = mezcla(base, t.medio, 0.3);
-                assert!(contraste(legible(t.acento, f, 4.5), f) >= 4.5);
+                let f = mezcla(base, medio, 0.3);
+                assert!(contraste(legible(acento, f, 4.5), f) >= 4.5);
             }
         }
-        assert!(TEMAS.iter().all(|(id, _)| tema::buscar(id).id == *id));
+        // Salvo el de la app, cada tema es el de un clan que existe.
+        assert!(TEMAS[1..].iter().all(|(id, _)| tema::buscar(id).id == *id));
+        assert_eq!(indice(TEMAS, &Ajustes::default().tema), 0);
     }
 }

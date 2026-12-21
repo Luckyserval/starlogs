@@ -167,14 +167,14 @@ public class Principal extends NativeActivity {
 
     // ───────────── Guardar, compartir y copiar ─────────────
 
-    /** Guarda en Descargas/Warrior Cats. Devuelve dónde quedó, o «!» y el motivo si falló. */
+    /** Guarda en Descargas/Starlogs. Devuelve dónde quedó, o «!» y el motivo si falló. */
     public String guardarDescarga(String nombre, String mime, byte[] datos) {
         try {
             ContentResolver r = getContentResolver();
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, nombre);
             v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Warrior Cats");
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Starlogs");
             v.put(MediaStore.MediaColumns.IS_PENDING, 1);
             Uri u = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
             if (u == null) {
@@ -196,7 +196,7 @@ public class Principal extends NativeActivity {
                     real = c.getString(0);
                 }
             }
-            return "Descargas/Warrior Cats/" + real;
+            return "Descargas/Starlogs/" + real;
         } catch (Exception e) {
             return "!" + e.getMessage();
         }
@@ -226,7 +226,7 @@ public class Principal extends NativeActivity {
             public void run() {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("Warrior Cats", texto));
+                cm.setPrimaryClip(ClipData.newPlainText("Starlogs", texto));
             }
             }
         });
@@ -264,7 +264,7 @@ public class Principal extends NativeActivity {
         c.setConnectTimeout(20000);
         c.setReadTimeout(60000);
         c.setInstanceFollowRedirects(true);
-        c.setRequestProperty("User-Agent", "WarriorCatsSheetMaker");
+        c.setRequestProperty("User-Agent", "Starlogs");
         c.setRequestProperty("Accept", "application/vnd.github+json");
         return c;
     }

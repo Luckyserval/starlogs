@@ -32,7 +32,7 @@ pub struct Ajustes {
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { claro: false, tema: "trueno".into(), acabado: "mate".into(), ultimo: String::new(), buscar_versiones: true, idioma: "es".into() }
+        Self { claro: false, tema: "starlogs".into(), acabado: "mate".into(), ultimo: String::new(), buscar_versiones: true, idioma: "es".into() }
     }
 }
 

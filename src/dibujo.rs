@@ -1,6 +1,7 @@
 //! Composición y dibujo de la ficha. Todo se mide en unidades lógicas (ancho = 1000) y se
 //! multiplica por `esc`, así la vista previa y la exportación salen idénticas.
 
+pub mod arbol;
 mod escena;
 
 pub use escena::NOMBRES as ESCENAS;
@@ -380,12 +381,38 @@ fn banner(p: &mut Pincel, img: &Imagen, f: &Ficha, t: &Tema) {
     let (iw, ih) = (img.pix.width() as f32, img.pix.height() as f32);
     let caja = rect(0.0, 0.0, ANCHO, CABECERA);
     p.rellenar(&caja, rgb(t.oscuro)); // por si la imagen tiene transparencia
-    let k = (ANCHO / iw).max(CABECERA / ih);
-    let e = f.banner_encuadre / 100.0;
-    let tr = Transform::from_translate((ANCHO - iw * k) * e, (CABECERA - ih * k) * e).pre_scale(k, k);
-    let shader = Pattern::new((*img.pix).as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, 1.0, tr);
-    let base = p.t();
-    p.pm.fill_path(&caja, &Paint { shader, anti_alias: true, ..Default::default() }, FillRule::Winding, base, None);
+    let (ex, ey, z) = (f.banner_encuadre / 100.0, f.banner_alto() / 100.0, f.banner_zoom / 100.0);
+    // Dónde queda la imagen: escala, esquina y si se repite.
+    let (kx, ky, x, y, repetir) = match f.banner_relleno {
+        crate::modelo::RELLENO_AJUSTAR => {
+            let k = (ANCHO / iw).min(CABECERA / ih) * z;
+            (k, k, (ANCHO - iw * k) * ex, (CABECERA - ih * k) * ey, false)
+        }
+        crate::modelo::RELLENO_ESTIRAR => (ANCHO / iw, CABECERA / ih, 0.0, 0.0, false),
+        crate::modelo::RELLENO_MOSAICO => {
+            let k = CABECERA / ih * z;
+            (k, k, -ex * iw * k, -ey * ih * k, true)
+        }
+        _ => {
+            let k = (ANCHO / iw).max(CABECERA / ih) * z.max(1.0);
+            (k, k, (ANCHO - iw * k) * ex, (CABECERA - ih * k) * ey, false)
+        }
+    };
+    let tr = Transform::from_translate(x, y).pre_scale(kx, ky);
+    let modo = if repetir { SpreadMode::Repeat } else { SpreadMode::Pad };
+    let shader = Pattern::new((*img.pix).as_ref(), modo, FilterQuality::Bilinear, 1.0, tr);
+    // Sin repetir, sólo se pinta donde está la imagen (al ajustarla queda el fondo a los lados).
+    let zona = if repetir {
+        Some(caja.clone())
+    } else {
+        let (x0, y0) = (x.max(0.0), y.max(0.0));
+        let (x1, y1) = ((x + iw * kx).min(ANCHO), (y + ih * ky).min(CABECERA));
+        (x1 > x0 && y1 > y0).then(|| rect(x0, y0, x1 - x0, y1 - y0))
+    };
+    if let Some(zona) = zona {
+        let base = p.t();
+        p.pm.fill_path(&zona, &Paint { shader, anti_alias: true, ..Default::default() }, FillRule::Winding, base, None);
+    }
     let (c, a) = (mezcla(t.oscuro, 0, 0.5), f.banner_sombra / 100.0);
     p.degradado(&caja, (0.0, 0.0), (ANCHO, 0.0), vec![parada(0.35, alfa(c, a)), parada(1.0, alfa(c, a * 0.35))]);
 }
@@ -519,7 +546,7 @@ pub fn frente(pm: &mut PixmapMut, esc: f32, f: &Ficha, d: &Disposicion, fu: &mut
         }
     }
 
-    let pie = fu.ajustar("Warrior Cats Sheet Maker", 0, 14.0, 10.0, 800.0);
+    let pie = fu.ajustar("Starlogs", 0, 14.0, 10.0, 800.0);
     let x = (ANCHO - pie.lineas[0].ancho) / 2.0;
     fu.dibujar(pm, esc, &pie, x, d.alto - 43.0, rgb(c.suave));
     fu.aliviar();
@@ -601,6 +628,20 @@ pub fn iconos(lado: u32) -> Vec<Pixmap> {
         (&[], &["M50 26 C38 16 22 16 8 20 L8 80 C22 76 38 76 50 86 C62 76 78 76 92 80 L92 20 C78 16 62 16 50 26 Z", "M50 26 L50 84"]),
         // Imágenes: cuadro
         (&["M20 76 L42 44 L56 62 L66 50 L82 76 Z", "M68 28 C58 28 58 42 68 42 C78 42 78 28 68 28 Z"], &["M8 14 L92 14 L92 86 L8 86 Z"]),
+        // Árbol genealógico: tres recuadros unidos
+        (
+            &["M37 6 L63 6 L63 30 L37 30 Z", "M6 70 L32 70 L32 94 L6 94 Z", "M68 70 L94 70 L94 94 L68 94 Z"],
+            &["M50 30 L50 50", "M19 50 L81 50", "M19 50 L19 70", "M81 50 L81 70"],
+        ),
+        // Línea temporal: línea con tres momentos
+        (
+            &[
+                "M8 50 C8 40 24 40 24 50 C24 60 8 60 8 50 Z",
+                "M40 50 C40 40 60 40 60 50 C60 60 40 60 40 50 Z",
+                "M76 50 C76 40 92 40 92 50 C92 60 76 60 76 50 Z",
+            ],
+            &["M4 50 L96 50", "M50 16 L50 30", "M16 70 L16 84", "M84 70 L84 84"],
+        ),
         // Estilo: pluma
         (&["M92 6 C52 6 22 34 26 72 C66 78 94 48 92 6 Z"], &["M8 94 L34 64"]),
         // Configuración: controles deslizantes
@@ -653,6 +694,8 @@ struct ClaveFondo {
     banner: Option<std::rc::Rc<Pixmap>>,
     encuadre: u32,
     sombra: u32,
+    /// Relleno, tamaño y posición vertical de la imagen del banner.
+    relleno: (u8, u32, u32),
 }
 
 impl ClaveFondo {
@@ -670,6 +713,7 @@ impl ClaveFondo {
             escena: f.escena().to_string(),
             encuadre: if banner.is_some() { f.banner_encuadre.to_bits() } else { 0 },
             sombra: if banner.is_some() { f.banner_sombra.to_bits() } else { 0 },
+            relleno: if banner.is_some() { (f.banner_relleno, f.banner_zoom.to_bits(), f.banner_alto().to_bits()) } else { (0, 0, 0) },
             banner,
         }
     }
@@ -689,6 +733,7 @@ impl ClaveFondo {
             && self.escena == o.escena
             && self.encuadre == o.encuadre
             && self.sombra == o.sombra
+            && self.relleno == o.relleno
     }
 }
 

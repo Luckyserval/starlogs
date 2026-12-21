@@ -16,8 +16,6 @@ use std::sync::OnceLock;
 pub const MOVIL: bool = true;
 pub const PEGAR: &str = "mantén pulsado y elige «Pegar»";
 pub const PAQUETE: &str = "WarriorCatsSheetMaker.apk";
-/// Al entrar, si hay una versión nueva se baja sola y Android pide confirmar la instalación.
-pub const AUTO_INSTALAR: bool = true;
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 
@@ -324,7 +322,7 @@ pub fn instalar(nuevo: &Path) -> Result<bool, String> {
     match llamar_texto("instalar", "(Ljava/lang/String;)Ljava/lang/String;", &[&nuevo.to_string_lossy()])?.as_deref() {
         Some("") | None => Ok(false),
         Some("permiso") => Err(tr!(
-            "Android pide permiso: activa «Permitir de esta fuente» para Warrior Cats Sheet Maker y vuelve a tocar «Actualizar ahora»"
+            "Android pide permiso: activa «Permitir de esta fuente» para Starlogs y vuelve a tocar «Actualizar ahora»"
         )
         .into()),
         Some(m) => Err(tr!("No se pudo abrir el instalador: {}", m)),

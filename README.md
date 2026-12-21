@@ -1,7 +1,8 @@
-# Warrior Cats Sheet Maker
+# Starlogs - tu bitácora de rol
 
-Editor liviano de fichas de rol inspiradas en *Warrior Cats*, hecho en Rust. Crea fichas con estadísticas,
-habilidades, gustos, apariencia e historia, y las exporta como imagen o PDF, o como texto listo para Discord.
+La app que te acompaña en el rol de *Warrior Cats*, para Windows y Android. Crea las fichas de tus gatos
+(estadísticas, habilidades, gustos, apariencia e historia), arma su árbol genealógico, anota sus sucesos en una
+línea temporal y compártelos como imagen, PDF, texto para Discord o con un enlace.
 
 ![Ficha de ejemplo](docs/ficha.png)
 
@@ -49,7 +50,7 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
   si la app busca versiones nuevas sola, y tiene un apartado de **Contacto** con mi usuario de Discord y el servidor.
 - **Imagen PNG** y **PDF** exportan la ficha sin la historia. El PNG siempre pesa menos de 10 MB.
 - **Copiar imagen** la deja lista para pegar en Discord con Ctrl+V. En Android, **Compartir imagen** la envía a Discord
-  u otra app, y lo guardado queda en Descargas/Warrior Cats.
+  u otra app, y lo guardado queda en Descargas/Starlogs.
 - **Texto Discord** copia la ficha con formato, en mensajes de hasta 2000 caracteres.
 - **Historia** se divide sola en partes de hasta 2000 caracteres, cada una con su botón.
 - En Windows los datos se guardan en `%APPDATA%\WarriorCatsSheetMaker`. Borrar un personaje o una estadística pide confirmación: el borrado es permanente.

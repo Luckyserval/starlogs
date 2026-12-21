@@ -1,0 +1,434 @@
+//! Árbol genealógico: el lienzo donde se acomodan los recuadros en la app y la imagen que se
+//! descarga. Los dos salen de `dibujar`, así lo que se ve es lo que se guarda.
+
+use super::*;
+use crate::modelo::{ARBOL_ALTO, ARBOL_ANCHO, CAJA_ALTO, CAJA_ANCHO, Familiar};
+
+/// Lado de cada celda del papel sin fin: una huella por celda, siempre en el mismo lugar.
+const CELDA: f32 = 300.0;
+use std::collections::{HashMap, HashSet};
+
+/// Franja del título en la imagen descargada.
+const FRANJA: f32 = 100.0;
+/// Margen alrededor de los recuadros en la imagen descargada.
+const AIRE: f32 = 60.0;
+/// Lado más largo de la imagen descargada, en px.
+const MAX_PX: f32 = 7000.0;
+const CORAZON: &str = "M50 90 C18 66 6 48 8 32 C10 12 36 6 50 28 C64 6 90 12 92 32 C94 48 82 66 50 90 Z";
+const CARA: &str = "M18 12 L37 29 C45 26 55 26 63 29 L82 12 C88 32 87 46 85 56 C82 78 66 88 50 88 C34 88 18 78 15 56 C13 46 12 32 18 12 Z";
+
+/// La vista de partida del lienzo (que no tiene bordes), para las pruebas.
+#[cfg(test)]
+pub fn lienzo(f: &Ficha, fu: &mut Fuentes, ancho_px: u32) -> Option<Pixmap> {
+    vista(f, fu, [0.0, 0.0, ARBOL_ANCHO, ARBOL_ALTO], ancho_px as f32 / ARBOL_ANCHO, None)
+}
+
+/// Lo que sobra alrededor del recuadro suelto (`recuadro`), para la sombra.
+pub const BORDE_CAJA: f32 = 12.0;
+/// Grosor de las uniones, en unidades del lienzo.
+pub const GROSOR: f32 = 5.0;
+
+/// Un recuadro solo, para moverlo con el dedo sin redibujar el árbol: mide
+/// `CAJA_ANCHO + 2 * BORDE_CAJA` por `CAJA_ALTO + 2 * BORDE_CAJA` unidades.
+pub fn recuadro(f: &Ficha, fu: &mut Fuentes, id: u32, esc: f32) -> Option<Pixmap> {
+    let g = f.arbol.iter().find(|g| g.id == id)?;
+    let (w, h) = (CAJA_ANCHO + 2.0 * BORDE_CAJA, CAJA_ALTO + 2.0 * BORDE_CAJA);
+    let mut px = Pixmap::new((w * esc).round().max(1.0) as u32, (h * esc).round().max(1.0) as u32)?;
+    let c = colores(f);
+    {
+        let mut pm = px.as_mut();
+        let mut p = Pincel { pm: &mut pm, esc };
+        caja(&mut p, g, BORDE_CAJA, BORDE_CAJA, &c);
+    }
+    let mut pm = px.as_mut();
+    nombre(f, fu, &mut pm, esc, g, BORDE_CAJA + CAJA_ANCHO / 2.0, BORDE_CAJA + CAJA_ALTO, &c);
+    fu.aliviar();
+    Some(px)
+}
+
+/// Las uniones que tocan al gato `id`, como trazado SVG en unidades del lienzo (para la app,
+/// mientras se arrastra ese recuadro).
+pub fn trazos(f: &Ficha, id: u32) -> String {
+    let mut s = String::new();
+    for (ids, puntos) in uniones(f).lineas {
+        if ids.contains(&id) {
+            for (i, (x, y)) in puntos.iter().enumerate() {
+                s += &format!("{}{:.1} {:.1} ", if i == 0 { "M" } else { "L" }, x, y);
+            }
+        }
+    }
+    s
+}
+
+/// Color de las uniones.
+pub fn tinta(f: &Ficha) -> u32 {
+    let c = colores(f);
+    mezcla(c.t.medio, 0x000000, if c.noche { 0.0 } else { 0.35 })
+}
+
+/// Las líneas del árbol, cada una con los gatos que toca, y los corazones de las parejas.
+struct Uniones {
+    lineas: Vec<(Vec<u32>, Vec<(f32, f32)>)>,
+    corazones: Vec<([u32; 2], (f32, f32))>,
+}
+
+fn uniones(f: &Ficha) -> Uniones {
+    let por_id: HashMap<u32, &Familiar> = f.arbol.iter().map(|g| (g.id, g)).collect();
+    let mut u = Uniones { lineas: vec![], corazones: vec![] };
+    // Parejas: los dos padres de un mismo hijo, unidos por una línea.
+    let mut parejas = HashSet::new();
+    for g in &f.arbol {
+        if let (Some(a), Some(b)) = (g.padre.and_then(|i| por_id.get(&i)), g.madre.and_then(|i| por_id.get(&i))) {
+            parejas.insert((a.id, b.id));
+        }
+    }
+    let mut parejas: Vec<_> = parejas.into_iter().collect();
+    parejas.sort_unstable();
+    for &(a, b) in &parejas {
+        let (ga, gb) = (por_id[&a], por_id[&b]);
+        u.lineas.push((vec![a, b], vec![(ga.x, ga.y), (gb.x, gb.y)]));
+    }
+    // Cada hijo cuelga del medio de la línea de sus padres, o de su único padre o madre.
+    for g in &f.arbol {
+        let padres: Vec<&Familiar> = [g.padre, g.madre].into_iter().flatten().filter_map(|i| por_id.get(&i).copied()).collect();
+        let (sx, sy, abajo) = match padres[..] {
+            [a, b] => ((a.x + b.x) / 2.0, (a.y + b.y) / 2.0, a.y.max(b.y) + CAJA_ALTO / 2.0),
+            [a] => (a.x, a.y + CAJA_ALTO / 2.0, a.y + CAJA_ALTO / 2.0),
+            _ => continue,
+        };
+        let arriba = g.y - CAJA_ALTO / 2.0;
+        let barra = if arriba > abajo { (abajo + arriba) / 2.0 } else { (sy + arriba) / 2.0 };
+        let mut ids: Vec<u32> = padres.iter().map(|p| p.id).collect();
+        ids.push(g.id);
+        u.lineas.push((ids, vec![(sx, sy), (sx, barra), (g.x, barra), (g.x, arriba)]));
+    }
+    for &(a, b) in &parejas {
+        let (ga, gb) = (por_id[&a], por_id[&b]);
+        u.corazones.push(([a, b], ((ga.x + gb.x) / 2.0, (ga.y + gb.y) / 2.0)));
+    }
+    u
+}
+
+/// El nombre de un gato al pie de su recuadro; (x, abajo): centro y borde de abajo del recuadro.
+fn nombre(f: &Ficha, fu: &mut Fuentes, pm: &mut tiny_skia::PixmapMut, esc: f32, g: &Familiar, x: f32, abajo: f32, c: &Colores) {
+    let crema = tema::legible(mezcla(0xfdf5e0, c.t.acento, 0.08), mezcla(c.t.oscuro, c.t.medio, 0.5), 4.5);
+    let n = g.nombre.trim();
+    let n = if n.is_empty() { "—" } else { n };
+    let par = fu.ajustar(n, fu.buscar(&f.fuente_titulos), 25.0, 13.0, CAJA_ANCHO - 16.0);
+    let ancho = par.lineas.first().map_or(0.0, |l| l.ancho);
+    let y = abajo - 46.0;
+    fu.dibujar(pm, esc, &par, x - ancho / 2.0, y + (38.0 - par.alto()) / 2.0, rgb(crema));
+}
+
+/// Sólo el trozo `ventana` del lienzo (en unidades del lienzo), a `esc` píxeles por unidad:
+/// con la cámara cerca no hace falta dibujar todo el árbol a ese tamaño.
+/// `sin`: un gato que no se dibuja, ni sus uniones (el que se está arrastrando).
+pub fn vista(f: &Ficha, fu: &mut Fuentes, ventana: [f32; 4], esc: f32, sin: Option<u32>) -> Option<Pixmap> {
+    dibujar(f, fu, ventana, None, None, esc, sin)
+}
+
+/// Lo que ocupan los recuadros: `[x0, y0, x1, y1]`, o `None` si no hay gatos.
+fn ocupado(f: &Ficha) -> Option<[f32; 4]> {
+    let mut r: Option<[f32; 4]> = None;
+    for g in &f.arbol {
+        let (a, b, c, d) = (g.x - CAJA_ANCHO / 2.0, g.y - CAJA_ALTO / 2.0, g.x + CAJA_ANCHO / 2.0, g.y + CAJA_ALTO / 2.0);
+        r = Some(match r {
+            None => [a, b, c, d],
+            Some([x0, y0, x1, y1]) => [x0.min(a), y0.min(b), x1.max(c), y1.max(d)],
+        });
+    }
+    r
+}
+
+/// Lo que hay que mirar para ver a todos los gatos, con un margen: `[x, y, ancho, alto]`.
+/// Sin gatos, la vista de partida.
+pub fn encuadre(f: &Ficha) -> [f32; 4] {
+    let Some([x0, y0, x1, y1]) = ocupado(f) else { return [0.0, 0.0, ARBOL_ANCHO, ARBOL_ALTO] };
+    // Sin acercarse tanto que un gato solo llene la pantalla.
+    let (w, h) = ((x1 - x0 + 160.0).max(1200.0), (y1 - y0 + 160.0).max(750.0));
+    [(x0 + x1 - w) / 2.0, (y0 + y1 - h) / 2.0, w, h]
+}
+
+/// Sólo lo que ocupan los recuadros, con un margen y el título arriba, para descargar.
+pub fn imagen(f: &Ficha, fu: &mut Fuentes, titulo: &str) -> Option<Pixmap> {
+    let [x0, y0, x1, y1] = ocupado(f)?;
+    // Lo bastante ancho para que entre el título.
+    let ancho = (x1 - x0 + 2.0 * AIRE).max(620.0);
+    let x0 = (x0 + x1) / 2.0 - ancho / 2.0;
+    // La franja del título va encima de la región de los recuadros.
+    let hoja = [x0, y0 - AIRE - FRANJA, ancho, y1 - y0 + 2.0 * AIRE + FRANJA];
+    let esc = (2.0f32).min(MAX_PX / ancho.max(hoja[3]));
+    dibujar(f, fu, hoja, Some(hoja), Some(titulo), esc, None)
+}
+
+/// Dibuja la región `[x, y, ancho, alto]` del lienzo; con `titulo`, deja arriba una franja con él.
+/// `ventana`: el trozo del lienzo que sale en la imagen; `hoja`: dónde está el papel con su marco
+/// (la imagen descargada). Sin hoja, el papel sigue sin fin. En unidades del lienzo.
+fn dibujar(
+    f: &Ficha,
+    fu: &mut Fuentes,
+    [vx, vy, vw, vh]: [f32; 4],
+    hoja: Option<[f32; 4]>,
+    titulo: Option<&str>,
+    esc: f32,
+    sin: Option<u32>,
+) -> Option<Pixmap> {
+    let franja = if titulo.is_some() { FRANJA } else { 0.0 };
+    let mut px = Pixmap::new((vw * esc).round().max(1.0) as u32, (vh * esc).round().max(1.0) as u32)?;
+    let c = colores(f);
+    let t = c.t;
+    // De coordenadas del lienzo a las de esta imagen; (ox, oy) es la esquina del papel.
+    let en = |x: f32, y: f32| (x - vx, y - vy);
+    let marco = mezcla(t.medio, 0x000000, 0.3);
+    let tinta = rgb(tinta(f));
+    let fuera = |ids: &[u32]| sin.is_some_and(|s| ids.contains(&s));
+    let gatos: Vec<&Familiar> = f.arbol.iter().filter(|g| Some(g.id) != sin).collect();
+
+    {
+        let mut pm = px.as_mut();
+        let mut p = Pincel { pm: &mut pm, esc };
+        // Papel con huellas, como la ficha. Cada celda del lienzo lleva su huella en un lugar fijo,
+        // así un trozo dibujado aparte calza con el resto.
+        let [px, py, pw, ph] = hoja.unwrap_or([vx, vy, vw, vh]);
+        p.rellenar(&rect(px - vx, py - vy, pw, ph), rgb(c.papel));
+        let (c0, c1) = ((px / CELDA).floor() as i64, ((px + pw) / CELDA).floor() as i64);
+        let (f0, f1) = ((py / CELDA).floor() as i64, ((py + ph) / CELDA).floor() as i64);
+        // Muy de lejos las huellas no se distinguen: no vale la pena dibujarlas.
+        if (c1 - c0 + 1) * (f1 - f0 + 1) <= 2500 && 60.0 * esc >= 4.0 {
+            for cx in c0..=c1 {
+                for cy in f0..=f1 {
+                    let n = (cx as u32).wrapping_mul(73_856_093) ^ (cy as u32).wrapping_mul(19_349_663);
+                    let (x, y) = ((cx as f32 + 0.15 + azar(n) * 0.7) * CELDA, (cy as f32 + 0.15 + azar(n ^ 0x55) * 0.7) * CELDA);
+                    let dentro = hoja.is_none_or(|_| x > px + 40.0 && x < px + pw - 40.0 && y > py + 40.0 && y < py + ph - 40.0);
+                    if dentro {
+                        p.figura(HUELLA, &[], en(x, y), 60.0, azar(n ^ 0xaa) * 80.0 - 40.0, alfa(c.suave, 0.07));
+                    }
+                }
+            }
+        }
+        // La imagen descargada: viñeteado, marco y la raya bajo el título.
+        if let Some([hx, hy, w, h]) = hoja {
+            let (ox, oy) = en(hx, hy);
+            let papel = rect(ox, oy, w, h);
+            p.halo(ox + w / 2.0, oy + h / 2.0, w.max(h) * 0.6, t.luna, if c.noche { 0.08 } else { 0.2 });
+            let borde = if c.noche { 0x000000 } else { mezcla(c.papel, 0x24130a, 0.6) };
+            for ((ax, ay), (bx, by)) in [((0.0, 0.0), (140.0, 0.0)), ((w, 0.0), (w - 140.0, 0.0)), ((0.0, h), (0.0, h - 180.0)), ((0.0, 0.0), (0.0, 140.0))] {
+                p.degradado(&papel, (ox + ax, oy + ay), (ox + bx, oy + by), vec![parada(0.0, alfa(borde, 0.2)), parada(1.0, alfa(borde, 0.0))]);
+            }
+            p.linea(&rect(ox + 6.0, oy + 6.0, w - 12.0, h - 12.0), rgb(marco), 12.0);
+            p.linea(&placa(ox + 19.0, oy + 19.0, w - 38.0, h - 38.0, 22.0), rgb(t.acento), 2.2);
+            for (x, y) in [(19.0, 19.0), (w - 19.0, 19.0), (19.0, h - 19.0), (w - 19.0, h - 19.0)] {
+                p.rellenar(&estrella(ox + x, oy + y, 10.0), rgb(t.acento));
+            }
+            if titulo.is_some() {
+                p.rellenar(&rect(ox + 40.0, oy + franja - 14.0, w - 80.0, 2.5), alfa(t.acento, 0.8));
+            }
+        }
+
+        let u = uniones(f);
+        for (ids, puntos) in &u.lineas {
+            if !fuera(ids) {
+                p.linea(&segmentos(&puntos.iter().map(|&(x, y)| en(x, y)).collect::<Vec<_>>()), tinta, GROSOR);
+            }
+        }
+        for (ids, (x, y)) in &u.corazones {
+            if !fuera(ids) {
+                let (x, y) = en(*x, *y);
+                p.rellenar(&circulo(x, y, 19.0), rgb(c.papel));
+                p.figura(&[CORAZON], &[], (x, y), 30.0, 0.0, rgb(t.acento));
+            }
+        }
+
+        for g in &gatos {
+            let (x, y) = en(g.x - CAJA_ANCHO / 2.0, g.y - CAJA_ALTO / 2.0);
+            caja(&mut p, g, x, y, &c);
+        }
+    }
+
+    // Textos: los nombres y el título.
+    let mut pm = px.as_mut();
+    for g in &gatos {
+        let (x, abajo) = en(g.x, g.y + CAJA_ALTO / 2.0);
+        nombre(f, fu, &mut pm, esc, g, x, abajo, &c);
+    }
+    if let (Some(titulo), Some([hx, hy, w, _])) = (titulo, hoja) {
+        let (ox, oy) = en(hx, hy);
+        let par = fu.ajustar(titulo, fu.buscar(&f.fuente_nombre), 46.0, 22.0, w - 100.0);
+        let ancho = par.lineas.first().map_or(0.0, |l| l.ancho);
+        fu.dibujar(&mut pm, esc, &par, ox + (w - ancho) / 2.0, oy + (franja - par.alto()) / 2.0 + 4.0, rgb(c.fuerte));
+    }
+    fu.aliviar();
+    Some(px)
+}
+
+fn segmentos(puntos: &[(f32, f32)]) -> Path {
+    let mut pb = PathBuilder::new();
+    pb.move_to(puntos[0].0, puntos[0].1);
+    for q in &puntos[1..] {
+        pb.line_to(q.0, q.1);
+    }
+    pb.finish().unwrap_or_else(|| rect(puntos[0].0, puntos[0].1, 1.0, 1.0))
+}
+
+/// Recuadro de un gato: imagen, nombre (lo escribe `dibujar`) y su sexo en la esquina.
+fn caja(p: &mut Pincel, g: &Familiar, x: f32, y: f32, c: &Colores) {
+    let t = &c.t;
+    let (w, h) = (CAJA_ANCHO, CAJA_ALTO);
+    p.rellenar(&placa(x + 4.0, y + 7.0, w, h, 14.0), alfa(0x000000, 0.25));
+    let marco = placa(x, y, w, h, 14.0);
+    let fondo = vec![parada(0.0, rgb(mezcla(t.oscuro, t.medio, 0.25))), parada(1.0, rgb(mezcla(t.oscuro, 0x000000, 0.2)))];
+    p.degradado(&marco, (x, y), (x, y + h), fondo);
+
+    let (fx, fy, fl) = (x + 10.0, y + 10.0, w - 20.0);
+    let foto = placa(fx, fy, fl, fl, 10.0);
+    match &g.imagen {
+        Some(img) => {
+            // Llena el cuadro; si sobra alto, se queda con la parte de arriba (la cara).
+            let (iw, ih) = (img.pix.width() as f32, img.pix.height() as f32);
+            let k = (fl / iw).max(fl / ih);
+            let tr = Transform::from_translate(fx + (fl - iw * k) / 2.0, fy + (fl - ih * k) * 0.35).pre_scale(k, k);
+            let shader = Pattern::new((*img.pix).as_ref(), SpreadMode::Pad, FilterQuality::Bilinear, 1.0, tr);
+            let pi = Paint { shader, anti_alias: true, ..Default::default() };
+            let base = p.t();
+            p.pm.fill_path(&foto, &pi, FillRule::Winding, base, None);
+        }
+        None => {
+            p.degradado(&foto, (fx, fy), (fx, fy + fl), vec![parada(0.0, rgb(t.medio)), parada(1.0, rgb(t.oscuro))]);
+            let centro = (fx + fl / 2.0, fy + fl / 2.0 + 4.0);
+            p.halo(centro.0, centro.1, fl * 0.55, t.luna, 0.2);
+            p.figura(&[CARA], &[], centro, fl * 0.8, 0.0, rgb(mezcla(t.oscuro, 0x000000, 0.35)));
+        }
+    }
+    p.linea(&foto, rgb(t.acento), 2.5);
+    p.linea(&marco, rgb(mezcla(t.medio, 0x000000, 0.35)), 5.0);
+    p.linea(&placa(x + 3.5, y + 3.5, w - 7.0, h - 7.0, 12.0), rgb(t.acento), 2.0);
+
+    // Sexo: ♂ o ♀ dibujados (los caracteres no están en todas las fuentes).
+    let (bx, by) = (x + w - 24.0, y + 24.0);
+    p.rellenar(&circulo(bx, by, 18.0), rgb(t.oscuro));
+    p.linea(&circulo(bx, by, 18.0), rgb(t.acento), 2.5);
+    let tinta = rgb(mezcla(t.luna, 0xffffff, 0.3));
+    if g.macho {
+        let (cx, cy) = (bx - 3.0, by + 3.0);
+        p.linea(&circulo(cx, cy, 6.5), tinta, 2.6);
+        p.linea(&segmentos(&[(cx + 4.6, cy - 4.6), (bx + 9.0, by - 9.0)]), tinta, 2.6);
+        p.linea(&segmentos(&[(bx + 2.0, by - 9.0), (bx + 9.0, by - 9.0), (bx + 9.0, by - 2.0)]), tinta, 2.6);
+    } else {
+        let (cx, cy) = (bx, by - 4.0);
+        p.linea(&circulo(cx, cy, 6.5), tinta, 2.6);
+        p.linea(&segmentos(&[(cx, cy + 6.5), (cx, by + 12.0)]), tinta, 2.6);
+        p.linea(&segmentos(&[(cx - 5.0, by + 7.0), (cx + 5.0, by + 7.0)]), tinta, 2.6);
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::modelo::Imagen;
+
+    fn familia() -> Ficha {
+        let gato = |id, macho, x, y, padre, madre| Familiar { id, macho, x, y, padre, madre, nombre: format!("Gato {id}"), ..Default::default() };
+        let mut f = Ficha::default();
+        f.arbol = vec![
+            gato(1, true, 500.0, 200.0, None, None),
+            gato(2, false, 800.0, 200.0, None, None),
+            gato(3, true, 650.0, 600.0, Some(1), Some(2)),
+            Familiar { imagen: Imagen::desde_rgba(3, 5, vec![200; 60]).ok(), ..gato(4, false, 1000.0, 600.0, None, Some(2)) },
+        ];
+        f
+    }
+
+    #[test]
+    fn dibuja_el_lienzo_y_la_imagen() {
+        let mut fu = Fuentes::new();
+        let f = familia();
+        let l = lienzo(&f, &mut fu, 800).unwrap();
+        assert_eq!((l.width(), l.height()), (800, 500));
+        let i = imagen(&f, &mut fu, "Árbol genealógico").unwrap();
+        // 650 de ancho entre recuadros más los márgenes, a doble resolución.
+        assert_eq!(i.width(), ((1000.0 + CAJA_ANCHO / 2.0 - 500.0 + CAJA_ANCHO / 2.0 + 2.0 * AIRE) * 2.0f32).round() as u32);
+        // El centro del recuadro 3 (en la imagen) no es papel liso: está dibujado.
+        let papel = i.pixel(30, 30).unwrap();
+        let x = ((650.0 - (500.0 - CAJA_ANCHO / 2.0 - AIRE)) * 2.0) as u32;
+        let y = ((600.0 - (200.0 - CAJA_ALTO / 2.0 - AIRE) + FRANJA) * 2.0) as u32;
+        assert_ne!(i.pixel(x, y).unwrap(), papel);
+        assert!(imagen(&Ficha::default(), &mut fu, "x").is_none());
+    }
+
+    #[test]
+    fn la_vista_es_un_trozo_del_lienzo() {
+        let mut fu = Fuentes::new();
+        let f = familia();
+        let l = lienzo(&f, &mut fu, 800).unwrap();
+        // Un trozo que corta recuadros, líneas y el corazón, y sigue más allá de la vista de partida.
+        let v = vista(&f, &mut fu, [600.0, 150.0, 1100.0, 600.0], 0.5, None).unwrap();
+        assert_eq!((v.width(), v.height()), (550, 300));
+        let mut distintos = 0;
+        for y in (0..300).step_by(3) {
+            for x in (0..550).step_by(3) {
+                let a = v.pixel(x, y).unwrap();
+                match l.pixel(300 + x, 75 + y).filter(|_| 300 + x < l.width()) {
+                    Some(b) => {
+                        let d = [a.red().abs_diff(b.red()), a.green().abs_diff(b.green()), a.blue().abs_diff(b.blue())];
+                        distintos += (d.into_iter().max().unwrap() > 3) as u32;
+                    }
+                    // El papel no se termina.
+                    None => assert_eq!(a.alpha(), 255),
+                }
+            }
+        }
+        assert!(distintos < 20, "{distintos} píxeles distintos");
+    }
+
+    #[test]
+    fn el_recuadro_suelto_calza_con_el_lienzo() {
+        let mut fu = Fuentes::new();
+        let f = familia();
+        // El gato 3 suelto, dibujado aparte, es igual a su lugar en el lienzo entero.
+        let l = lienzo(&f, &mut fu, 1600).unwrap();
+        let r = recuadro(&f, &mut fu, 3, 1.0).unwrap();
+        assert_eq!((r.width(), r.height()), ((CAJA_ANCHO + 2.0 * BORDE_CAJA) as u32, (CAJA_ALTO + 2.0 * BORDE_CAJA) as u32));
+        let (x0, y0) = ((650.0 - CAJA_ANCHO / 2.0 - BORDE_CAJA) as u32, (600.0 - CAJA_ALTO / 2.0 - BORDE_CAJA) as u32);
+        for (x, y) in [(40, 40), (100, 120), (90, 200), (150, 40)] {
+            let (a, b) = (r.pixel(x, y).unwrap(), l.pixel(x0 + x, y0 + y).unwrap());
+            assert!(a.red().abs_diff(b.red()) < 4 && a.green().abs_diff(b.green()) < 4, "({x}, {y})");
+        }
+        // Sin él, ese lugar queda en papel; sus uniones también se van, pero no las de otros.
+        let v = vista(&f, &mut fu, [0.0, 0.0, ARBOL_ANCHO, ARBOL_ALTO], 1.0, Some(3)).unwrap();
+        assert_ne!(v.pixel(650, 600).unwrap(), l.pixel(650, 600).unwrap());
+        assert!(recuadro(&f, &mut fu, 99, 1.0).is_none());
+        // El 3 toca la línea de la pareja 1-2 sólo por su colgante; el 4 cuelga sólo de la madre.
+        let t = trazos(&f, 3);
+        assert_eq!(t.matches('M').count(), 1);
+        assert_eq!(trazos(&f, 2).matches('M').count(), 3);
+        assert!(trazos(&f, 99).is_empty());
+    }
+
+    #[test]
+    fn el_encuadre_abarca_a_todos() {
+        let mut f = familia();
+        let [x, y, w, h] = encuadre(&f);
+        for g in &f.arbol {
+            assert!(g.x - CAJA_ANCHO / 2.0 >= x && g.x + CAJA_ANCHO / 2.0 <= x + w && g.y - CAJA_ALTO / 2.0 >= y && g.y + CAJA_ALTO / 2.0 <= y + h);
+        }
+        // Un gato lejos, en negativo: el encuadre lo sigue, y la imagen se recorta a los gatos.
+        f.arbol[0].x = -3000.0;
+        let [x, _, w, _] = encuadre(&f);
+        assert!(x < -3000.0 - CAJA_ANCHO / 2.0 && x + w > 1000.0);
+        let mut fu = Fuentes::new();
+        let i = imagen(&f, &mut fu, "x").unwrap();
+        let ancho = (1000.0 + CAJA_ANCHO / 2.0) - (-3000.0 - CAJA_ANCHO / 2.0) + 2.0 * AIRE;
+        assert_eq!(i.width(), (ancho * (MAX_PX / ancho).min(2.0)).round() as u32);
+        assert_eq!(encuadre(&Ficha::default()), [0.0, 0.0, ARBOL_ANCHO, ARBOL_ALTO]);
+    }
+
+    #[test]
+    fn un_arbol_enorme_no_pasa_del_maximo() {
+        let mut fu = Fuentes::new();
+        let mut f = familia();
+        f.arbol[0].x = 0.0;
+        f.arbol[3].x = 1e6; // fuera del lienzo: igual no se dispara la imagen
+        let i = imagen(&f, &mut fu, "x").unwrap();
+        assert!(i.width() as f32 <= MAX_PX + 1.0 && i.height() as f32 <= MAX_PX + 1.0);
+    }
+}
