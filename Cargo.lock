@@ -4637,7 +4637,7 @@ dependencies = [
 
 [[package]]
 name = "warrior-cats-sheet-maker"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "arboard",
  "base64",

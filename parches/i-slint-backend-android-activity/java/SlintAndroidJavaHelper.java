@@ -35,6 +35,8 @@ import android.view.WindowInsetsController;
 import android.view.WindowMetrics;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.ExtractedText;
+import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
@@ -148,6 +150,11 @@ class SlintInputView extends View {
     // send back a text older than the one in the editor; replacing the editor with it dropped
     // the composing span and the keyboard then inserted the whole word again on each key.
     private final java.util.ArrayDeque<String> mSentTexts = new java.util.ArrayDeque<>();
+    // Warrior Cats Sheet Maker: Samsung Keyboard keeps its own copy of the text and follows it
+    // through getExtractedText() with GET_EXTRACTED_TEXT_MONITOR and through updateSelection()
+    // after every edit, as TextView does. Without them its copy drifts and it re-inserts the word.
+    private ExtractedTextRequest mExtractRequest;
+    private BaseInputConnection mConnection;
 
     private InputHandle mCursorHandle;
     private InputHandle mLeftHandle;
@@ -193,6 +200,7 @@ class SlintInputView extends View {
                 mSentTexts.removeFirst();
             }
             SlintAndroidJavaHelper.updateText(mText, mCursorPosition, mAnchorPosition, composingStart, composingEnd);
+            notifyIme(composingStart, composingEnd);
         }
 
         public void updateSelection() {
@@ -214,9 +222,35 @@ class SlintInputView extends View {
                 mAnchorPosition = anchorPosition;
                 SlintAndroidJavaHelper.updateSelection(cursorPosition, anchorPosition);
             }
-            getContext().getSystemService(InputMethodManager.class).updateSelection(SlintInputView.this,
-                    cursorPosition, anchorPosition, composingStart, composingEnd);
+            notifyIme(composingStart, composingEnd);
         }
+    }
+
+    // Tells the input method where the selection and the word being composed are now, like
+    // TextView does after every change.
+    private void notifyIme(int composingStart, int composingEnd) {
+        if (composingStart == composingEnd) {
+            composingStart = -1;
+            composingEnd = -1;
+        }
+        InputMethodManager imm = getContext().getSystemService(InputMethodManager.class);
+        imm.updateSelection(this, Selection.getSelectionStart(mEditable), Selection.getSelectionEnd(mEditable),
+                composingStart, composingEnd);
+        if (mExtractRequest != null) {
+            imm.updateExtractedText(this, mExtractRequest.token, extractedText());
+        }
+    }
+
+    private ExtractedText extractedText() {
+        ExtractedText et = new ExtractedText();
+        et.text = mEditable.toString();
+        et.startOffset = 0;
+        et.partialStartOffset = -1;
+        et.partialEndOffset = -1;
+        et.selectionStart = Selection.getSelectionStart(mEditable);
+        et.selectionEnd = Selection.getSelectionEnd(mEditable);
+        et.flags = (mInputType & EditorInfo.TYPE_TEXT_FLAG_MULTI_LINE) != 0 ? 0 : ExtractedText.FLAG_SINGLE_LINE;
+        return et;
     }
 
     public SlintInputView(Context context) {
@@ -237,10 +271,17 @@ class SlintInputView extends View {
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI;
         outAttrs.initialSelStart = mCursorPosition;
         outAttrs.initialSelEnd = mAnchorPosition;
-        return new BaseInputConnection(this, true) {
+        mExtractRequest = null;
+        mConnection = new BaseInputConnection(this, true) {
             @Override
             public Editable getEditable() {
                 return mEditable;
+            }
+
+            @Override
+            public ExtractedText getExtractedText(ExtractedTextRequest request, int flags) {
+                mExtractRequest = (flags & GET_EXTRACTED_TEXT_MONITOR) != 0 ? request : null;
+                return extractedText();
             }
 
             @Override
@@ -271,6 +312,7 @@ class SlintInputView extends View {
                 return result;
             }
         };
+        return mConnection;
     }
 
     public void setText(String text, int cursorPosition, int anchorPosition, int preeditStart, int preeditEnd,
@@ -308,6 +350,11 @@ class SlintInputView extends View {
             try {
                 if (textChanged) {
                     mEditable.replace(0, mEditable.length(), text);
+                    // replace() drops the composing span; put back the word Slint still composes,
+                    // or the keyboard inserts it again instead of replacing it.
+                    if (preeditStart != preeditEnd && mConnection != null && preeditEnd <= text.length()) {
+                        mConnection.setComposingRegion(preeditStart, preeditEnd);
+                    }
                 }
                 if (Selection.getSelectionStart(mEditable) != cursorPosition
                         || Selection.getSelectionEnd(mEditable) != anchorPosition) {
@@ -317,8 +364,7 @@ class SlintInputView extends View {
                 mInBatch -= 1;
                 mPending = false;
             }
-            getContext().getSystemService(InputMethodManager.class)
-                    .updateSelection(this, cursorPosition, anchorPosition, preeditStart, preeditEnd);
+            notifyIme(preeditStart, preeditEnd);
         }
     }
 
