@@ -542,6 +542,18 @@ component Recortador inherits Rectangle {
     }
 }
 
+// Dibujada: ★ y ☆ no están en la fuente de todos los celulares.
+component Estrella inherits Path {
+    in property <bool> llena: true;
+    in property <brush> tinta;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: "M12 1.8 L14.9 8.4 L22 9.1 L16.6 13.9 L18.2 21 L12 17.3 L5.8 21 L7.4 13.9 L2 9.1 L9.1 8.4 Z";
+    fill: llena ? tinta : transparent;
+    stroke: tinta;
+    stroke-width: llena ? 0px : 1.6px;
+}
+
 // ───────────── Páginas del formulario ─────────────
 
 component PagIdentidad inherits VerticalLayout {
@@ -616,7 +628,7 @@ component PagStats inherits VerticalLayout {
                 accessible-label: s.nombre + " " + (e + 1);
                 accessible-action-default => { self.clicked(); }
                 clicked => { Datos.stat-valor(n, e + 1); }
-                Text { text: e < s.valor ? "★" : "☆"; color: e < s.valor ? Tono.acento : Tono.suave; font-size: 23px; font-family: "Segoe UI Symbol"; }
+                Estrella { x: 3px; width: 21px; height: 21px; llena: e < s.valor; tinta: e < s.valor ? Tono.acento : Tono.suave; }
             }
         }
         Boton { text: "×"; activo: Datos.stats.length > 1; clicked => { Datos.stat-quitar(n); } }
@@ -764,7 +776,7 @@ component PagHistoria inherits VerticalLayout {
                 Text { text: @tr("Parte {} de {} · {} / 2000", n + 1, Datos.partes-historia.length, p.largo); color: Tono.texto; font-size: 13px; }
                 Text { text: p.inicio; color: Tono.suave; font-size: 11px; overflow: elide; min-width: 0; }
             }
-            Boton { text: p.copiada ? @tr("✓ Copiada") : @tr("Copiar"); principal: !p.copiada; clicked => { Datos.copiar-historia(n); } }
+            Boton { text: p.copiada ? @tr("Copiada") : @tr("Copiar"); principal: !p.copiada; clicked => { Datos.copiar-historia(n); } }
         }
     }
     Area { minimo: 380px; pista: @tr("Nació durante la peor estación sin hojas…"); text <=> Datos.historia; editado => { Datos.cambio-historia(); } }
@@ -877,14 +889,24 @@ component GrillaBanners inherits Rectangle {
             border-width: b.elegido ? 2.5px : 1px;
             border-color: b.elegido || tb.has-hover ? Tono.acento : Tono.borde;
         }
-        Text {
+        HorizontalLayout {
             y: 53px;
             width: 100%;
-            text: b.nombre + (b.del-clan ? " ★" : "");
-            color: b.elegido ? Tono.rotulo : Tono.suave;
-            font-size: 11px;
-            horizontal-alignment: center;
-            overflow: elide;
+            height: 16px;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: b.nombre;
+                color: b.elegido ? Tono.rotulo : Tono.suave;
+                font-size: 11px;
+                vertical-alignment: center;
+                overflow: elide;
+                min-width: 0;
+            }
+            if b.del-clan: Rectangle {
+                width: 9px;
+                Estrella { y: (parent.height - 9px) / 2; width: 9px; height: 9px; tinta: b.elegido ? Tono.rotulo : Tono.suave; }
+            }
         }
         tb := TouchArea { mouse-cursor: pointer; clicked => { Datos.elegir-banner(n); } }
     }
@@ -1321,6 +1343,7 @@ export component App inherits Window {
                 OpcionMenu { text: @tr("Guardar imagen PNG"); clicked => { root.ver-menu = false; Datos.exportar-png(); } }
                 OpcionMenu { text: @tr("Guardar PDF"); clicked => { root.ver-menu = false; Datos.exportar-pdf(); } }
                 OpcionMenu { text: @tr("Texto para Discord"); clicked => { root.ver-menu = false; Datos.discord(); } }
+                OpcionMenu { text: @tr("Buscar actualizaciones"); clicked => { root.ver-menu = false; Datos.buscar-version(); } }
             }
         }
     }

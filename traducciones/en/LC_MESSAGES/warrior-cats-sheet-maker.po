@@ -188,8 +188,8 @@ msgstr "It isn't included in the image or the PDF. It splits itself into message
 msgid "Parte {} de {} · {} / 2000"
 msgstr "Part {} of {} · {} / 2000"
 
-msgid "✓ Copiada"
-msgstr "✓ Copied"
+msgid "Copiada"
+msgstr "Copied"
 
 msgid "Copiar"
 msgstr "Copy"
@@ -883,3 +883,6 @@ msgstr "Chartreux"
 
 msgid "-- Razas grandes --"
 msgstr "-- Large breeds --"
+
+msgid "Buscar actualizaciones"
+msgstr "Check for updates"

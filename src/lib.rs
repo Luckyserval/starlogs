@@ -349,19 +349,23 @@ impl Ctx {
 
     /// Redibuja las capas y la vista previa.
     fn redibujar(&self) {
-        {
+        // Sin ancho todavía no se ve la ficha (en el celular, hasta abrir «Ver ficha»),
+        // pero las miniaturas de Estilo tienen que seguir al día igual.
+        let hay_vista = {
             let mut e = self.e.borrow_mut();
             let Estado { ficha, fuentes, capas, ancho_px, .. } = &mut *e;
-            if *ancho_px == 0 {
-                return;
+            if *ancho_px != 0 {
+                *capas = None; // se libera antes de reservar las nuevas
+                *capas = Capas::new(ficha, fuentes, *ancho_px);
             }
-            *capas = None; // se libera antes de reservar las nuevas
-            *capas = Capas::new(ficha, fuentes, *ancho_px);
-        }
-        self.recomponer();
-        if let Some(c) = &self.e.borrow().capas {
-            let [.., w, h] = c.retrato;
-            self.app().global::<Datos>().set_retrato_marco(w / h);
+            *ancho_px != 0
+        };
+        if hay_vista {
+            self.recomponer();
+            if let Some(c) = &self.e.borrow().capas {
+                let [.., w, h] = c.retrato;
+                self.app().global::<Datos>().set_retrato_marco(w / h);
+            }
         }
         // Las miniaturas sólo hacen falta con la pestaña Estilo abierta.
         if self.app().get_pagina() == PAG_ESTILO {
