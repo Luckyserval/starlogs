@@ -22,6 +22,9 @@ export global Datos {
     in property <image> retrato-vista;
     in property <float> retrato-marco: 0.75;
     in-out property <float> retrato-zoom: 100;
+    // En el celular el recorte se hace en un panel aparte: dentro de la página que se desplaza,
+    // el desplazamiento se queda con los arrastres.
+    in-out property <bool> recortando;
     in-out property <float> retrato-x: 50;
     in-out property <float> retrato-y: 35;
     callback centrar-retrato();
@@ -484,7 +487,8 @@ component Pestana inherits Rectangle {
     tp := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-/// La imagen entera con el recuadro de lo que se ve en la ficha; se arrastra para mover el recorte.
+/// La imagen entera con el recuadro de lo que se ve en la ficha: se arrastra para mover el recorte
+/// y se tira de sus esquinas para cambiar el tamaño.
 component Recortador inherits Rectangle {
     // Proporciones de la imagen y del marco, y fracción visible de la imagen en cada eje.
     property <float> img: Datos.retrato-vista.width / max(1, Datos.retrato-vista.height);
@@ -504,7 +508,33 @@ component Recortador inherits Rectangle {
     property <length> rh: dh * vh;
     property <float> x0;
     property <float> y0;
-    height: 220px;
+    // Esquina que queda fija mientras se tira de la opuesta.
+    property <length> ax;
+    property <length> ay;
+    property <length> pedido;
+    property <length> lado: Datos.movil ? 18px : 12px;
+    property <length> toque: Datos.movil ? 40px : 22px;
+
+    function anclar(der: bool, abajo: bool) {
+        root.ax = der ? root.rx : root.rx + root.rw;
+        root.ay = abajo ? root.ry : root.ry + root.rh;
+    }
+
+    // Lleva la esquina arrastrada a (px, py), sin deformar el recuadro.
+    function estirar(der: bool, abajo: bool, px: length, py: length) {
+        root.pedido = max(abs(px - root.ax), abs(py - root.ay) * root.rw / max(1px, root.rh), 1px);
+        Datos.retrato-zoom = clamp(100 * (root.a >= 1 ? 1 : root.a) * root.dw / root.pedido, 30, 500);
+        if (abs(1 - root.vw) > 0.001) {
+            Datos.retrato-x = clamp(((der ? root.ax : root.ax - root.rw) - root.ox) / (root.dw * (1 - root.vw)) * 100, 0, 100);
+        }
+        if (abs(1 - root.vh) > 0.001) {
+            Datos.retrato-y = clamp(((abajo ? root.ay : root.ay - root.rh) - root.oy) / (root.dh * (1 - root.vh)) * 100, 0, 100);
+        }
+        Datos.cambio();
+    }
+
+    preferred-height: 220px;
+    min-height: 160px;
     border-radius: 6px;
     background: Tono.tarjeta;
     clip: true;
@@ -533,11 +563,33 @@ component Recortador inherits Rectangle {
             }
             Datos.cambio();
         }
-        scroll-event(e) => {
-            // Cuanto más gira la rueda, más acerca (una muesca ≈ 10-25 %).
-            Datos.retrato-zoom = clamp(Datos.retrato-zoom * pow(1.002, clamp(e.delta-y / 1px, -300, 300)), 30, 500);
-            Datos.cambio();
-            accept
+    }
+    // Las cuatro esquinas: 0 arriba izq., 1 arriba der., 2 abajo izq., 3 abajo der.
+    for i in 4: h := Rectangle {
+        property <bool> der: mod(i, 2) == 1;
+        property <bool> abajo: i >= 2;
+        x: (der ? root.rx + root.rw : root.rx) - root.toque / 2;
+        y: (abajo ? root.ry + root.rh : root.ry) - root.toque / 2;
+        width: root.toque;
+        height: root.toque;
+        Rectangle {
+            width: root.lado;
+            height: root.lado;
+            border-radius: 2px;
+            background: Tono.acento;
+            border-width: 1px;
+            border-color: #00000080;
+        }
+        TouchArea {
+            mouse-cursor: (h.der == h.abajo) ? MouseCursor.nwse-resize : MouseCursor.nesw-resize;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) {
+                    root.anclar(h.der, h.abajo);
+                }
+            }
+            moved => {
+                root.estirar(h.der, h.abajo, h.x + self.mouse-x, h.y + self.mouse-y);
+            }
         }
     }
 }
@@ -579,7 +631,8 @@ component PagIdentidad inherits VerticalLayout {
         if Datos.tiene-retrato: Boton { text: @tr("Quitar"); clicked => { Datos.quitar-retrato(); } }
         if Datos.tiene-retrato: Boton { text: @tr("Restablecer encuadre"); clicked => { Datos.centrar-retrato(); } }
     }
-    if Datos.tiene-retrato: Recortador { }
+    if Datos.tiene-retrato && !Datos.movil: Recortador { }
+    if Datos.tiene-retrato && Datos.movil: Boton { text: @tr("Recortar retrato…"); principal: true; clicked => { Datos.recortando = true; } }
     if Datos.tiene-retrato: Rotulo { text: @tr("Tamaño: {} %", round(Datos.retrato-zoom)); }
     if Datos.tiene-retrato: Deslizador { minimum: 30; maximum: 500; value <=> Datos.retrato-zoom; changed-by-user => { Datos.cambio(); } }
     if Datos.tiene-retrato: Rotulo { text: @tr("Horizontal"); }
@@ -587,8 +640,7 @@ component PagIdentidad inherits VerticalLayout {
     if Datos.tiene-retrato: Rotulo { text: @tr("Vertical"); }
     if Datos.tiene-retrato: Deslizador { minimum: 0; maximum: 100; value <=> Datos.retrato-y; changed-by-user => { Datos.cambio(); } }
     if Datos.tiene-retrato: Ayuda {
-        text: Datos.movil ? @tr("Arrastra el recuadro con el dedo para elegir qué parte se ve y usa «Tamaño» para acercar o alejar.")
-            : @tr("Arrastra el recuadro para elegir qué parte se ve y usa la rueda del ratón o «Tamaño» para acercar o alejar.");
+        text: @tr("Arrastra el recuadro para elegir qué parte se ve y tira de sus esquinas para agrandarlo o achicarlo.");
     }
 }
 
@@ -656,10 +708,10 @@ component PagPersonajes inherits VerticalLayout {
         spacing: 8px;
         alignment: start;
         Boton { text: @tr("+ Nuevo"); principal: true; clicked => { Datos.nuevo(); } }
-        Boton { text: @tr("Importar ficha…"); clicked => { Datos.importar-ficha(); } }
-        Boton { text: @tr("Guardar copia…"); clicked => { Datos.exportar-ficha(); } }
+        Boton { text: @tr("Importar personaje…"); clicked => { Datos.importar-ficha(); } }
+        Boton { text: @tr("Exportar personaje…"); clicked => { Datos.exportar-ficha(); } }
     }
-    Ayuda { text: @tr("Todo se guarda solo mientras escribes. «Guardar copia» crea un archivo para compartir o respaldar."); }
+    Ayuda { text: @tr("Todo se guarda solo mientras escribes. «Exportar personaje» crea un archivo .warriors para compartir o respaldar, y «Importar personaje» lo abre en cualquier dispositivo."); }
     for p in Datos.personajes: Rectangle {
         height: 60px;
         border-radius: 8px;
@@ -1157,12 +1209,13 @@ export component App inherits Window {
                 if (e.text == "n") { Datos.nuevo(); return accept; }
                 if (e.text == "e") { Datos.exportar-png(); return accept; }
             }
-            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-confirmar = false; root.ver-menu = false; return accept; }
+            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-confirmar = false; Datos.recortando = false; root.ver-menu = false; return accept; }
             // «Atrás» de Android: cierra lo que esté abierto antes de salir de la app.
             if (e.text == Key.Back) {
-                if (Datos.ver-discord || Datos.ver-confirmar || root.ver-menu) {
+                if (Datos.ver-discord || Datos.ver-confirmar || Datos.recortando || root.ver-menu) {
                     Datos.ver-discord = false;
                     Datos.ver-confirmar = false;
+                    Datos.recortando = false;
                     root.ver-menu = false;
                     return accept;
                 }
@@ -1322,6 +1375,26 @@ export component App inherits Window {
         }
     }
 
+    // Recorte del retrato en el celular, a pantalla completa.
+    if Datos.recortando && Datos.tiene-retrato: Rectangle {
+        background: Tono.fondo;
+        TouchArea { }
+        VerticalLayout {
+            padding: 14px;
+            padding-top: root.safe-area-insets.top + 14px;
+            padding-bottom: root.safe-area-insets.bottom + 14px;
+            spacing: 10px;
+            Seccion { text: @tr("Retrato"); }
+            Recortador { vertical-stretch: 1; }
+            Rotulo { text: @tr("Tamaño: {} %", round(Datos.retrato-zoom)); }
+            Ayuda { text: @tr("Arrastra el recuadro para elegir qué parte se ve y tira de sus esquinas para agrandarlo o achicarlo."); }
+            HorizontalLayout {
+                spacing: 8px;
+                Boton { text: @tr("Restablecer encuadre"); clicked => { Datos.centrar-retrato(); } }
+                Boton { text: @tr("Listo"); principal: true; horizontal-stretch: 1; clicked => { Datos.recortando = false; } }
+            }
+        }
+    }
     if root.ver-menu: Rectangle {
         background: #00000060;
         TouchArea { clicked => { root.ver-menu = false; } }

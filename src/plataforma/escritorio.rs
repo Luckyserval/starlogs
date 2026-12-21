@@ -42,7 +42,7 @@ pub fn elegir(app: &App, p: Pedido, listo: impl FnOnce(Vec<Archivo>) + 'static) 
     let nombre = match p {
         Pedido::Imagen | Pedido::Imagenes => tr!("Imágenes"),
         Pedido::Fuente => tr!("Tipografías"),
-        Pedido::Ficha => tr!("Ficha"),
+        Pedido::Ficha => tr!("Personaje"),
     };
     let d = dialogo(app).add_filter(nombre, p.extensiones());
     let rutas = if p == Pedido::Imagenes { d.pick_files().unwrap_or_default() } else { d.pick_file().into_iter().collect() };

@@ -56,11 +56,8 @@ msgstr "Horizontal"
 msgid "Vertical"
 msgstr "Vertical"
 
-msgid "Arrastra el recuadro con el dedo para elegir qué parte se ve y usa «Tamaño» para acercar o alejar."
-msgstr "Drag the frame with your finger to choose which part is shown, and use “Size” to zoom in or out."
-
-msgid "Arrastra el recuadro para elegir qué parte se ve y usa la rueda del ratón o «Tamaño» para acercar o alejar."
-msgstr "Drag the frame to choose which part is shown, and use the mouse wheel or “Size” to zoom in or out."
+msgid "Arrastra el recuadro para elegir qué parte se ve y tira de sus esquinas para agrandarlo o achicarlo."
+msgstr "Drag the frame to choose which part is shown, and pull its corners to make it bigger or smaller."
 
 msgid "4 · Estadísticas"
 msgstr "4 · Stats"
@@ -104,14 +101,14 @@ msgstr "My characters"
 msgid "+ Nuevo"
 msgstr "+ New"
 
-msgid "Importar ficha…"
-msgstr "Import sheet…"
+msgid "Importar personaje…"
+msgstr "Import character…"
 
-msgid "Guardar copia…"
-msgstr "Save a copy…"
+msgid "Exportar personaje…"
+msgstr "Export character…"
 
-msgid "Todo se guarda solo mientras escribes. «Guardar copia» crea un archivo para compartir o respaldar."
-msgstr "Everything is saved automatically as you type. “Save a copy” creates a file to share or back up."
+msgid "Todo se guarda solo mientras escribes. «Exportar personaje» crea un archivo .warriors para compartir o respaldar, y «Importar personaje» lo abre en cualquier dispositivo."
+msgstr "Everything is saved automatically as you type. “Export character” creates a .warriors file to share or back up, and “Import character” opens it on any device."
 
 msgid "Duplicar"
 msgstr "Duplicate"
@@ -527,8 +524,8 @@ msgstr "paste it with Ctrl+V"
 msgid "mantén pulsado y elige «Pegar»"
 msgstr "long-press and choose “Paste”"
 
-msgid "Ficha"
-msgstr "Sheet"
+msgid "Personaje"
+msgstr "Character"
 
 msgid "Guardada en {} ({} MB)"
 msgstr "Saved to {} ({} MB)"
@@ -886,3 +883,9 @@ msgstr "-- Large breeds --"
 
 msgid "Buscar actualizaciones"
 msgstr "Check for updates"
+
+msgid "Recortar retrato…"
+msgstr "Crop portrait…"
+
+msgid "Listo"
+msgstr "Done"

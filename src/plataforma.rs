@@ -31,7 +31,7 @@ impl Pedido {
         match self {
             Pedido::Imagen | Pedido::Imagenes => &["png", "jpg", "jpeg", "webp", "gif", "bmp"],
             Pedido::Fuente => &["ttf", "otf"],
-            Pedido::Ficha => &["ficha"],
+            Pedido::Ficha => &["warriors", "ficha"],
         }
     }
 }

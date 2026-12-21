@@ -971,7 +971,7 @@ fn conectar(c: &C) {
         c.aviso(Ok(tr!("Personaje borrado").into()));
     });
     al!(d, c, on_importar_ficha, move || c.importar_ficha());
-    al!(d, c, on_exportar_ficha, move || c.exportar("ficha", |f, _| f.a_json()));
+    al!(d, c, on_exportar_ficha, move || c.exportar("warriors", |f, _| f.a_json()));
     al!(d, c, on_guardar, move || {
         c.guardar();
     });

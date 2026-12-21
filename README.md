@@ -34,7 +34,7 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
 
 ## Qué hace
 
-- **Personajes** guarda a todos tus personajes solo, mientras escribes. «Guardar copia» crea un archivo `.ficha`
+- **Personajes** guarda a todos tus personajes solo, mientras escribes. «Exportar personaje» crea un archivo `.warriors`
   con todo adentro, incluidas las imágenes, para compartir o respaldar.
 - **Importar sticker** agrega imágenes a la ficha y las recuerda en «Mis stickers».
 - **Estilo** cambia el banner (un paisaje por clan o una imagen propia) y los colores de la ficha con una rueda
@@ -48,7 +48,7 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
 - **Historia** se divide sola en partes de hasta 2000 caracteres, cada una con su botón.
 - En Windows los datos se guardan en `%APPDATA%\WarriorCatsSheetMaker`. Los personajes borrados quedan en la carpeta `papelera`.
 
-Atajos: Ctrl+N nuevo, Ctrl+O importar ficha, Ctrl+S guardar ya, Ctrl+E exportar PNG, Ctrl+V pegar un sticker
+Atajos: Ctrl+N nuevo, Ctrl+O importar personaje, Ctrl+S guardar ya, Ctrl+E exportar PNG, Ctrl+V pegar un sticker
 (con la ficha tocada), Supr borrar la imagen seleccionada.
 
 ## Banners
@@ -84,7 +84,7 @@ fuera del repositorio la primera vez.
 | `src/texto.rs` | Tipografías, cortes de línea y emojis |
 | `src/exportar.rs` | PNG, PDF y texto de Discord |
 | `src/tema.rs` | Colores, emblemas, rangos y razas |
-| `src/modelo.rs` | Datos y archivo `.ficha` |
+| `src/modelo.rs` | Datos y archivo `.warriors` |
 | `src/almacen.rs` | Personajes, stickers y ajustes guardados |
 | `src/ventana.rs` | Temas de la ventana |
 
