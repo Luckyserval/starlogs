@@ -43,7 +43,7 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
   de color; «Volver todos a los del clan» deshace los cambios.
 - **Configuración** cambia el idioma (español o inglés), el color de la app (Bosque, Océano, Arena, Ciruela,
   Medianoche o Pizarra), el acabado de la ventana (mate, cristal, neutro o contraste alto), el modo claro u oscuro,
-  y si la app busca versiones nuevas sola.
+  si la app busca versiones nuevas sola, y tiene un apartado de **Contacto** con mi usuario de Discord y el servidor.
 - **Imagen PNG** y **PDF** exportan la ficha sin la historia. El PNG siempre pesa menos de 10 MB.
 - **Copiar imagen** la deja lista para pegar en Discord con Ctrl+V. En Android, **Compartir imagen** la envía a Discord
   u otra app, y lo guardado queda en Descargas/Warrior Cats.

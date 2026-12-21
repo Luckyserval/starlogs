@@ -591,8 +591,26 @@ msgstr "Height: "
 msgid "Peso: "
 msgstr "Weight: "
 
-msgid "Ficha de rol de fans, inspirada en Warrior Cats de Erin Hunter"
-msgstr "Fan-made role-play sheet, inspired by Erin Hunter's Warrior Cats"
+msgid "Contacto"
+msgstr "Contact"
+
+msgid "Usuario de Discord"
+msgstr "Discord username"
+
+msgid "Copiar usuario"
+msgstr "Copy username"
+
+msgid "Servidor de Discord"
+msgstr "Discord server"
+
+msgid "Usuario copiado: {}"
+msgstr "Username copied: {}"
+
+msgid "No se pudo abrir el enlace: {}"
+msgstr "Couldn't open the link: {}"
+
+msgid "Para dudas, ideas o errores, escríbeme por Discord o entra al servidor."
+msgstr "For questions, ideas or bugs, message me on Discord or join the server."
 
 msgid "Títulos y marcos"
 msgstr "Titles and frames"

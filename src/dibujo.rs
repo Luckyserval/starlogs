@@ -519,7 +519,7 @@ pub fn frente(pm: &mut PixmapMut, esc: f32, f: &Ficha, d: &Disposicion, fu: &mut
         }
     }
 
-    let pie = fu.ajustar(tr!("Ficha de rol de fans, inspirada en Warrior Cats de Erin Hunter"), 0, 14.0, 10.0, 800.0);
+    let pie = fu.ajustar("Warrior Cats Sheet Maker", 0, 14.0, 10.0, 800.0);
     let x = (ANCHO - pie.lineas[0].ancho) / 2.0;
     fu.dibujar(pm, esc, &pie, x, d.alto - 43.0, rgb(c.suave));
     fu.aliviar();

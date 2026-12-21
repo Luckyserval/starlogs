@@ -39,6 +39,16 @@ pub fn panel_emojis() {
     });
 }
 
+/// Abre un enlace en el navegador predeterminado.
+pub fn abrir_enlace(url: &str) -> Result<(), String> {
+    Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", url])
+        .creation_flags(SIN_VENTANA)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// `%APPDATA%`, donde la app guarda sus datos.
 pub fn carpeta_datos() -> PathBuf {
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_else(|| ".".into()))

@@ -190,6 +190,18 @@ public class Principal extends NativeActivity {
         return "";
     }
 
+    /** Abre un enlace con la app que lo maneje (Discord si está instalada, si no el navegador). */
+    public String abrirEnlace(final String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return "";
+        } catch (Exception e) {
+            return String.valueOf(e.getMessage());
+        }
+    }
+
     // ───────────── Actualizaciones (se llaman fuera del hilo de la interfaz) ─────────────
 
     private static HttpURLConnection conectar(String url) throws Exception {

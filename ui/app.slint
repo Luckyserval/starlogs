@@ -88,6 +88,8 @@ export global Datos {
     callback actualizar();
     callback instalar(string);
     callback buscar-version();
+    callback copiar-contacto();
+    callback abrir-servidor();
     callback cambio-busqueda();
     // Idioma de la app: "es" o "en".
     in-out property <string> idioma: "es";
@@ -931,6 +933,30 @@ component PagConfiguracion inherits VerticalLayout {
         spacing: 8px;
         alignment: start;
         Boton { text: @tr("Buscar ahora"); clicked => { Datos.buscar-version(); } }
+    }
+    Rectangle { height: 6px; }
+    Seccion { text: @tr("Contacto"); }
+    Ayuda { text: @tr("Para dudas, ideas o errores, escríbeme por Discord o entra al servidor."); }
+    Rectangle {
+        border-radius: 6px;
+        background: Tono.tarjeta;
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: @tr("Usuario de Discord"); color: Tono.suave; font-size: 12px; }
+                Text { text: "luckyserval"; color: Tono.texto; font-size: 15px; font-weight: 700; }
+            }
+            Boton { text: @tr("Copiar usuario"); clicked => { Datos.copiar-contacto(); } }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Boton { text: @tr("Servidor de Discord"); principal: true; clicked => { Datos.abrir-servidor(); } }
     }
 }
 

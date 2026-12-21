@@ -35,6 +35,9 @@ slint::include_modules!();
 
 pub const MAX_STATS: usize = 14;
 const PAG_STATS: i32 = 2;
+/// Contacto del autor, en Configuración.
+const DISCORD_USUARIO: &str = "luckyserval";
+const DISCORD_SERVIDOR: &str = "https://discord.gg/p47XUvuVHE";
 const PAG_ESTILO: i32 = 8;
 const EMOJIS: &[&str] = &[
     "🐾", "🐱", "🐈", "🦋", "🍃", "🌿", "🍂", "🌲", "☘️", "🍀", "🌻", "🌸", "🍄", "🌙", "🌕", "⭐", "✨", "☀️", "⚡", "🔥",
@@ -1153,6 +1156,14 @@ fn conectar(c: &C) {
         }
     });
     al!(d, c, on_buscar_version, move || buscar_version(&c.app(), true));
+    al!(d, c, on_copiar_contacto, move || {
+        c.aviso(plataforma::copiar_texto(DISCORD_USUARIO).map(|_| tr!("Usuario copiado: {}", DISCORD_USUARIO)));
+    });
+    al!(d, c, on_abrir_servidor, move || {
+        if let Err(m) = plataforma::abrir_enlace(DISCORD_SERVIDOR) {
+            c.aviso(Err(tr!("No se pudo abrir el enlace: {}", m)));
+        }
+    });
     al!(d, c, on_cambio_busqueda, move || {
         let mut e = c.e.borrow_mut();
         e.ajustes.buscar_versiones = c.app().global::<Datos>().get_buscar_versiones();

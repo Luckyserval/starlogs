@@ -198,6 +198,14 @@ pub fn copiar_texto(t: &str) -> Result<(), String> {
     llamar_texto("copiarTexto", "(Ljava/lang/String;)Ljava/lang/String;", &[t]).map(|_| ())
 }
 
+/// Abre un enlace con la app que lo maneje (Discord o el navegador).
+pub fn abrir_enlace(url: &str) -> Result<(), String> {
+    match llamar_texto("abrirEnlace", "(Ljava/lang/String;)Ljava/lang/String;", &[url])?.as_deref() {
+        Some("") | None => Ok(()),
+        Some(m) => Err(m.to_string()),
+    }
+}
+
 /// Abre el menú «Compartir» de Android con la ficha en PNG (Discord, WhatsApp…).
 pub fn compartir_imagen(pm: tiny_skia::Pixmap, nombre: &str) -> Result<String, String> {
     let png = pm.encode_png().map_err(|e| e.to_string())?;
