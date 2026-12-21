@@ -122,6 +122,10 @@ export global Datos {
     callback stat-nombre(int, string);
     callback stat-agregar();
     callback stat-quitar(int);
+    callback stat-llevar(int, int);
+    callback ver-stats();
+    in-out property <bool> editar-stats;
+    in property <image> grafico;
     callback cambiar-limite(int);
     callback cargar-retrato();
     callback quitar-retrato();
@@ -725,6 +729,12 @@ component PagIdentidad inherits VerticalLayout {
 component PagStats inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
+    init => { Datos.ver-stats(); }
+    // Arrastre de una estadística en el modo Editar: cuál, cuánto se corrió y adónde caería.
+    property <int> arrastrada: -1;
+    property <length> dy;
+    property <length> paso: 36px + self.spacing;
+    property <int> destino: clamp(round(arrastrada + dy / paso), 0, Datos.stats.length - 1);
     Seccion { text: @tr("4 · Estadísticas"); }
     Rectangle {
         border-radius: 6px;
@@ -745,26 +755,96 @@ component PagStats inherits VerticalLayout {
                 }
             }
             Contador { value: Datos.limite; pedir(v) => { Datos.cambiar-limite(v); } }
-        }
-    }
-    for s[n] in Datos.stats: HorizontalLayout {
-        spacing: 8px;
-        Campo { text: s.nombre; pista: @tr("Estadística"); horizontal-stretch: 1; editado => { Datos.stat-nombre(n, self.text); } }
-        HorizontalLayout {
-            for e in 5: TouchArea {
-                width: 27px;
-                mouse-cursor: pointer;
-                accessible-role: button;
-                accessible-label: s.nombre + " " + (e + 1);
-                accessible-action-default => { self.clicked(); }
-                clicked => { Datos.stat-valor(n, e + 1); }
-                Estrella { x: 3px; width: 21px; height: 21px; llena: e < s.valor; tinta: e < s.valor ? Tono.acento : Tono.suave; }
+            Boton {
+                text: Datos.editar-stats ? @tr("Listo") : @tr("Editar");
+                principal: Datos.editar-stats;
+                clicked => { Datos.editar-stats = !Datos.editar-stats; }
             }
         }
-        Boton { text: "×"; activo: Datos.stats.length > 1; clicked => { Datos.stat-quitar(n); } }
+    }
+    for s[n] in Datos.stats: Rectangle {
+        height: 36px;
+        // La fila que se arrastra va por encima de las demás.
+        z: root.arrastrada == n ? 1 : 0;
+        // Las otras se corren para dejarle lugar, con una animación corta.
+        Rectangle {
+            y: root.arrastrada < 0 || root.arrastrada == n ? 0 : (root.arrastrada < n && n <= root.destino) ? -root.paso
+                : (root.destino <= n && n < root.arrastrada) ? root.paso : 0;
+            animate y { duration: 120ms; easing: ease-out; }
+            HorizontalLayout {
+                y: root.arrastrada == n ? root.dy : 0;
+                spacing: 8px;
+                if Datos.editar-stats: Rectangle {
+                    width: 34px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.arrastrada == n || asa.has-hover ? Tono.acento : Tono.borde;
+                    background: root.arrastrada == n ? Tono.elegida : Tono.tarjeta;
+                    accessible-role: button;
+                    accessible-label: @tr("Arrastrar para cambiar el orden");
+                    // Asa: tres rayitas.
+                    for r in 3: Rectangle {
+                        x: (parent.width - 14px) / 2;
+                        y: parent.height / 2 - 6px + r * 5px;
+                        width: 14px;
+                        height: 2px;
+                        border-radius: 1px;
+                        background: root.arrastrada == n ? Tono.acento : Tono.suave;
+                    }
+                    asa := TouchArea {
+                        mouse-cursor: root.arrastrada == n ? MouseCursor.grabbing : MouseCursor.grab;
+                        pointer-event(e) => {
+                            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                                root.dy = 0;
+                                root.arrastrada = n;
+                            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                                if (root.arrastrada == n) {
+                                    if (root.destino != n) { Datos.stat-llevar(n, root.destino); }
+                                    root.arrastrada = -1;
+                                    root.dy = 0;
+                                }
+                            }
+                        }
+                        // La fila se mueve con el dedo, así que la posición del toque es relativa a
+                        // donde ya está: se suma a lo que ya se corrió.
+                        moved => {
+                            if (root.arrastrada == n) {
+                                root.dy = clamp(root.dy + self.mouse-y - self.pressed-y, -n * root.paso, (Datos.stats.length - 1 - n) * root.paso);
+                            }
+                        }
+                    }
+                }
+                Campo { text: s.nombre; pista: @tr("Estadística"); horizontal-stretch: 1; editado => { Datos.stat-nombre(n, self.text); } }
+                if !Datos.editar-stats: Boton { text: "−"; activo: s.valor > 1; clicked => { Datos.stat-valor(n, s.valor - 1); } }
+                if !Datos.editar-stats: HorizontalLayout {
+                    for e in 5: TouchArea {
+                        width: 27px;
+                        mouse-cursor: pointer;
+                        accessible-role: button;
+                        accessible-label: s.nombre + " " + (e + 1);
+                        accessible-action-default => { self.clicked(); }
+                        clicked => { Datos.stat-valor(n, e + 1); }
+                        Estrella { x: 3px; width: 21px; height: 21px; llena: e < s.valor; tinta: e < s.valor ? Tono.acento : Tono.suave; }
+                    }
+                }
+                if !Datos.editar-stats: Boton { text: "+"; activo: s.valor < 5; clicked => { Datos.stat-valor(n, s.valor + 1); } }
+                if Datos.editar-stats: Boton { text: @tr("Borrar"); activo: Datos.stats.length > 1; clicked => { Datos.stat-quitar(n); } }
+            }
+        }
     }
     HorizontalLayout { alignment: start; Boton { text: @tr("+ Agregar estadística"); clicked => { Datos.stat-agregar(); } } }
-    Ayuda { text: @tr("Cada estadística va de 1 a 5 estrellas y el nombre se puede cambiar."); }
+    Ayuda {
+        text: Datos.editar-stats ? (Datos.movil ? @tr("Mantén el dedo sobre las rayitas de la izquierda y arrastra para cambiar el orden, o usa «Borrar» para quitar una estadística. Toca «Listo» al terminar.")
+                : @tr("Arrastra desde las rayitas de la izquierda para cambiar el orden, o usa «Borrar» para quitar una estadística. Haz clic en «Listo» al terminar."))
+            : @tr("Cada estadística va de 1 a 5 estrellas: usa − y + o toca las estrellas. «Editar» sirve para ordenarlas o borrarlas.");
+    }
+    Rectangle { height: 6px; }
+    Seccion { text: @tr("Gráfico"); }
+    HorizontalLayout {
+        alignment: center;
+        Image { source: Datos.grafico; width: min(root.width, 440px); height: self.width; image-rendering: smooth; }
+    }
+    Ayuda { text: @tr("Cada eje es una estadística: E es 1 estrella y A son 5. Sale con los colores y la fuente del clan de la ficha."); }
 }
 
 component PagHabilidades inherits VerticalLayout {

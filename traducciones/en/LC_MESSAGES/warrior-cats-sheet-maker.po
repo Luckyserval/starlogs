@@ -77,8 +77,23 @@ msgstr "Stat"
 msgid "+ Agregar estadística"
 msgstr "+ Add stat"
 
-msgid "Cada estadística va de 1 a 5 estrellas y el nombre se puede cambiar."
-msgstr "Each stat goes from 1 to 5 stars, and its name can be changed."
+msgid "Cada estadística va de 1 a 5 estrellas: usa − y + o toca las estrellas. «Editar» sirve para ordenarlas o borrarlas."
+msgstr "Each stat goes from 1 to 5 stars: use − and + or tap the stars. \"Edit\" lets you reorder or delete them."
+
+msgid "Mantén el dedo sobre las rayitas de la izquierda y arrastra para cambiar el orden, o usa «Borrar» para quitar una estadística. Toca «Listo» al terminar."
+msgstr "Hold your finger on the lines on the left and drag to change the order, or use \"Delete\" to remove a stat. Tap \"Done\" when you're finished."
+
+msgid "Arrastra desde las rayitas de la izquierda para cambiar el orden, o usa «Borrar» para quitar una estadística. Haz clic en «Listo» al terminar."
+msgstr "Drag from the lines on the left to change the order, or use \"Delete\" to remove a stat. Click \"Done\" when you're finished."
+
+msgid "Arrastrar para cambiar el orden"
+msgstr "Drag to change the order"
+
+msgid "Gráfico"
+msgstr "Chart"
+
+msgid "Cada eje es una estadística: E es 1 estrella y A son 5. Sale con los colores y la fuente del clan de la ficha."
+msgstr "Each axis is a stat: E is 1 star and A is 5. It uses the colors and font of the sheet's clan."
 
 msgid "5 · Habilidades"
 msgstr "5 · Skills"

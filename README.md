@@ -36,6 +36,8 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
 
 - **Personajes** guarda a todos tus personajes solo, mientras escribes. «Exportar personaje» crea un archivo `.warriors`
   con todo adentro, incluidas las imágenes, para compartir o respaldar.
+- **Estadísticas** se suben y bajan con − y +; «Editar» permite arrastrarlas para ordenarlas o borrarlas. Abajo, un gráfico radial
+  muestra cada estadística con su nota (de E a A) en los colores del clan.
 - **Importar sticker** agrega imágenes a la ficha y las recuerda en «Mis stickers».
 - **Estilo** cambia el banner (un paisaje por clan o una imagen propia) y los colores de la ficha con una rueda
   de color; «Volver todos a los del clan» deshace los cambios.

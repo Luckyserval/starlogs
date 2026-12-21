@@ -748,6 +748,134 @@ impl Capas {
     }
 }
 
+/// Nota de una estadística, de 1 estrella (E) a 5 (A).
+pub fn nota(valor: u8) -> &'static str {
+    match valor {
+        5.. => "A",
+        4 => "B",
+        3 => "C",
+        2 => "D",
+        1 => "E",
+        0 => "—",
+    }
+}
+
+/// Gráfico radial de las estadísticas, en un cuadrado de `lado` px con fondo transparente:
+/// un disco con los colores del clan, un eje por estadística con su nombre y su nota, y la
+/// figura que forman los valores. Se dibuja en unidades lógicas de 1000 × 1000.
+pub fn grafico(f: &Ficha, fu: &mut Fuentes, lado: u32) -> Option<Pixmap> {
+    use std::f32::consts::{PI, TAU};
+    let mut px = Pixmap::new(lado, lado)?;
+    let esc = lado as f32 / 1000.0;
+    let c = colores(f);
+    let t = &c.t;
+    let (cx, cy) = (500.0, 500.0);
+    let (r_ext, r_int) = (488.0, 262.0);
+    // Centro del anillo donde van la nota y el nombre de cada eje, y cuánto se pueden alejar de él.
+    let (r_mid, holgura) = ((r_ext - 22.0 + r_int) / 2.0, (r_ext - 22.0 - r_int) / 2.0 - 8.0);
+    let n = f.stats.len().max(1);
+    let angulo = |i: usize| -PI / 2.0 + TAU * i as f32 / n as f32;
+    let punto = |a: f32, r: f32| (cx + a.cos() * r, cy + a.sin() * r);
+    let crema = tema::legible(mezcla(0xfdf5e0, t.acento, 0.08), mezcla(t.oscuro, t.medio, 0.4), 4.5);
+    let dorado = tema::legible(mezcla(t.acento, t.luna, 0.25), t.oscuro, 4.5);
+    let tinta = if c.noche { 0xece3cf } else { 0x2b2118 };
+
+    {
+        let mut pm = px.as_mut();
+        let mut p = Pincel { pm: &mut pm, esc };
+        // Anillo exterior: noche del clan, con borde dorado doble.
+        let ext = circulo(cx, cy, r_ext);
+        let cielo = vec![parada(0.0, rgb(mezcla(t.oscuro, t.medio, 0.55))), parada(1.0, rgb(mezcla(t.oscuro, 0, 0.25)))];
+        p.degradado(&ext, (cx, cy - r_ext), (cx, cy + r_ext), cielo);
+        p.halo(cx, cy, r_ext, t.acento, 0.18);
+        p.linea(&circulo(cx, cy, r_ext - 4.0), rgb(t.acento), 8.0);
+        p.linea(&circulo(cx, cy, r_ext - 20.0), alfa(t.acento, 0.55), 2.0);
+        // Huellas entre los ejes, como adorno.
+        if n > 1 {
+            for i in 0..n {
+                let a = angulo(i) + PI / n as f32;
+                let (x, y) = punto(a, r_ext - 46.0);
+                let giro = a.to_degrees() + 90.0;
+                p.figura(HUELLA, &[], (x, y), 28.0, giro, alfa(t.acento, 0.45));
+            }
+        }
+        // Disco interior de papel, con los anillos de cada nota y los ejes.
+        p.rellenar(&circulo(cx, cy, r_int), rgb(c.papel));
+        p.halo(cx, cy, r_int, t.luna, if c.noche { 0.10 } else { 0.25 });
+        for k in 1..5 {
+            p.linea(&circulo(cx, cy, r_int * k as f32 / 5.0), alfa(tinta, 0.22), 2.0);
+        }
+        for i in 0..n {
+            let mut pb = PathBuilder::new();
+            pb.move_to(cx, cy);
+            let (x, y) = punto(angulo(i), r_int);
+            pb.line_to(x, y);
+            if let Some(eje) = pb.finish() {
+                p.linea(&eje, alfa(tinta, 0.35), 2.5);
+            }
+        }
+        p.linea(&circulo(cx, cy, r_int), rgb(t.acento), 6.0);
+
+        // Figura de los valores.
+        let vertices: Vec<_> =
+            f.stats.iter().enumerate().map(|(i, s)| punto(angulo(i), r_int * s.valor.min(5) as f32 / 5.0)).collect();
+        if vertices.len() >= 3 {
+            let fig = poligono(&vertices);
+            p.rellenar(&fig, alfa(mezcla(t.acento, t.medio, 0.15), 0.62));
+            p.linea(&fig, rgb(mezcla(t.acento, 0, 0.3)), 5.0);
+        } else if vertices.len() == 2 {
+            let mut pb = PathBuilder::new();
+            pb.move_to(vertices[0].0, vertices[0].1);
+            pb.line_to(vertices[1].0, vertices[1].1);
+            if let Some(l) = pb.finish() {
+                p.linea(&l, rgb(mezcla(t.acento, 0, 0.3)), 8.0);
+            }
+        }
+        for &(x, y) in &vertices {
+            p.rellenar(&circulo(x, y, 9.0), rgb(t.luna));
+            p.linea(&circulo(x, y, 9.0), rgb(mezcla(t.acento, 0, 0.35)), 3.0);
+        }
+        p.rellenar(&estrella(cx, cy, 16.0), rgb(t.acento));
+    }
+
+    let mut pm = px.as_mut();
+    let f_tit = fu.buscar(&f.fuente_titulos);
+    let f_txt = fu.buscar(&f.fuente_texto);
+    // Escala de notas sobre el primer eje.
+    for (k, letra) in ["E", "D", "C", "B", "A"].iter().enumerate() {
+        let par = fu.ajustar(letra, f_txt, 24.0, 24.0, 100.0);
+        let y = cy - r_int * (k + 1) as f32 / 5.0;
+        fu.dibujar(&mut pm, esc, &par, cx + 10.0, y - 2.0, alfa(tinta, 0.7));
+    }
+    // Nota y nombre de cada estadística, uno sobre otro y centrados en el anillo, siempre derechos.
+    // El bloque se achica para no salirse del anillo ni pisar al de al lado.
+    let vecino = if n == 1 { f32::MAX } else { 2.0 * r_mid * (PI / n as f32).sin() * 0.9 };
+    for (i, s) in f.stats.iter().enumerate() {
+        let a = angulo(i);
+        let (cos, sin) = (a.cos().abs(), a.sin().abs());
+        let nota = fu.componer(&[(nota(s.valor), true)], f_txt, 58.0, f32::MAX);
+        let alto_nota = nota.tam * 0.95;
+        let nombre = if s.nombre.trim().is_empty() { "—" } else { s.nombre.trim() };
+        // Ancho que deja el anillo en la dirección del eje, descontando lo que ocupa el alto.
+        let alto = alto_nota + 30.0 * 1.28;
+        let radial = if cos < 0.05 { f32::MAX } else { (2.0 * holgura - sin * alto) / cos };
+        let max = radial.min(vecino).clamp(60.0, 330.0);
+        let par = fu.ajustar(nombre, f_tit, 30.0, 14.0, max);
+        let total = alto_nota + par.alto();
+        let (x, y) = punto(a, r_mid);
+        let top = y - total / 2.0;
+        let wn = nota.lineas[0].ancho;
+        // La línea base de `dibujar` va a 0.95 del tamaño: se sube lo que sobra arriba de la letra.
+        let ny = top - nota.tam * 0.25;
+        fu.dibujar(&mut pm, esc, &nota, x - wn / 2.0 + 2.5, ny + 3.0, alfa(0, 0.45));
+        fu.dibujar(&mut pm, esc, &nota, x - wn / 2.0, ny, rgb(dorado));
+        let w = par.lineas[0].ancho;
+        fu.dibujar(&mut pm, esc, &par, x - w / 2.0, top + alto_nota, rgb(crema));
+    }
+    fu.aliviar();
+    Some(px)
+}
+
 /// Marco del retrato (x, y, ancho, alto) sin dibujar nada.
 pub fn marco_retrato(f: &Ficha, fu: &mut Fuentes) -> [f32; 4] {
     disponer(f, fu).retrato
@@ -781,6 +909,25 @@ mod pruebas {
             let nueva = Capas::new(&f, &mut fu, 400, None).unwrap();
             assert!(vista(&reusada, &f) == vista(&nueva, &f));
             antes = reusada;
+        }
+    }
+
+    /// El gráfico se dibuja con cualquier cantidad de estadísticas (y sin nombres).
+    /// Con MUESTRAS=carpeta guarda ejemplos para mirarlos.
+    #[test]
+    fn grafico_de_estadisticas() {
+        let mut fu = Fuentes::new();
+        let nombres = ["Fuerza", "Velocidad", "Agilidad", "Sigilo", "Caza", "Combate", "Resistencia", "Inteligencia"];
+        for (n, tema, oscuro) in [(1, "trueno", false), (2, "rio", true), (3, "viento", false), (6, "sombra", true), (8, "trueno", true), (14, "estelar", false)] {
+            let stats = (0..n)
+                .map(|i| crate::modelo::Stat { nombre: nombres.get(i).copied().unwrap_or("").into(), valor: (i % 5 + 1) as u8 })
+                .collect();
+            let f = Ficha { stats, tema: tema.into(), papel_oscuro: oscuro, ..Default::default() };
+            let pm = grafico(&f, &mut fu, 600).unwrap();
+            assert!(pm.pixels().iter().any(|p| p.alpha() > 0));
+            if let Ok(dir) = std::env::var("MUESTRAS") {
+                pm.save_png(std::path::Path::new(&dir).join(format!("grafico{n}.png"))).unwrap();
+            }
         }
     }
 

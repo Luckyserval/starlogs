@@ -34,6 +34,7 @@ use texto::Fuentes;
 slint::include_modules!();
 
 pub const MAX_STATS: usize = 14;
+const PAG_STATS: i32 = 2;
 const PAG_ESTILO: i32 = 8;
 const EMOJIS: &[&str] = &[
     "🐾", "🐱", "🐈", "🦋", "🍃", "🌿", "🍂", "🌲", "☘️", "🍀", "🌻", "🌸", "🍄", "🌙", "🌕", "⭐", "✨", "☀️", "⚡", "🔥",
@@ -416,6 +417,9 @@ impl Ctx {
                 self.app().global::<Datos>().set_retrato_marco(w / h);
             }
         }
+        if self.app().get_pagina() == PAG_STATS {
+            self.mostrar_grafico();
+        }
         // Las miniaturas sólo hacen falta con la pestaña Estilo abierta.
         if self.app().get_pagina() == PAG_ESTILO {
             self.mostrar_banners();
@@ -423,6 +427,16 @@ impl Ctx {
         }
         self.costo.set(inicio.elapsed());
         self.fin.set(Instant::now());
+    }
+
+    /// Gráfico radial de las estadísticas, para la pestaña Estadísticas.
+    fn mostrar_grafico(&self) {
+        let img = {
+            let mut e = self.e.borrow_mut();
+            let Estado { ficha, fuentes, .. } = &mut *e;
+            dibujo::grafico(ficha, fuentes, 880)
+        };
+        self.app().global::<Datos>().set_grafico(img.map(|p| a_slint(&p)).unwrap_or_default());
     }
 
     /// Sólo vuelve a apilar capas y stickers: es lo que corre al arrastrar.
@@ -482,6 +496,7 @@ impl Ctx {
         if !self.guardar() {
             return;
         }
+        self.app().global::<Datos>().set_editar_stats(false);
         {
             let mut e = self.e.borrow_mut();
             e.id = id;
@@ -812,6 +827,24 @@ fn conectar(c: &C) {
         };
         c.pedir_confirmacion(Borrar::Stat(i as usize), tr!("Borrar estadística"), &texto);
     });
+    al!(d, c, on_stat_llevar, move |desde, hasta| {
+        {
+            let stats = &mut c.e.borrow_mut().ficha.stats;
+            let (desde, hasta) = (desde as usize, hasta as usize);
+            if desde >= stats.len() || hasta >= stats.len() || desde == hasta {
+                return;
+            }
+            let s = stats.remove(desde);
+            stats.insert(hasta, s);
+        }
+        // Diferido: el asa que lo pidió es parte de la fila que se rehace.
+        let c = c.clone();
+        Timer::single_shot(Duration::ZERO, move || {
+            c.mostrar_stats();
+            c.cambio();
+        });
+    });
+    al!(d, c, on_ver_stats, move || c.mostrar_grafico());
     al!(d, c, on_cambiar_limite, move |v| {
         {
             let f = &mut c.e.borrow_mut().ficha;
