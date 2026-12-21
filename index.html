@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<!-- Página de los enlaces de personajes: muestra quién es y abre la app con wcsheet://p/código.
+     El código va después de «#», así que no se envía al servidor de la página. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src https://litter.catbox.moe; base-uri 'none'; form-action 'none'">
+<meta property="og:title" content="Warrior Cats Sheet Maker">
+<meta property="og:description" content="Te compartieron un personaje · Someone shared a character with you">
+<title>Warrior Cats Sheet Maker</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px 16px;
+         font: 16px/1.5 "Segoe UI", system-ui, sans-serif; color: #ece6d8; background: linear-gradient(135deg, #22301f, #10170f 60%, #1b2417); }
+  main { width: 100%; max-width: 420px; padding: 28px 24px; text-align: center; background: #182116; border: 1px solid #4d6340; border-radius: 14px; }
+  h1 { margin: 0 0 4px; font-size: 1.5rem; overflow-wrap: anywhere; }
+  p { margin: 8px 0; color: #b9b8a4; }
+  #retrato { display: block; width: 112px; height: 112px; margin: 0 auto 14px; object-fit: contain; border-radius: 12px; }
+  a.boton { display: block; margin-top: 14px; padding: 13px 16px; border-radius: 10px; font-weight: 600; text-decoration: none; color: #ece6d8; border: 1px solid #4d6340; }
+  a.principal { color: #10170f; background: #b8cf7a; border-color: #b8cf7a; }
+  a:focus-visible { outline: 3px solid #ece6d8; outline-offset: 2px; }
+  small { display: block; margin-top: 18px; color: #9a9c88; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img id="retrato" alt="" hidden>
+  <h1 id="nombre"></h1>
+  <p id="detalle" role="status"></p>
+  <a id="abrir" class="boton principal" hidden></a>
+  <a id="bajar" class="boton" href="https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest" rel="noopener"></a>
+  <small id="ayuda"></small>
+</main>
+<script>
+"use strict";
+const es = navigator.language.toLowerCase().startsWith("es");
+const T = es ? {
+  titulo: "Te compartieron un personaje", buscando: "Buscando el personaje…", sin: "Sin nombre",
+  abrir: "Abrir en la app", bajar: "Descargar la app",
+  vencido: "Este enlace venció o no existe", vencidoTexto: "Los enlaces duran 3 días. Pide que te lo manden de nuevo.",
+  malo: "Falta el código del personaje", maloTexto: "Revisa que el enlace esté completo.",
+  ayuda: "¿No se abre? Copia el enlace de esta página y usa «Abrir enlace copiado» en la app, en Personajes."
+} : {
+  titulo: "Someone shared a character with you", buscando: "Looking for the character…", sin: "Unnamed",
+  abrir: "Open in the app", bajar: "Download the app",
+  vencido: "This link expired or doesn't exist", vencidoTexto: "Links last 3 days. Ask them to send it again.",
+  malo: "The character code is missing", maloTexto: "Check that the link is complete.",
+  ayuda: "Doesn't open? Copy this page's link and use “Open copied link” in the app, under Characters."
+};
+const $ = id => document.getElementById(id);
+const poner = (titulo, detalle, sirve) => {
+  $("nombre").textContent = titulo;
+  $("detalle").textContent = detalle;
+  $("abrir").hidden = $("ayuda").hidden = !sirve;
+};
+// Hasta 8 MB se baja el personaje para mostrar quién es; más grande, sólo el botón.
+const VISTA = 8 * 1024 * 1024;
+
+async function mostrar() {
+  document.documentElement.lang = es ? "es" : "en";
+  $("retrato").hidden = true;
+  $("abrir").textContent = T.abrir;
+  $("bajar").textContent = T.bajar;
+  $("ayuda").textContent = T.ayuda;
+  const codigo = location.hash.slice(1);
+  if (!/^[A-Za-z0-9]{6,32}$/.test(codigo)) return poner(T.malo, T.maloTexto, false);
+  $("abrir").href = "wcsheet://p/" + codigo;
+  poner(T.titulo, T.buscando, true);
+  const url = "https://litter.catbox.moe/" + codigo + ".warriors";
+  try {
+    const cab = await fetch(url, { method: "HEAD" });
+    if (cab.status === 404) return poner(T.vencido, T.vencidoTexto, false);
+    const tam = Number(cab.headers.get("Content-Length"));
+    if (!cab.ok || !tam || tam > VISTA) return poner(T.titulo, "", true);
+    const f = await (await fetch(url)).json();
+    if (codigo !== location.hash.slice(1)) return;
+    const texto = v => typeof v === "string" ? v.trim().slice(0, 80) : "";
+    poner(texto(f.nombre) || T.sin, [texto(f.rango), texto(f.afiliacion)].filter(Boolean).join(" · "), true);
+    if (typeof f.mini === "string" && /^[A-Za-z0-9+/=]+$/.test(f.mini)) {
+      const tipo = f.mini.startsWith("iVBOR") ? "png" : f.mini.startsWith("UklGR") ? "webp" : "jpeg";
+      $("retrato").src = "data:image/" + tipo + ";base64," + f.mini;
+      $("retrato").hidden = false;
+    }
+  } catch {
+    // Sin conexión con Litterbox: el botón igual sirve.
+    poner(T.titulo, "", true);
+  }
+}
+addEventListener("hashchange", mostrar);
+mostrar();
+</script>
+</body>
+</html>
