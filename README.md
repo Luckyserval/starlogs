@@ -10,7 +10,7 @@ habilidades, gustos, apariencia e historia, y las exporta como imagen o PDF, o c
 ### 👉 [Ir a la página de descarga](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest)
 
 1. Entra en el enlace de arriba.
-2. En **Assets**, haz clic en **WarriorCatsSheetMaker.exe** y se descarga.
+2. En **Assets**, haz clic en **WarriorCatsSheetMaker.exe** o **WarriorCatsSheetMaker.apk** (Si estas en android) y se descarga.
 3. Ábrelo y listo: no hace falta instalar nada, ni Rust ni ningún otro programa.
 
 ¿Prefieres bajarlo sin pasos? [⬇ Descarga directa del .exe](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest/download/WarriorCatsSheetMaker.exe)
