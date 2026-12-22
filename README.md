@@ -53,6 +53,8 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
 - **Configuración** cambia el idioma (español o inglés), el color de la app (Starlogs, Bosque, Océano, Arena,
   Ciruela, Medianoche o Pizarra), el acabado de la ventana (mate, cristal, neutro o contraste alto), el modo claro u oscuro,
   si la app busca versiones nuevas sola, y tiene un apartado de **Contacto** con mi usuario de Discord y el servidor.
+- **Errores y sugerencias**: desde Configuración puedes contarme qué falló o qué te gustaría, con hasta 3 capturas.
+  Me llega directamente, sin salir de la app ni crear cuentas. Tus personajes no se envían.
 - **Imagen PNG** y **PDF** exportan la ficha sin la historia. El PNG siempre pesa menos de 19 MB.
 - **Copiar imagen** la deja lista para pegar en Discord con Ctrl+V. En Android, **Compartir imagen** la envía a Discord
   u otra app, y lo guardado queda en Descargas/Starlogs.

@@ -47,6 +47,16 @@ impl Imagen {
         &self.datos
     }
 
+    /// La imagen en JPEG, sin los datos ocultos que trae una foto (como el lugar donde se sacó).
+    pub fn jpeg(&self) -> Result<Vec<u8>, String> {
+        let p = &*self.pix;
+        let rgb: Vec<u8> = p.data().chunks_exact(4).flat_map(|c| [c[0], c[1], c[2]]).collect();
+        let img = image::RgbImage::from_raw(p.width(), p.height(), rgb).ok_or(tr!("Imagen inválida"))?;
+        let mut sal = Vec::new();
+        img.write_with_encoder(image::codecs::jpeg::JpegEncoder::new_with_quality(&mut sal, 85)).map_err(|e| e.to_string())?;
+        Ok(sal)
+    }
+
     /// Copia reducida cuyo lado mayor mide `lado` px.
     pub fn miniatura(&self, lado: u32) -> Option<Self> {
         let p = &*self.pix;

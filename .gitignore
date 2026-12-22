@@ -1,3 +1,8 @@
 /target
 *.exe
 *.apk
+
+# Intermediario de errores y sugerencias
+avisos/.dev.vars
+.wrangler/
+avisos/node_modules/

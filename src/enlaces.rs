@@ -27,7 +27,10 @@ pub fn subir(datos: &[u8]) -> Result<String, String> {
     if datos.len() > MAXIMO {
         return Err(tr!("El personaje pesa demasiado para compartirlo con un enlace.").into());
     }
-    let (tipo, cuerpo) = formulario(datos);
+    let (tipo, cuerpo) = formulario(
+        &[("reqtype", "fileupload"), ("time", "72h"), ("fileNameLength", "16")],
+        &[("fileToUpload", "personaje.warriors", datos)],
+    );
     let r = plataforma::enviar(SUBIR, &tipo, &cuerpo).ok_or(tr!("No se pudo subir. Revisa la conexión a internet."))?;
     let r = String::from_utf8_lossy(&r);
     match codigo(&r).filter(|_| r.trim().starts_with(ARCHIVOS)) {
@@ -42,25 +45,32 @@ pub fn bajar(codigo: &str) -> Result<Vec<u8>, String> {
         .ok_or_else(|| tr!("No se pudo descargar: el enlace venció o no hay conexión a internet.").to_string())
 }
 
-/// Formulario multipart con el archivo, por 72 horas y con un nombre largo que no se adivina.
-fn formulario(datos: &[u8]) -> (String, Vec<u8>) {
+/// Formulario multipart con campos de texto (nombre, valor) y archivos (campo, nombre, datos).
+pub fn formulario(campos: &[(&str, &str)], archivos: &[(&str, &str, &[u8])]) -> (String, Vec<u8>) {
     let mut corte = format!("wcsheet{}", crate::almacen::nuevo_id());
-    while datos.windows(corte.len()).any(|v| v == corte.as_bytes()) {
+    let esta = |corte: &str| {
+        let en = |d: &[u8]| d.windows(corte.len()).any(|v| v == corte.as_bytes());
+        campos.iter().any(|c| en(c.1.as_bytes())) || archivos.iter().any(|a| en(a.2))
+    };
+    while esta(&corte) {
         corte.push('x');
     }
-    let mut c = Vec::with_capacity(datos.len() + 600);
-    for (n, v) in [("reqtype", "fileupload"), ("time", "72h"), ("fileNameLength", "16")] {
+    let mut c = Vec::with_capacity(archivos.iter().map(|a| a.2.len() + 200).sum::<usize>() + 600);
+    for (n, v) in campos {
         c.extend_from_slice(format!("--{corte}\r\nContent-Disposition: form-data; name=\"{n}\"\r\n\r\n{v}\r\n").as_bytes());
     }
-    c.extend_from_slice(
-        format!(
-            "--{corte}\r\nContent-Disposition: form-data; name=\"fileToUpload\"; filename=\"personaje.warriors\"\r\n\
-             Content-Type: application/octet-stream\r\n\r\n"
-        )
-        .as_bytes(),
-    );
-    c.extend_from_slice(datos);
-    c.extend_from_slice(format!("\r\n--{corte}--\r\n").as_bytes());
+    for (campo, nombre, datos) in archivos {
+        c.extend_from_slice(
+            format!(
+                "--{corte}\r\nContent-Disposition: form-data; name=\"{campo}\"; filename=\"{nombre}\"\r\n\
+                 Content-Type: application/octet-stream\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        c.extend_from_slice(datos);
+        c.extend_from_slice(b"\r\n");
+    }
+    c.extend_from_slice(format!("--{corte}--\r\n").as_bytes());
     (format!("multipart/form-data; boundary={corte}"), c)
 }
 
@@ -84,10 +94,17 @@ mod pruebas {
     #[test]
     fn el_formulario_lleva_el_archivo_entero() {
         let datos = b"{\"nombre\":\"\xc3\x91and\xc3\xba\"}\r\n--";
-        let (tipo, c) = formulario(datos);
+        let (tipo, c) = formulario(&[("a", "ñ")], &[("f", "x", datos)]);
         let corte = tipo.split_once("boundary=").unwrap().1;
         assert!(c.windows(datos.len()).any(|v| v == datos));
         assert!(c.ends_with(format!("--{corte}--\r\n").as_bytes()));
+    }
+
+    #[test]
+    fn el_corte_no_aparece_en_los_datos() {
+        let (tipo, c) = formulario(&[("a", "1"), ("b", "2")], &[("f", "x", b"uno"), ("f", "y", b"dos")]);
+        let corte = format!("--{}", tipo.split_once("boundary=").unwrap().1);
+        assert_eq!(c.windows(corte.len()).filter(|v| *v == corte.as_bytes()).count(), 5);
     }
 
     /// Ida y vuelta de verdad contra Litterbox: `cargo test -- --ignored litterbox`.

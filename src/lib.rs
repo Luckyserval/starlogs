@@ -7,6 +7,7 @@
 mod idioma;
 mod actualizar;
 mod almacen;
+mod avisos;
 mod dibujo;
 mod enlaces;
 mod exportar;
@@ -88,6 +89,9 @@ struct Estado {
     /// Índice en EMOJIS de cada emoji que se muestra.
     emojis: Vec<usize>,
     miniaturas: Rc<VecModel<slint::Image>>,
+    /// Capturas del reporte que se está escribiendo, en JPEG, y sus miniaturas.
+    capturas: Vec<Vec<u8>>,
+    capturas_mini: Rc<VecModel<slint::Image>>,
     personajes: Rc<VecModel<PersonajeFila>>,
     stickers: Rc<VecModel<StickerFila>>,
     stats: Rc<VecModel<StatFila>>,
@@ -916,6 +920,75 @@ impl Ctx {
                 let r = r.and_then(|e| plataforma::copiar_texto(&e).map(|_| tr!("Enlace copiado: dura 3 días. {}", e)));
                 d.set_aviso_error(r.is_err());
                 d.set_aviso(r.unwrap_or_else(|e| e).into());
+            });
+        });
+    }
+
+    /// Suma capturas al reporte, hasta el máximo.
+    fn adjuntar_captura(self: &C) {
+        let c = self.clone();
+        plataforma::elegir(&self.app(), Pedido::Imagenes, move |archivos| {
+            let app = c.app();
+            let d = app.global::<Datos>();
+            d.set_reporte_error("".into());
+            for a in archivos {
+                if c.e.borrow().capturas.len() >= avisos::CAPTURAS {
+                    d.set_reporte_error(tr!("Caben {} capturas como máximo.", avisos::CAPTURAS).into());
+                    break;
+                }
+                match Imagen::con_lado(&a.datos, 1920).and_then(|i| Ok((i.jpeg()?, i))) {
+                    Ok((jpeg, i)) => {
+                        let mut e = c.e.borrow_mut();
+                        e.capturas.push(jpeg);
+                        e.capturas_mini.push(i.miniatura(160).map(|m| a_slint(&m.pix)).unwrap_or_default());
+                    }
+                    Err(m) => d.set_reporte_error(m.into()),
+                }
+            }
+        });
+    }
+
+    /// Manda el reporte en segundo plano. Si falla, lo escrito sigue en la ventana.
+    fn enviar_reporte(&self) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let texto = d.get_reporte_texto().trim().to_string();
+        if d.get_reporte_enviando() || texto.is_empty() || texto.chars().count() > avisos::LETRAS {
+            return;
+        }
+        let aviso = avisos::Aviso {
+            sugerencia: d.get_reporte_sugerencia(),
+            texto,
+            contacto: d.get_reporte_contacto().trim().to_string(),
+            capturas: self.e.borrow().capturas.clone(),
+        };
+        d.set_reporte_enviando(true);
+        d.set_reporte_error("".into());
+        std::thread::spawn(move || {
+            let r = avisos::mandar(&aviso);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(c) = CTX.with_borrow(|c| c.upgrade()) else { return };
+                let app = c.app();
+                let d = app.global::<Datos>();
+                d.set_reporte_enviando(false);
+                match r {
+                    Ok(()) => {
+                        d.set_ver_reporte(false);
+                        d.set_reporte_texto("".into());
+                        let mut e = c.e.borrow_mut();
+                        e.capturas.clear();
+                        e.capturas_mini.set_vec(Vec::new());
+                        drop(e);
+                        c.aviso(Ok(tr!("¡Enviado! Gracias por ayudar a mejorar Starlogs.").into()));
+                    }
+                    Err(m) => {
+                        // Si cerró la ventana mientras se enviaba, se entera por el aviso de arriba.
+                        if !d.get_ver_reporte() {
+                            c.aviso(Err(m.clone()));
+                        }
+                        d.set_reporte_error(m.into());
+                    }
+                }
             });
         });
     }
@@ -1843,6 +1916,20 @@ fn conectar(c: &C) {
         }
     });
     al!(d, c, on_buscar_version, move || buscar_version(&c.app(), true));
+    al!(d, c, on_reporte_adjuntar, move || c.adjuntar_captura());
+    al!(d, c, on_reporte_quitar, move |i| {
+        let c = c.clone();
+        // Diferido: el botón que disparó esto pertenece a la miniatura que desaparece.
+        Timer::single_shot(Duration::ZERO, move || {
+            let mut e = c.e.borrow_mut();
+            if (i as usize) < e.capturas.len() {
+                e.capturas.remove(i as usize);
+                e.capturas_mini.remove(i as usize);
+            }
+        });
+    });
+    al!(d, c, on_reporte_enviar, move || c.enviar_reporte());
+    d.on_contar_letras(|t| t.trim().chars().count() as i32);
     al!(d, c, on_copiar_contacto, move || {
         c.aviso(plataforma::copiar_texto(DISCORD_USUARIO).map(|_| tr!("Usuario copiado: {}", DISCORD_USUARIO)));
     });
@@ -1987,6 +2074,9 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     let d = app.global::<Datos>();
     d.set_personajes(personajes.clone().into());
     d.set_mis_stickers(miniaturas.clone().into());
+    let capturas_mini = Rc::new(VecModel::default());
+    d.set_reporte_capturas(capturas_mini.clone().into());
+    d.set_reporte_maximo(avisos::LETRAS as i32);
     d.set_stickers(stickers.clone().into());
     d.set_stats(stats.clone().into());
     d.set_colores(colores.clone().into());
@@ -2022,6 +2112,8 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
             mis_stickers,
             emojis,
             miniaturas,
+            capturas: Vec::new(),
+            capturas_mini,
             personajes,
             stickers,
             stats,

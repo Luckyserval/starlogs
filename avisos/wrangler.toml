@@ -1,0 +1,19 @@
+name = "starlogs-avisos"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = true
+
+# Envíos por minuto: de una misma persona y de todas juntas.
+[[ratelimits]]
+name = "POR_PERSONA"
+namespace_id = "7301"
+simple = { limit = 3, period = 60 }
+
+[[ratelimits]]
+name = "EN_TOTAL"
+namespace_id = "7302"
+simple = { limit = 15, period = 60 }

@@ -621,8 +621,8 @@ msgstr "Username copied: {}"
 msgid "No se pudo abrir el enlace: {}"
 msgstr "Couldn't open the link: {}"
 
-msgid "Para dudas, ideas o errores, escríbeme por Discord o entra al servidor."
-msgstr "For questions, ideas or bugs, message me on Discord or join the server."
+msgid "Para dudas o para conversar, escríbeme por Discord o entra al servidor."
+msgstr "For questions or to chat, message me on Discord or join the server."
 
 msgid "Títulos y marcos"
 msgstr "Titles and frames"
@@ -1244,3 +1244,66 @@ msgstr "your roleplay journal"
 
 msgid "Starlogs"
 msgstr "Starlogs"
+
+msgid "Errores y sugerencias"
+msgstr "Bugs and suggestions"
+
+msgid "Cuéntame qué falló o qué te gustaría ver en la app. Me llega directamente, y puedes adjuntar capturas."
+msgstr "Tell me what went wrong or what you'd like to see in the app. It reaches me directly, and you can attach screenshots."
+
+msgid "Reportar un error"
+msgstr "Report a bug"
+
+msgid "Enviar sugerencia"
+msgstr "Send a suggestion"
+
+msgid "Qué te gustaría"
+msgstr "What would you like"
+
+msgid "Me gustaría que la app…"
+msgstr "I'd like the app to…"
+
+msgid "Qué estabas haciendo, qué esperabas y qué pasó…"
+msgstr "What you were doing, what you expected and what happened…"
+
+msgid "El texto es muy largo: {} de {} letras."
+msgstr "The text is too long: {} of {} characters."
+
+msgid "Capturas (opcional, hasta 3)"
+msgstr "Screenshots (optional, up to 3)"
+
+msgid "Quitar captura"
+msgstr "Remove screenshot"
+
+msgid "Adjuntar captura"
+msgstr "Attach screenshot"
+
+msgid "Tu usuario de Discord (opcional, por si hace falta responderte)"
+msgstr "Your Discord username (optional, in case I need to reply)"
+
+msgid "usuario"
+msgstr "username"
+
+msgid "Se envía lo que ves aquí, la versión de la app y si usas Windows o Android. Tus personajes no se envían."
+msgstr "What you see here is sent, plus the app version and whether you use Windows or Android. Your characters are not sent."
+
+msgid "Enviando…"
+msgstr "Sending…"
+
+msgid "Enviar"
+msgstr "Send"
+
+msgid "Caben {} capturas como máximo."
+msgstr "You can attach up to {} screenshots."
+
+msgid "¡Enviado! Gracias por ayudar a mejorar Starlogs."
+msgstr "Sent! Thanks for helping improve Starlogs."
+
+msgid "Se enviaron muchos mensajes seguidos. Espera un minuto y prueba de nuevo."
+msgstr "Too many messages were sent in a row. Wait a minute and try again."
+
+msgid "No se pudo entregar el mensaje. Prueba más tarde."
+msgstr "The message couldn't be delivered. Try again later."
+
+msgid "No se pudo enviar. Revisa la conexión a internet."
+msgstr "Couldn't send. Check your internet connection."

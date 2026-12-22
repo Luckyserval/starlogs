@@ -103,6 +103,19 @@ export global Datos {
     callback ofrecer-version();
     callback instalar(string);
     callback buscar-version();
+    // Reportar un error o mandar una sugerencia.
+    in-out property <bool> ver-reporte;
+    in-out property <bool> reporte-sugerencia;
+    in-out property <string> reporte-texto;
+    in-out property <string> reporte-contacto;
+    in-out property <string> reporte-error;
+    in-out property <bool> reporte-enviando;
+    in property <int> reporte-maximo: 3500;
+    in property <[image]> reporte-capturas;
+    callback reporte-adjuntar();
+    callback reporte-quitar(int);
+    callback reporte-enviar();
+    pure callback contar-letras(string) -> int;
     callback copiar-contacto();
     callback abrir-servidor();
     callback cambio-busqueda();
@@ -383,6 +396,7 @@ component Campo inherits Rectangle {
         edited => { root.editado(); }
     }
     public function enfocar() { i.focus(); }
+    out property <bool> enfocado: i.has-focus;
 }
 
 // Crece con el contenido: sólo hay una barra de desplazamiento, la del formulario.
@@ -1066,8 +1080,17 @@ component PagConfiguracion inherits VerticalLayout {
         Boton { text: @tr("Buscar ahora"); clicked => { Datos.buscar-version(); } }
     }
     Rectangle { height: 6px; }
+    Seccion { text: @tr("Errores y sugerencias"); }
+    Ayuda { text: @tr("Cuéntame qué falló o qué te gustaría ver en la app. Me llega directamente, y puedes adjuntar capturas."); }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Boton { text: @tr("Reportar un error"); clicked => { Datos.reporte-sugerencia = false; Datos.reporte-error = ""; Datos.ver-reporte = true; } }
+        Boton { text: @tr("Enviar sugerencia"); clicked => { Datos.reporte-sugerencia = true; Datos.reporte-error = ""; Datos.ver-reporte = true; } }
+    }
+    Rectangle { height: 6px; }
     Seccion { text: @tr("Contacto"); }
-    Ayuda { text: @tr("Para dudas, ideas o errores, escríbeme por Discord o entra al servidor."); }
+    Ayuda { text: @tr("Para dudas o para conversar, escríbeme por Discord o entra al servidor."); }
     Rectangle {
         border-radius: 6px;
         background: Tono.tarjeta;
@@ -1861,11 +1884,16 @@ component Visor inherits Rectangle {
 component Dialogo inherits Rectangle {
     in property <length> ancho: 560px;
     in property <length> alto: 520px;
+    // Lo que tapan arriba y abajo la barra de estado y el teclado del celular.
+    in property <length> arriba: 0px;
+    in property <length> abajo: 0px;
+    out property <length> libre: root.height - root.arriba - root.abajo;
     background: #000000a8;
     TouchArea { }
     Rectangle {
         width: min(root.ancho, root.width - 24px);
-        height: min(root.alto, root.height - 48px);
+        height: min(root.alto, root.libre - (root.abajo > 0px ? 16px : 48px));
+        y: root.arriba + (root.libre - self.height) / 2;
         border-radius: 10px;
         border-width: 1px;
         border-color: Tono.acento;
@@ -1975,11 +2003,12 @@ export component App inherits Window {
                 if (e.text == "n") { Datos.nuevo(); return accept; }
                 if (e.text == "e") { Datos.exportar-png(); return accept; }
             }
-            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
+            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-reporte = false; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
             // «Atrás» de Android: cierra lo que esté abierto antes de salir de la app.
             if (e.text == Key.Back) {
-                if (Datos.ver-discord || Datos.ver-confirmar || Datos.recortando || Datos.recortando-banner || Datos.acomodando || root.ver-menu) {
+                if (Datos.ver-discord || Datos.ver-reporte || Datos.ver-confirmar || Datos.recortando || Datos.recortando-banner || Datos.acomodando || root.ver-menu) {
                     Datos.ver-discord = false;
+                    Datos.ver-reporte = false;
                     Datos.ver-confirmar = false;
                     Datos.recortando = false;
                     Datos.recortando-banner = false;
@@ -2302,6 +2331,103 @@ export component App inherits Window {
                 alignment: end;
                 Boton { text: @tr("Cerrar"); clicked => { Datos.ver-discord = false; } }
                 Boton { text: Datos.partes > 1 ? @tr("Copiar mensaje {}", Datos.parte + 1) : @tr("Copiar"); principal: true; clicked => { Datos.copiar-texto(); } }
+            }
+        }
+    }
+
+    if Datos.ver-reporte: dr := Dialogo {
+        // Con el celular acostado y el teclado abierto casi no queda alto: sólo se ve el formulario.
+        property <bool> corto: self.libre < 260px;
+        // El teclado del celular no tapa la ventana: se achica y su contenido se desliza.
+        arriba: root.safe-area-insets.top;
+        abajo: root.teclado > 0px ? root.teclado + root.safe-area-insets.bottom : 0px;
+        alto: 540px;
+        // Escape y «Atrás» cierran la ventana también mientras se escribe.
+        FocusScope {
+            key-pressed(e) => {
+                if (e.text == Key.Escape || e.text == Key.Back) { Datos.ver-reporte = false; return accept; }
+                reject
+            }
+            init => { self.focus(); }
+            VerticalLayout {
+                padding: corto ? 8px : 18px;
+                spacing: 10px;
+                if !corto: Seccion { text: Datos.reporte-sugerencia ? @tr("Enviar sugerencia") : @tr("Reportar un error"); }
+                fr := Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: cr.preferred-height;
+                    // Al abrirse el teclado, el campo en el que se escribe sigue a la vista.
+                    changed height => {
+                        self.content-y = -clamp(contacto.enfocado ? contacto.y : 0px, 0px, max(0px, self.content-height - self.height));
+                    }
+                    cr := VerticalLayout {
+                        width: fr.width;
+                        spacing: 8px;
+                        alignment: start;
+                        if !corto: Rotulo { text: Datos.reporte-sugerencia ? @tr("Qué te gustaría") : @tr("Qué pasó"); }
+                        Area {
+                            minimo: corto ? max(60px, dr.libre - 32px) : 150px;
+                            pista: Datos.reporte-sugerencia ? @tr("Me gustaría que la app…") : @tr("Qué estabas haciendo, qué esperabas y qué pasó…");
+                            text <=> Datos.reporte-texto;
+                        }
+                        if Datos.contar-letras(Datos.reporte-texto) > Datos.reporte-maximo: Text {
+                            text: @tr("El texto es muy largo: {} de {} letras.", Datos.contar-letras(Datos.reporte-texto), Datos.reporte-maximo);
+                            color: Tono.texto;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                        Rotulo { text: @tr("Capturas (opcional, hasta 3)"); }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            for c[n] in Datos.reporte-capturas: Rectangle {
+                                width: 76px;
+                                height: 76px;
+                                border-radius: 6px;
+                                background: Tono.campo;
+                                clip: true;
+                                Image { source: c; width: 100%; height: 100%; image-fit: contain; }
+                                Rectangle {
+                                    x: parent.width - 28px;
+                                    y: 2px;
+                                    width: 26px;
+                                    height: 26px;
+                                    border-radius: 13px;
+                                    background: #000000b0;
+                                    Text { text: "×"; color: white; font-size: 18px; }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        enabled: !Datos.reporte-enviando;
+                                        clicked => { Datos.reporte-quitar(n); }
+                                        accessible-role: button;
+                                        accessible-label: @tr("Quitar captura");
+                                        accessible-action-default => { Datos.reporte-quitar(n); }
+                                    }
+                                }
+                            }
+                            if Datos.reporte-capturas.length < 3: VerticalLayout {
+                                alignment: center;
+                                Boton { text: @tr("Adjuntar captura"); activo: !Datos.reporte-enviando; clicked => { Datos.reporte-adjuntar(); } }
+                            }
+                        }
+                        Rotulo { text: @tr("Tu usuario de Discord (opcional, por si hace falta responderte)"); wrap: word-wrap; }
+                        contacto := Campo { pista: @tr("usuario"); text <=> Datos.reporte-contacto; }
+                        Ayuda { text: @tr("Se envía lo que ves aquí, la versión de la app y si usas Windows o Android. Tus personajes no se envían."); }
+                    }
+                }
+                if Datos.reporte-error != "": Text { text: Datos.reporte-error; color: #ff8a80; font-size: 13px; wrap: word-wrap; }
+                if !corto: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Boton { text: @tr("Cancelar"); clicked => { Datos.ver-reporte = false; } }
+                    Boton {
+                        text: Datos.reporte-enviando ? @tr("Enviando…") : @tr("Enviar");
+                        principal: true;
+                        activo: !Datos.reporte-enviando && Datos.contar-letras(Datos.reporte-texto) > 0 && Datos.contar-letras(Datos.reporte-texto) <= Datos.reporte-maximo;
+                        clicked => { Datos.reporte-enviar(); }
+                    }
+                }
             }
         }
     }
