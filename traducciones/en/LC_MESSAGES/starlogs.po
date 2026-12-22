@@ -143,11 +143,11 @@ msgstr "Light mode"
 msgid "Actualizaciones"
 msgstr "Updates"
 
-msgid "Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla; después Android te pide confirmar. Tus personajes se conservan."
-msgstr "Installed version: {}. When it opens, the app checks GitHub for a new version and asks whether you want to download and install it; then Android asks you to confirm. Your characters are kept."
+msgid "Versión instalada: {}. Al abrirse y mientras la usas, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla; después Android te pide confirmar. Tus personajes se conservan."
+msgstr "Installed version: {}. When it opens and while you use it, the app checks GitHub for a new version and asks whether you want to download and install it; then Android asks you to confirm. Your characters are kept."
 
-msgid "Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan."
-msgstr "Installed version: {}. When it opens, the app checks GitHub for a new version and asks whether you want to download and install it. When it updates, it closes and reopens by itself; your characters are kept."
+msgid "Versión instalada: {}. Al abrirse y mientras la usas, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan."
+msgstr "Installed version: {}. When it opens and while you use it, the app checks GitHub for a new version and asks whether you want to download and install it. When it updates, it closes and reopens by itself; your characters are kept."
 
 msgid "Buscar versiones nuevas automáticamente"
 msgstr "Check for new versions automatically"
@@ -1505,3 +1505,6 @@ msgstr "A short animation when the app opens."
 
 msgid "Letra nueva en los títulos, más fácil de leer."
 msgstr "A new font for titles, easier to read."
+
+msgid "La app también avisa de las versiones nuevas al volver a ella, sin tener que cerrarla."
+msgstr "The app also tells you about new versions when you come back to it, without closing it."

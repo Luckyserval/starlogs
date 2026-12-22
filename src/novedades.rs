@@ -6,6 +6,10 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.8.1",
+        &["La app también avisa de las versiones nuevas al volver a ella, sin tener que cerrarla."],
+    ),
+    (
         "0.8.0",
         &[
             "Inicio: una pestaña nueva con tu último gato, dónde lo dejaste y tus personajes recientes.",
@@ -83,8 +87,8 @@ mod pruebas {
 
     #[test]
     fn muestra_solo_lo_que_falta() {
-        assert_eq!(desde("").len(), 3);
-        assert_eq!(desde("0.7.5").len(), 1);
+        assert_eq!(desde("").last().map(|v| v.0), Some("0.7.4"));
+        assert_eq!(desde("0.7.5").last().map(|v| v.0), Some("0.8.0"));
         assert!(desde(crate::actualizar::ACTUAL).is_empty());
         assert!(desde("9.0.0").is_empty());
         assert_eq!(desde("0.6.0").len(), VERSIONES.len());

@@ -31,6 +31,7 @@ use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
     rc::Rc,
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 use texto::Fuentes;
@@ -1136,9 +1137,38 @@ impl Ctx {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Busqueda {
+    AlAbrir,
+    AlVolver,
+    AMano,
+}
+
+/// Cuándo se consultó por última vez, en segundos. Con la hora del sistema: el reloj de
+/// `Instant` se detiene mientras el celular duerme.
+static CONSULTADO: AtomicU64 = AtomicU64::new(0);
+/// GitHub admite 60 consultas por hora y por conexión.
+const ESPERA_CONSULTA: u64 = 30 * 60;
+
+fn ahora() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// ¿Ya pasó el tiempo de espera? Si el reloj se atrasó, también se consulta.
+fn toca_consultar(ultima: u64, ahora: u64) -> bool {
+    ahora < ultima || ahora - ultima >= ESPERA_CONSULTA
+}
+
+thread_local! {
+    /// La última versión que se avisó: «Más tarde» vale hasta que salga otra o se reabra la app.
+    static AVISADA: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
 /// Consulta la última versión en segundo plano. Al abrir (`a_mano` falso) sólo avisa si hay
 /// una nueva; con el botón también dice si ya está al día o si no se pudo consultar.
-fn buscar_version(app: &App, a_mano: bool) {
+/// Al volver a la app sólo muestra el aviso de abajo, sin interrumpir, y una vez por versión.
+fn buscar_version(app: &App, cuando: Busqueda) {
+    let a_mano = cuando == Busqueda::AMano;
     if PRUEBA {
         let d = app.global::<Datos>();
         d.set_aviso_error(false);
@@ -1150,20 +1180,30 @@ fn buscar_version(app: &App, a_mano: bool) {
         d.set_aviso_error(false);
         d.set_aviso(tr!("Buscando actualizaciones…").into());
     }
+    // Se anota antes de consultar: al abrirse, Android también avisa que se volvió a la app.
+    CONSULTADO.store(ahora(), Ordering::Relaxed);
     std::thread::spawn(move || {
         let ultima = actualizar::ultima().map(|v| v.numero);
+        // Sin respuesta no cuenta: se vuelve a intentar la próxima vez.
+        if ultima.is_none() {
+            CONSULTADO.store(0, Ordering::Relaxed);
+        }
         let _ = slint::invoke_from_event_loop(move || {
             let Some(app) = w.upgrade() else { return };
             let d = app.global::<Datos>();
             match ultima {
                 Some(v) if actualizar::es_mas_nueva(&v, actualizar::ACTUAL) => {
+                    let repetida = AVISADA.replace(v.clone()) == v;
+                    if cuando == Busqueda::AlVolver && (repetida || d.get_actualizando()) {
+                        return;
+                    }
                     d.set_version_nueva(v.into());
                     if a_mano {
                         d.set_aviso("".into());
                     }
                     // Al abrir, se pregunta si se quiere bajar e instalar (también queda el aviso
                     // de arriba, para hacerlo más tarde).
-                    if !a_mano && !d.get_actualizando() {
+                    if cuando == Busqueda::AlAbrir && !d.get_actualizando() {
                         d.invoke_ofrecer_version();
                     }
                 }
@@ -2078,7 +2118,7 @@ fn conectar(c: &C) {
             }
         }
     });
-    al!(d, c, on_buscar_version, move || buscar_version(&c.app(), true));
+    al!(d, c, on_buscar_version, move || buscar_version(&c.app(), Busqueda::AMano));
     al!(d, c, on_reporte_adjuntar, move || c.adjuntar_captura());
     al!(d, c, on_reporte_quitar, move |i| {
         let c = c.clone();
@@ -2336,7 +2376,16 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     d.set_version(actualizar::ACTUAL.into());
     d.set_buscar_versiones(c.e.borrow().ajustes.buscar_versiones);
     if c.e.borrow().ajustes.buscar_versiones && !PRUEBA {
-        buscar_version(&app, false);
+        buscar_version(&app, Busqueda::AlAbrir);
+    }
+    {
+        let c = c.clone();
+        plataforma::al_volver(move || {
+            let activa = c.e.try_borrow().is_ok_and(|e| e.ajustes.buscar_versiones) && !PRUEBA;
+            if activa && toca_consultar(CONSULTADO.load(Ordering::Relaxed), ahora()) {
+                buscar_version(&c.app(), Busqueda::AlVolver);
+            }
+        });
     }
     {
         // Una vez por versión. A quien recién instala la app no hay nada que contarle.
@@ -2361,4 +2410,17 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     let r = app.run();
     c.guardar();
     r
+}
+
+#[cfg(test)]
+mod pruebas_busqueda {
+    use super::*;
+
+    #[test]
+    fn espera_entre_consultas() {
+        assert!(toca_consultar(0, 1_800_000_000)); // nunca se consultó
+        assert!(!toca_consultar(1000, 1000 + ESPERA_CONSULTA - 1));
+        assert!(toca_consultar(1000, 1000 + ESPERA_CONSULTA));
+        assert!(toca_consultar(1000, 900)); // el reloj se atrasó
+    }
 }

@@ -1112,8 +1112,8 @@ component PagConfiguracion inherits VerticalLayout {
     Rectangle { height: 6px; }
     Seccion { text: @tr("Actualizaciones"); }
     Ayuda {
-        text: Datos.movil ? @tr("Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla; después Android te pide confirmar. Tus personajes se conservan.", Datos.version)
-            : @tr("Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan.", Datos.version);
+        text: Datos.movil ? @tr("Versión instalada: {}. Al abrirse y mientras la usas, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla; después Android te pide confirmar. Tus personajes se conservan.", Datos.version)
+            : @tr("Versión instalada: {}. Al abrirse y mientras la usas, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla. Al actualizar se cierra y se vuelve a abrir sola; tus personajes se conservan.", Datos.version);
     }
     Interruptor { text: @tr("Buscar versiones nuevas automáticamente"); checked <=> Datos.buscar-versiones; toggled => { Datos.cambio-busqueda(); } }
     HorizontalLayout {

@@ -25,6 +25,8 @@ thread_local! {
     static ESPERA: RefCell<Option<Box<dyn FnOnce(Vec<Archivo>)>>> = RefCell::new(None);
     /// Qué hacer cuando la app pasa a segundo plano (guardar).
     static AL_PAUSAR: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
+    /// Qué hacer cuando se vuelve a la app (buscar una versión nueva).
+    static AL_VOLVER: RefCell<Option<Box<dyn Fn()>>> = RefCell::new(None);
     /// Qué hacer con un enlace que llega con la app abierta.
     static AL_ABRIR: RefCell<Option<Box<dyn Fn(String)>>> = RefCell::new(None);
 }
@@ -37,6 +39,13 @@ pub fn android_main(app: AndroidApp) {
         // Android puede cerrar la app en cualquier momento después de pasarla a segundo plano.
         if let PollEvent::Main(MainEvent::Pause | MainEvent::Stop | MainEvent::SaveState { .. } | MainEvent::Destroy) = e {
             AL_PAUSAR.with_borrow(|f| {
+                if let Some(f) = f {
+                    f();
+                }
+            });
+        }
+        if let PollEvent::Main(MainEvent::Resume { .. }) = e {
+            AL_VOLVER.with_borrow(|f| {
                 if let Some(f) = f {
                     f();
                 }
@@ -56,6 +65,11 @@ pub fn panel_emojis() {}
 
 pub fn al_pausar(f: impl Fn() + 'static) {
     AL_PAUSAR.set(Some(Box::new(f)));
+}
+
+/// Registra qué hacer cuando se vuelve a la app sin que se haya cerrado.
+pub fn al_volver(f: impl Fn() + 'static) {
+    AL_VOLVER.set(Some(Box::new(f)));
 }
 
 /// Llama a la actividad desde cualquier hilo.
