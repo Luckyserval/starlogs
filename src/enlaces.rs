@@ -5,6 +5,8 @@ use crate::plataforma;
 
 /// Página que abre la app (web/index.html). El código va después de «#»: no llega al servidor.
 const PAGINA: &str = "https://luckyserval.github.io/warrior-cats-sheet-maker/#";
+/// La misma página cuando el repositorio se llame como la app: sus enlaces también se aceptan.
+const PAGINA_NUEVA: &str = "https://luckyserval.github.io/starlogs/#";
 /// Enlace propio de la app, el que abre el botón de la página.
 pub const PROPIO: &str = "wcsheet://p/";
 const ARCHIVOS: &str = "https://litter.catbox.moe/";
@@ -15,7 +17,7 @@ const MAXIMO: usize = 64 * 1024 * 1024;
 /// El código del personaje que hay en un texto con cualquiera de los tres enlaces. Sólo letras y
 /// números: un enlace ajeno no puede llevar a otro sitio.
 pub fn codigo(texto: &str) -> Option<String> {
-    let resto = [PAGINA, PROPIO, ARCHIVOS].iter().find_map(|p| Some(&texto[texto.find(p)? + p.len()..]))?;
+    let resto = [PAGINA, PAGINA_NUEVA, PROPIO, ARCHIVOS].iter().find_map(|p| Some(&texto[texto.find(p)? + p.len()..]))?;
     let c: String = resto.chars().take_while(char::is_ascii_alphanumeric).collect();
     (6..=32).contains(&c.len()).then_some(c)
 }
@@ -72,6 +74,7 @@ mod pruebas {
         assert_eq!(codigo("https://litter.catbox.moe/0z1f5xqlf0xjavcg.warriors"), c);
         assert_eq!(codigo("wcsheet://p/0z1f5xqlf0xjavcg/"), c);
         assert_eq!(codigo(&format!("mira: {PAGINA}0z1f5xqlf0xjavcg \n")), c);
+        assert_eq!(codigo("https://luckyserval.github.io/starlogs/#0z1f5xqlf0xjavcg"), c);
         for malo in ["", "hola", "wcsheet://p/", "wcsheet://p/../../x", "https://otro.com/0z1f5xqlf0xjavcg", "wcsheet://p/abc"] {
             assert_eq!(codigo(malo), None, "{malo}");
         }

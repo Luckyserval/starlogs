@@ -292,13 +292,15 @@ mod pruebas {
                 if t.id == "domestico" {
                     f.colores = [0xf2c4d8, 0xffe3ef, 0x3a7bd5, 0xffffff, 0xdff3e3, 0x223366].map(Some);
                 }
-                f.banner = if t.id == "solitario" { "imagen".into() } else { String::new() };
-                f.banner_imagen = Some(Imagen::desde_bytes(include_bytes!("../assets/icono.png")).unwrap());
+                f.banner = String::new();
                 let e = fu.emoji("🐿️", 300).unwrap();
                 let img = Imagen::desde_rgba(300, 300, e.take_demultiplied()).unwrap();
                 f.stickers = vec![Sticker { imagen: img, x: 900.0, y: 1100.0, ancho: 130.0, giro: 15.0, detras: false }];
                 dibujo::completa(&f, &mut fu, 0.7).unwrap().save_png(dir.join(format!("{}.png", t.id))).unwrap();
             }
+            // Banner con imagen propia, aparte de los de cada clan.
+            (f.banner, f.banner_imagen) = ("imagen".into(), Some(Imagen::desde_bytes(include_bytes!("../assets/icono.png")).unwrap()));
+            dibujo::completa(&f, &mut fu, 0.7).unwrap().save_png(dir.join("imagen-propia.png")).unwrap();
         }
     }
 }

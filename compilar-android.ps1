@@ -1,4 +1,4 @@
-﻿# Arma WarriorCatsSheetMaker.apk (Android 10 o más nuevo, 64 bits) junto al exe.
+﻿# Arma Starlogs.apk (Android 10 o más nuevo, 64 bits) junto al exe.
 #
 # Necesita Java 17 y el kit de Android (plataforma 36, build-tools 36 y NDK) y Rust con el
 # destino aarch64-linux-android. La clave de firma se crea la primera vez y NO se debe perder:
@@ -124,7 +124,7 @@ if (-not (Test-Path $almacen)) {
     }
     Write-Host "Clave nueva en $Firma. Guarda una copia de esa carpeta: sin ella no se puede actualizar la app." -ForegroundColor Yellow
 }
-$apk = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\WarriorCatsSheetMaker$(if ($Prueba) { '-prueba' }).apk"))
+$apk = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\Starlogs$(if ($Prueba) { '-prueba' }).apk"))
 Ejecutar "Firmar" { apksigner.bat sign --ks $almacen --ks-key-alias wcsm --ks-pass "file:$clave" --out $apk $alineado }
 Ejecutar "Verificar la firma" { apksigner.bat verify $apk }
 Remove-Item "$apk.idsig" -ErrorAction SilentlyContinue

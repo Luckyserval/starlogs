@@ -15,7 +15,8 @@ use std::sync::OnceLock;
 
 pub const MOVIL: bool = true;
 pub const PEGAR: &str = "mantén pulsado y elige «Pegar»";
-pub const PAQUETE: &str = "WarriorCatsSheetMaker.apk";
+/// Nombres del archivo de Android en las versiones publicadas: el nuevo y el de siempre.
+pub const PAQUETES: &[&str] = &["Starlogs.apk", "WarriorCatsSheetMaker.apk"];
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
 

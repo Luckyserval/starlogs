@@ -1,6 +1,6 @@
 [package]
-name = "warrior-cats-sheet-maker"
-version = "0.7.1"
+name = "starlogs"
+version = "0.7.2"
 edition = "2024"
 
 # La app es una biblioteca: el exe de Windows la abre desde main.rs y en Android se compila

@@ -11,10 +11,10 @@ línea temporal y compártelos como imagen, PDF, texto para Discord o con un enl
 ### 👉 [Ir a la página de descarga](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest)
 
 1. Entra en el enlace de arriba.
-2. En **Assets**, haz clic en **WarriorCatsSheetMaker.exe** o **WarriorCatsSheetMaker.apk** (Si estas en android) y se descarga.
+2. En **Assets**, haz clic en **Starlogs.exe** o **Starlogs.apk** (Si estas en android) y se descarga.
 3. Ábrelo y listo: no hace falta instalar nada, ni Rust ni ningún otro programa.
 
-¿Prefieres bajarlo sin pasos? [⬇ Descarga directa del .exe](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest/download/WarriorCatsSheetMaker.exe)
+¿Prefieres bajarlo sin pasos? [⬇ Descarga directa del .exe](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest/download/Starlogs.exe)
 
 Funciona en Windows 10 y 11 de 64 bits. Como el programa no está firmado, Windows puede mostrar
 «Windows protegió su PC»; para abrirlo igual, elige **Más información → Ejecutar de todas formas**.
@@ -22,7 +22,7 @@ Funciona en Windows 10 y 11 de 64 bits. Como el programa no está firmado, Windo
 ### Android
 
 1. Desde el celular, abre la [página de descarga](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest)
-   y toca **WarriorCatsSheetMaker.apk** ([descarga directa](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest/download/WarriorCatsSheetMaker.apk)).
+   y toca **Starlogs.apk** ([descarga directa](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest/download/Starlogs.apk)).
 2. Abre el archivo descargado. Android pide permitir instalar apps desde el navegador: actívalo y vuelve atrás.
 3. Toca **Instalar**.
 
@@ -67,13 +67,13 @@ Cada afiliación tiene su paisaje, y también se puede usar una imagen propia.
 ## Compilar (solo para programadores)
 
 Para usar la app no hace falta nada de esto. Para compilarla desde el código hace falta [Rust](https://rustup.rs). En Windows, `compilar.ps1` compila con el toolchain GNU sin Visual Studio
-y deja `WarriorCatsSheetMaker.exe` en la carpeta de arriba:
+y deja `Starlogs.exe` en la carpeta de arriba:
 
 `powershell -ExecutionPolicy Bypass -File compilar.ps1`
 
 Con otro toolchain alcanza con `cargo build --release`.
 
-`compilar-android.ps1` arma y firma `WarriorCatsSheetMaker.apk`. Necesita Java 17, el kit de Android
+`compilar-android.ps1` arma y firma `Starlogs.apk`. Necesita Java 17, el kit de Android
 (plataforma 36, build-tools 36 y NDK 30) y `rustup target add aarch64-linux-android`. La clave de firma se crea
 fuera del repositorio la primera vez.
 

@@ -12,7 +12,8 @@ pub const MOVIL: bool = false;
 /// Cómo se pega lo copiado, para los avisos.
 pub const PEGAR: &str = "pégala con Ctrl+V";
 /// Nombre del archivo de cada versión publicada en GitHub.
-pub const PAQUETE: &str = "WarriorCatsSheetMaker.exe";
+/// Nombres del exe en las versiones publicadas: el nuevo y el de siempre.
+pub const PAQUETES: &[&str] = &["Starlogs.exe", "WarriorCatsSheetMaker.exe"];
 /// Sin ventana de consola al llamar a curl o certutil.
 const SIN_VENTANA: u32 = 0x0800_0000;
 
@@ -240,7 +241,7 @@ fn sistema(programa: &str) -> Option<Command> {
 /// Contenido de una dirección https de hasta `maximo` bytes, o `None` si no se pudo bajar.
 pub fn leer_url(url: &str, maximo: usize) -> Option<Vec<u8>> {
     let sal = sistema("curl.exe")?
-        .args(["-sf", "--connect-timeout", "20", "-m", if maximo > 4 << 20 { "300" } else { "20" }])
+        .args(["-sfL", "--connect-timeout", "20", "-m", if maximo > 4 << 20 { "300" } else { "20" }])
         .args(["--max-filesize", &maximo.to_string(), "-H", "Accept: application/vnd.github+json", url])
         .output()
         .ok()?;
@@ -288,7 +289,7 @@ fn propio() -> Result<PathBuf, String> {
     std::env::current_exe().map_err(|e| tr!("No se encontró el programa: {}", e))
 }
 
-/// Junto al exe, con otra terminación: «WarriorCatsSheetMaker.exe.nuevo».
+/// Junto al exe, con otra terminación: «Starlogs.exe.nuevo».
 fn vecino(exe: &Path, fin: &str) -> PathBuf {
     let mut n = exe.as_os_str().to_owned();
     n.push(fin);

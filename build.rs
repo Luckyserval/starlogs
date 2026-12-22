@@ -1,7 +1,7 @@
 use std::{fmt::Write, path::Path};
 
 /// Archivo con los textos en inglés, para la interfaz y para Rust.
-const INGLES: &str = "traducciones/en/LC_MESSAGES/warrior-cats-sheet-maker.po";
+const INGLES: &str = "traducciones/en/LC_MESSAGES/starlogs.po";
 
 fn main() {
     let config = slint_build::CompilerConfiguration::new()

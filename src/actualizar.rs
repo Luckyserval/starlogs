@@ -7,9 +7,18 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const ACTUAL: &str = env!("CARGO_PKG_VERSION");
-const API: &str = "https://api.github.com/repos/Luckyserval/warrior-cats-sheet-maker/releases/latest";
-/// Sólo se aceptan descargas de las versiones publicadas en este repositorio.
-const ORIGEN: &str = "https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/download/";
+/// Nombres del repositorio, el nuevo primero: así la app sigue encontrando las versiones antes y
+/// después de que el repositorio pase a llamarse como la app.
+const REPOSITORIOS: &[&str] = &["starlogs", "warrior-cats-sheet-maker"];
+
+fn api(repo: &str) -> String {
+    format!("https://api.github.com/repos/Luckyserval/{repo}/releases/latest")
+}
+
+/// Sólo se aceptan descargas de las versiones publicadas en estos repositorios.
+fn origen_valido(url: &str) -> bool {
+    REPOSITORIOS.iter().any(|r| url.starts_with(&format!("https://github.com/Luckyserval/{r}/releases/download/")))
+}
 
 #[derive(Clone)]
 pub struct Version {
@@ -25,8 +34,10 @@ static ULTIMA: Mutex<Option<Version>> = Mutex::new(None);
 /// Consulta la última versión publicada. `None` si no hay conexión, si la respuesta no sirve
 /// o si esa versión no trae el archivo de esta plataforma.
 pub fn ultima() -> Option<Version> {
-    let v: serde_json::Value = serde_json::from_slice(&plataforma::leer_url(API, 4 * 1024 * 1024)?).ok()?;
-    let version = leer_version(&v, plataforma::PAQUETE)?;
+    let version = REPOSITORIOS.iter().find_map(|r| {
+        let v: serde_json::Value = serde_json::from_slice(&plataforma::leer_url(&api(r), 4 * 1024 * 1024)?).ok()?;
+        plataforma::PAQUETES.iter().find_map(|p| leer_version(&v, p))
+    })?;
     *ULTIMA.lock().ok()? = Some(version.clone());
     Some(version)
 }
@@ -36,7 +47,7 @@ fn leer_version(v: &serde_json::Value, paquete: &str) -> Option<Version> {
     numeros(&numero)?;
     let a = v["assets"].as_array()?.iter().find(|a| a["name"] == paquete)?;
     let url = a["browser_download_url"].as_str()?.to_string();
-    if !url.starts_with(ORIGEN) {
+    if !origen_valido(&url) {
         return None;
     }
     let sha256 = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_lowercase);
@@ -114,5 +125,11 @@ mod pruebas {
         // Una versión sin el archivo de esta plataforma no se ofrece, y otro origen tampoco sirve.
         assert!(leer_version(&serde_json::json!({ "tag_name": "v0.4.0", "assets": [] }), "WarriorCatsSheetMaker.apk").is_none());
         assert!(leer_version(&v, "otro.apk").is_none());
+        // Con el repositorio ya renombrado también vale.
+        let nuevo = serde_json::json!({ "tag_name": "v0.8.0", "assets": [
+            { "name": "Starlogs.apk", "size": 30, "browser_download_url": "https://github.com/Luckyserval/starlogs/releases/download/v0.8.0/Starlogs.apk" }
+        ]});
+        assert_eq!(leer_version(&nuevo, "Starlogs.apk").unwrap().tam, 30);
+        assert!(!origen_valido("https://github.com/OtraPersona/starlogs/releases/download/v1/Starlogs.apk"));
     }
 }
