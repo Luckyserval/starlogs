@@ -17,6 +17,7 @@ pub const NOMBRES: &[&str] = &[
     "Sangre",
     "Tribu",
     "Solitario",
+    "Proscrito",
     "Doméstico",
 ];
 
@@ -34,6 +35,7 @@ pub fn dibujar(p: &mut Pincel, id: &str, t: &Tema) {
         "sangre" => sangre(p, t, negro, tono),
         "tribu" => tribu(p, t, negro, tono),
         "solitario" => solitario(p, t, negro, tono),
+        "proscrito" => proscrito(p, t, negro, tono),
         "domestico" => domestico(p, t, negro, tono),
         _ => trueno(p, t, negro, tono),
     }
@@ -467,6 +469,52 @@ fn solitario(p: &mut Pincel, t: &Tema, negro: Color, tono: impl Fn(f32) -> Color
         p.figura(&["M50 4 C84 30 84 66 50 96 C16 66 16 30 50 4 Z"], &[], (x, y), 13.0, azar(i + 680) * 360.0, alfa(t.acento, 0.9));
     }
     gato(p, 800.0, 106.0, 0.96, negro);
+}
+
+/// Tierra quemada: peñascos afilados, árboles muertos, zarzas y brasas bajo una luna de fuego.
+fn proscrito(p: &mut Pincel, t: &Tema, negro: Color, tono: impl Fn(f32) -> Color) {
+    firmamento(p, t.oscuro, mezcla(t.medio, t.acento, 0.45));
+    estrellas(p, t, 18, 80.0);
+    // Resplandor de incendio en el horizonte.
+    niebla(p, t.acento, 150.0, 90.0, 0.35);
+    luna(p, t, 862.0, 82.0, 48.0);
+    // Zarpazos que desgarran la luna, lejos del nombre.
+    for x in [838.0, 860.0, 882.0] {
+        let d = format!("M{} 26 C{} 50 {} 84 {} 132 C{} 86 {} 52 {} 26 Z", x, x + 9.0, x + 9.0, x - 4.0, x + 17.0, x + 17.0, x + 3.0);
+        p.rellenar(&trazado(&d), rgb(mezcla(t.oscuro, t.acento, 0.3)));
+    }
+    // Peñascos de bordes cortantes: altos a los lados, bajos detrás del nombre.
+    let lejos = "M0 241 L0 120 L38 96 L64 132 L96 84 L130 128 L170 150 L240 164 L330 158 L420 170 L520 160 \
+                 L600 168 L700 150 L760 128 L800 150 L850 116 L890 140 L930 98 L970 128 L1001 110 L1001 241 Z";
+    p.rellenar(&trazado(lejos), tono(0.62));
+    let cerca = "M0 241 L0 160 L30 142 L52 172 L84 150 L120 182 L220 190 L340 184 L460 194 L580 186 \
+                 L700 192 L760 170 L790 186 L830 160 L880 182 L940 150 L1001 170 L1001 241 Z";
+    p.rellenar(&trazado(cerca), tono(0.34));
+    // Árboles muertos, torcidos.
+    rama(p, (60.0, 200.0), 0.12, 44.0, 9.0, 31, negro);
+    rama(p, (962.0, 196.0), -0.18, 52.0, 10.0, 47, negro);
+    rama(p, (742.0, 196.0), 0.05, 30.0, 6.0, 13, negro);
+    // Zarzas espinosas al frente.
+    let mut pb = PathBuilder::new();
+    pb.move_to(0.0, 241.0);
+    for i in 0..=50 {
+        let x = i as f32 * 20.0;
+        let alto = 22.0 + azar(i + 820) * 30.0;
+        pb.line_to(x, 222.0 - azar(i + 800) * 6.0);
+        pb.line_to(x + 7.0 + azar(i + 840) * 6.0, 222.0 - alto);
+    }
+    pb.line_to(1001.0, 241.0);
+    pb.close();
+    if let Some(d) = pb.finish() {
+        p.rellenar(&d, negro);
+    }
+    // Brasas que suben.
+    for i in 0..60 {
+        let (x, y) = (azar(i + 860) * ANCHO, 70.0 + azar(i + 900) * 150.0);
+        let c = mezcla(t.acento, t.luna, azar(i + 940) * 0.6);
+        p.rellenar(&circulo(x, y, 1.0 + azar(i + 980) * 2.2), alfa(c, 0.5 + azar(i + 1020) * 0.5));
+    }
+    gato(p, 836.0, 98.0, 0.96, negro);
 }
 
 /// Jardines de Dos Patas, con ventanas encendidas y cerca blanca.

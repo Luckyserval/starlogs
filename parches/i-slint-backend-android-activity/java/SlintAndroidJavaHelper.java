@@ -145,12 +145,12 @@ class SlintInputView extends View {
     private boolean mPending = false;
     private boolean mHasPreedit = false;
     private SlintEditable mEditable;
-    // Warrior Cats Sheet Maker: texts sent to Slint, oldest first. The first one is the last
+    // Starlogs: texts sent to Slint, oldest first. The first one is the last
     // that Slint confirmed. Slint answers asynchronously, so while the user keeps typing it can
     // send back a text older than the one in the editor; replacing the editor with it dropped
     // the composing span and the keyboard then inserted the whole word again on each key.
     private final java.util.ArrayDeque<String> mSentTexts = new java.util.ArrayDeque<>();
-    // Warrior Cats Sheet Maker: Samsung Keyboard keeps its own copy of the text and follows it
+    // Starlogs: Samsung Keyboard keeps its own copy of the text and follows it
     // through getExtractedText() with GET_EXTRACTED_TEXT_MONITOR and through updateSelection()
     // after every edit, as TextView does. Without them its copy drifts and it re-inserts the word.
     private ExtractedTextRequest mExtractRequest;

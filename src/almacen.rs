@@ -1,4 +1,4 @@
-//! Lo que la app recuerda entre sesiones, en `%APPDATA%\WarriorCatsSheetMaker` (en Android, en
+//! Lo que la app recuerda entre sesiones, en `%APPDATA%\Starlogs` (en Android, en
 //! la carpeta privada de la app):
 //! personajes, stickers importados y ajustes de la ventana.
 
@@ -91,10 +91,15 @@ impl Almacen {
 
     pub fn del_usuario() -> Self {
         let base = crate::plataforma::carpeta_datos();
-        let (nueva, vieja) = (base.join(crate::CARPETA), base.join("FichasClanes"));
-        // Las versiones anteriores se llamaban «Fichas de los Clanes»: se trae lo guardado.
-        if !crate::PRUEBA && !nueva.exists() && vieja.is_dir() && fs::rename(&vieja, &nueva).is_err() {
-            return Self::new(vieja);
+        let nueva = base.join(crate::CARPETA);
+        // Las versiones anteriores se llamaban «Warrior Cats Sheet Maker» y, antes, «Fichas de los
+        // Clanes»: se trae lo guardado. Si no se puede mover, se sigue usando donde está.
+        if !crate::PRUEBA && !nueva.exists() {
+            for vieja in ["WarriorCatsSheetMaker", "FichasClanes"].map(|n| base.join(n)) {
+                if vieja.is_dir() {
+                    return Self::new(if fs::rename(&vieja, &nueva).is_ok() { nueva } else { vieja });
+                }
+            }
         }
         Self::new(nueva)
     }

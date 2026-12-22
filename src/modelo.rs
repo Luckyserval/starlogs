@@ -244,6 +244,8 @@ pub struct Ficha {
     pub debilidades: String,
     pub gustos: String,
     pub disgustos: String,
+    /// Descripción libre del carácter; opcional (los archivos de antes no la tienen).
+    pub personalidad: String,
     pub altura: String,
     pub peso: String,
     pub apariencia: String,
@@ -297,6 +299,7 @@ impl Default for Ficha {
             debilidades: t(),
             gustos: t(),
             disgustos: t(),
+            personalidad: t(),
             altura: t(),
             peso: t(),
             apariencia: t(),

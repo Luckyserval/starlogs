@@ -39,7 +39,7 @@ const PRUEBA: bool = cfg!(feature = "prueba");
 /// Título de la ventana; también sirve para encontrarla cuando llega un enlace con la app abierta.
 const TITULO: &str = if PRUEBA { "Starlogs (prueba)" } else { "Starlogs - tu bitácora de rol" };
 /// Carpeta de datos de la app.
-const CARPETA: &str = if PRUEBA { "WarriorCatsSheetMaker-prueba" } else { "WarriorCatsSheetMaker" };
+const CARPETA: &str = if PRUEBA { "Starlogs-prueba" } else { "Starlogs" };
 
 pub const MAX_STATS: usize = 14;
 const PAG_STATS: i32 = 2;
@@ -232,6 +232,7 @@ impl Ctx {
         f.debilidades = d.get_debilidades().into();
         f.gustos = d.get_gustos().into();
         f.disgustos = d.get_disgustos().into();
+        f.personalidad = d.get_personalidad().into();
         f.altura = d.get_altura().into();
         f.peso = d.get_peso().into();
         f.apariencia = d.get_apariencia().into();
@@ -272,6 +273,7 @@ impl Ctx {
             d.set_debilidades((&f.debilidades).into());
             d.set_gustos((&f.gustos).into());
             d.set_disgustos((&f.disgustos).into());
+            d.set_personalidad((&f.personalidad).into());
             d.set_altura((&f.altura).into());
             d.set_peso((&f.peso).into());
             d.set_apariencia((&f.apariencia).into());

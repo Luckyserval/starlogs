@@ -162,7 +162,7 @@ pub extern "system" fn Java_com_luckyserval_wcsheetmaker_Principal_alElegir<'l>(
     });
 }
 
-/// Guarda en Descargas/Warrior Cats. Devuelve el aviso para mostrar.
+/// Guarda en Descargas/Starlogs. Devuelve el aviso para mostrar.
 pub fn guardar(
     _app: &App,
     nombre: &str,

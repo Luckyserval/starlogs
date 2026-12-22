@@ -120,7 +120,7 @@ if (-not (Test-Path $almacen)) {
     [System.IO.File]::WriteAllText($clave, [Convert]::ToBase64String($bytes).Replace("/", "_").Replace("+", "-"))
     Ejecutar "Crear la clave de firma" {
         keytool -genkeypair -keystore $almacen -storetype PKCS12 -alias wcsm -keyalg RSA -keysize 4096 -validity 36500 `
-            -dname "CN=Warrior Cats Sheet Maker" -storepass:file $clave -keypass:file $clave
+            -dname "CN=Starlogs" -storepass:file $clave -keypass:file $clave
     }
     Write-Host "Clave nueva en $Firma. Guarda una copia de esa carpeta: sin ella no se puede actualizar la app." -ForegroundColor Yellow
 }

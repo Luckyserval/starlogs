@@ -191,6 +191,17 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
         paneles.extend([p1, p2]);
     }
 
+    // Personalidad: sólo si se escribió, a todo el ancho.
+    if !f.personalidad.trim().is_empty() {
+        let mut p = nuevo("Personalidad", [MARGEN, y, util, 0.0]);
+        let par = fu.componer(&[(f.personalidad.trim(), false)], f_txt, b, util - 2.0 * PAD);
+        let h = par.alto();
+        p.cuerpo.push((MARGEN + PAD, y + BANDA + 12.0, par, Tinta::Normal));
+        p.caja[3] = BANDA + 12.0 + h + 14.0;
+        y += p.caja[3] + SEP;
+        paneles.push(p);
+    }
+
     // Apariencia: altura y peso destacados, luego la descripción.
     let mut p = nuevo("Apariencia", [MARGEN, y, util, 0.0]);
     let mut cy = y + BANDA + 12.0;

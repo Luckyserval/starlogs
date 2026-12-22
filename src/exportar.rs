@@ -147,6 +147,9 @@ fn armar(f: &Ficha) -> String {
             }
         }
     }
+    if !f.personalidad.trim().is_empty() {
+        t += &format!("## {}\n{}\n", tr!("Personalidad"), f.personalidad.trim());
+    }
     let medidas: Vec<String> = [("Altura", &f.altura), ("Peso", &f.peso)]
         .into_iter()
         .filter(|(_, v)| !v.trim().is_empty())
@@ -214,13 +217,14 @@ mod pruebas {
 
     fn ejemplo() -> Ficha {
         let mut f = Ficha {
-            nombre: "Zarpa de Ámbar".into(),
+            nombre: "Garra de Ámbar".into(),
             rango: "Guerrera".into(),
             raza: "Bosque de Noruega".into(),
             habilidades: "Salto del trueno: cae sobre su presa desde las ramas altas sin hacer ruido.\nRastreo: sigue un olor aun después de la lluvia.\nNado torpe 🐟".into(),
             debilidades: "Agua profunda: entra en pánico.\nOído izquierdo dañado".into(),
             gustos: "Las siestas al sol ☀️\nCompartir lenguas\nEl olor a tierra mojada 🍃".into(),
             disgustos: "Los perros\nMojarse las patas 🌊\nQue la traten de cachorra".into(),
+            personalidad: "Tranquila y observadora, pero feroz cuando alguien amenaza a su clan. Le cuesta pedir ayuda.".into(),
             altura: "32 cm".into(),
             peso: "5,4 kg".into(),
             apariencia: "Gata atigrada de pelaje dorado y espeso, ojos verdes y una cicatriz en la oreja izquierda.".into(),
@@ -289,15 +293,16 @@ mod pruebas {
                 f.afiliacion = t.nombre.into();
                 f.papel_oscuro = !f.papel_oscuro;
                 f.colores = Default::default();
-                if t.id == "domestico" {
-                    f.colores = [0xf2c4d8, 0xffe3ef, 0x3a7bd5, 0xffffff, 0xdff3e3, 0x223366].map(Some);
-                }
                 f.banner = String::new();
                 let e = fu.emoji("🐿️", 300).unwrap();
                 let img = Imagen::desde_rgba(300, 300, e.take_demultiplied()).unwrap();
                 f.stickers = vec![Sticker { imagen: img, x: 900.0, y: 1100.0, ancho: 130.0, giro: 15.0, detras: false }];
                 dibujo::completa(&f, &mut fu, 0.7).unwrap().save_png(dir.join(format!("{}.png", t.id))).unwrap();
             }
+            // Colores elegidos a mano, aparte de los de cada clan.
+            f.colores = [0xf2c4d8, 0xffe3ef, 0x3a7bd5, 0xffffff, 0xdff3e3, 0x223366].map(Some);
+            dibujo::completa(&f, &mut fu, 0.7).unwrap().save_png(dir.join("colores-propios.png")).unwrap();
+            f.colores = Default::default();
             // Banner con imagen propia, aparte de los de cada clan.
             (f.banner, f.banner_imagen) = ("imagen".into(), Some(Imagen::desde_bytes(include_bytes!("../assets/icono.png")).unwrap()));
             dibujo::completa(&f, &mut fu, 0.7).unwrap().save_png(dir.join("imagen-propia.png")).unwrap();

@@ -1,28 +1,28 @@
 # Starlogs - tu bitácora de rol
 
 La app que te acompaña en el rol de *Warrior Cats*, para Windows y Android. Crea las fichas de tus gatos
-(estadísticas, habilidades, gustos, apariencia e historia), arma su árbol genealógico, anota sus sucesos en una
+(estadísticas, habilidades, gustos, personalidad, apariencia e historia), arma su árbol genealógico, anota sus sucesos en una
 línea temporal y compártelos como imagen, PDF, texto para Discord o con un enlace.
 
-![Ficha de ejemplo](docs/ficha.png)
+![Starlogs - tu bitácora de rol](docs/portada.png)
 
 ## Descargar
 
-### 👉 [Ir a la página de descarga](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest)
+### 👉 [Ir a la página de descarga](https://github.com/Luckyserval/starlogs/releases/latest)
 
 1. Entra en el enlace de arriba.
 2. En **Assets**, haz clic en **Starlogs.exe** o **Starlogs.apk** (Si estas en android) y se descarga.
 3. Ábrelo y listo: no hace falta instalar nada, ni Rust ni ningún otro programa.
 
-¿Prefieres bajarlo sin pasos? [⬇ Descarga directa del .exe](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest/download/Starlogs.exe)
+¿Prefieres bajarlo sin pasos? [⬇ Descarga directa del .exe](https://github.com/Luckyserval/starlogs/releases/latest/download/Starlogs.exe)
 
 Funciona en Windows 10 y 11 de 64 bits. Como el programa no está firmado, Windows puede mostrar
 «Windows protegió su PC»; para abrirlo igual, elige **Más información → Ejecutar de todas formas**.
 
 ### Android
 
-1. Desde el celular, abre la [página de descarga](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest)
-   y toca **Starlogs.apk** ([descarga directa](https://github.com/Luckyserval/warrior-cats-sheet-maker/releases/latest/download/Starlogs.apk)).
+1. Desde el celular, abre la [página de descarga](https://github.com/Luckyserval/starlogs/releases/latest)
+   y toca **Starlogs.apk** ([descarga directa](https://github.com/Luckyserval/starlogs/releases/latest/download/Starlogs.apk)).
 2. Abre el archivo descargado. Android pide permitir instalar apps desde el navegador: actívalo y vuelve atrás.
 3. Toca **Instalar**.
 
@@ -42,25 +42,34 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
   Si tocarlo no abre la app, «Abrir enlace copiado» lo importa desde el portapapeles. Lo subido es público mientras dura.
 - **Estadísticas** se suben y bajan con − y +; «Editar» permite arrastrarlas para ordenarlas o borrarlas. Abajo, un gráfico radial
   muestra cada estadística con su nota (de E a A) en los colores del clan.
+- **Gustos y personalidad** reúne los gustos, los disgustos y un recuadro opcional para describir el carácter de tu personaje,
+  que aparece en la ficha solo si escribes algo. Los recuadros de texto se deslizan, así que puedes escribir todo lo que quieras.
+- **Árbol genealógico** une a la familia de tu personaje en un lienzo sin bordes: agrega gatos nuevos o trae a los que ya
+  tienes guardados, muévelos a tu gusto y descarga el árbol como imagen.
+- **Línea temporal** ordena los sucesos de su vida; toca uno para contar con detalle lo que pasó.
 - **Importar sticker** agrega imágenes a la ficha y las recuerda en «Mis stickers».
-- **Estilo** cambia el banner (un paisaje por clan o una imagen propia) y los colores de la ficha con una rueda
-  de color; «Volver todos a los del clan» deshace los cambios.
-- **Configuración** cambia el idioma (español o inglés), el color de la app (Bosque, Océano, Arena, Ciruela,
-  Medianoche o Pizarra), el acabado de la ventana (mate, cristal, neutro o contraste alto), el modo claro u oscuro,
+- **Estilo** cambia el banner (un paisaje por afiliación o una imagen propia, que puedes recortar y ajustar), las tipografías,
+  el papel claro u oscuro y los colores de la ficha con una rueda de color; «Volver todos a los del clan» deshace los cambios.
+- **Configuración** cambia el idioma (español o inglés), el color de la app (Starlogs, Bosque, Océano, Arena,
+  Ciruela, Medianoche o Pizarra), el acabado de la ventana (mate, cristal, neutro o contraste alto), el modo claro u oscuro,
   si la app busca versiones nuevas sola, y tiene un apartado de **Contacto** con mi usuario de Discord y el servidor.
-- **Imagen PNG** y **PDF** exportan la ficha sin la historia. El PNG siempre pesa menos de 10 MB.
+- **Imagen PNG** y **PDF** exportan la ficha sin la historia. El PNG siempre pesa menos de 19 MB.
 - **Copiar imagen** la deja lista para pegar en Discord con Ctrl+V. En Android, **Compartir imagen** la envía a Discord
   u otra app, y lo guardado queda en Descargas/Starlogs.
 - **Texto Discord** copia la ficha con formato, en mensajes de hasta 2000 caracteres.
 - **Historia** se divide sola en partes de hasta 2000 caracteres, cada una con su botón.
-- En Windows los datos se guardan en `%APPDATA%\WarriorCatsSheetMaker`. Borrar un personaje o una estadística pide confirmación: el borrado es permanente.
+- En Windows los datos se guardan en `%APPDATA%\Starlogs`. Borrar un personaje o una estadística pide confirmación: el borrado es permanente.
 
 Atajos: Ctrl+N nuevo, Ctrl+O importar personaje, Ctrl+S guardar ya, Ctrl+E exportar PNG, Ctrl+V pegar un sticker
 (con la ficha tocada), Supr borrar la imagen seleccionada.
 
+## Ficha de ejemplo
+
+![Ficha de ejemplo](docs/ficha.png)
+
 ## Banners
 
-Cada afiliación tiene su paisaje, y también se puede usar una imagen propia.
+Cada afiliación tiene su paisaje, incluidos el Solitario y el Proscrito, y también se puede usar una imagen propia.
 
 ![Banners de cada clan](docs/banners.png)
 

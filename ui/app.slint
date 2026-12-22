@@ -63,6 +63,7 @@ export global Datos {
     in-out property <string> debilidades;
     in-out property <string> gustos;
     in-out property <string> disgustos;
+    in-out property <string> personalidad;
     in-out property <string> altura;
     in-out property <string> peso;
     in-out property <string> apariencia;
@@ -390,35 +391,61 @@ component Area inherits Rectangle {
     in property <string> pista;
     in property <length> minimo: 130px;
     callback editado();
-    height: max(minimo, i.preferred-height + 22px);
+    // Tamaño fijo: si el texto no cabe, se desliza dentro del recuadro y sigue al cursor.
+    height: minimo;
     border-radius: 6px;
     border-width: 1px;
     border-color: i.has-focus ? Tono.acento : Tono.borde;
     background: Tono.campo;
     clip: true;
     TouchArea { mouse-cursor: MouseCursor.text; clicked => { i.focus(); } }
-    if i.text == "" && i.preedit-text == "": Text {
-        x: 10px;
-        y: 10px;
-        width: parent.width - 20px;
-        text: root.pista;
-        color: Tono.suave;
-        font-size: 14px;
-        wrap: word-wrap;
+    f := Flickable {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        content-width: self.width;
+        content-height: max(self.height, i.preferred-height + 18px);
+        if i.text == "" && i.preedit-text == "": Text {
+            x: 9px;
+            y: 9px;
+            width: parent.width - 18px;
+            text: root.pista;
+            color: Tono.suave;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        i := TextInput {
+            x: 9px;
+            y: 9px;
+            width: parent.width - 18px;
+            height: max(self.preferred-height, f.height - 18px);
+            color: Tono.texto;
+            font-size: 14px;
+            single-line: false;
+            wrap: word-wrap;
+            selection-background-color: Tono.acento;
+            selection-foreground-color: Tono.sobre-acento;
+            accessible-label: root.pista;
+            edited => { root.editado(); }
+            // Mantiene a la vista el renglón donde se escribe.
+            cursor-position-changed(p) => {
+                if (self.y + p.y + f.content-y < 0) {
+                    f.content-y = min(0px, -(self.y + p.y) + 4px);
+                } else if (self.y + p.y + 24px + f.content-y > f.height) {
+                    f.content-y = f.height - (self.y + p.y + 24px);
+                }
+            }
+        }
     }
-    i := TextInput {
-        x: 10px;
-        y: 10px;
-        width: parent.width - 20px;
-        height: max(self.preferred-height, root.minimo - 22px);
-        color: Tono.texto;
-        font-size: 14px;
-        single-line: false;
-        wrap: word-wrap;
-        selection-background-color: Tono.acento;
-        selection-foreground-color: Tono.sobre-acento;
-        accessible-label: root.pista;
-        edited => { root.editado(); }
+    if f.content-height > f.height + 1px: Rectangle {
+        x: parent.width - 6px;
+        y: 5px + (root.height - 10px - self.height) * clamp(-f.content-y / (f.content-height - f.height), 0, 1);
+        width: 3px;
+        height: max(20px, (root.height - 10px) * f.height / f.content-height);
+        border-radius: 1.5px;
+        background: Tono.rotulo;
+        opacity: 0.6;
     }
 }
 
@@ -793,7 +820,7 @@ component PagIdentidad inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
     Seccion { text: @tr("1 · Nombre"); }
-    Campo { pista: @tr("Zarpa de Ámbar"); text <=> Datos.nombre; editado => { Datos.cambio(); } }
+    Campo { pista: @tr("Garra de Ámbar"); text <=> Datos.nombre; editado => { Datos.cambio(); } }
     Rectangle { height: 6px; }
     Seccion { text: @tr("2 · Afiliación"); }
     Lista { pista: @tr("Clan, tribu o grupo"); opciones: Datos.temas; text <=> Datos.afiliacion; elegido(n) => { Datos.elegir-tema(n); } editado => { Datos.cambio(); } }
@@ -1067,11 +1094,13 @@ component PagConfiguracion inherits VerticalLayout {
 component PagGustos inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    Seccion { text: @tr("6 · Gustos y disgustos"); }
+    Seccion { text: @tr("6 · Gustos y personalidad"); }
     Rotulo { text: @tr("Gustos (uno por renglón)"); }
-    Area { pista: @tr("Las siestas al sol"); text <=> Datos.gustos; editado => { Datos.cambio(); } }
+    Area { minimo: 160px; pista: @tr("Las siestas al sol"); text <=> Datos.gustos; editado => { Datos.cambio(); } }
     Rotulo { text: @tr("Disgustos (uno por renglón)"); }
-    Area { pista: @tr("Los perros"); text <=> Datos.disgustos; editado => { Datos.cambio(); } }
+    Area { minimo: 160px; pista: @tr("Los perros"); text <=> Datos.disgustos; editado => { Datos.cambio(); } }
+    Rotulo { text: @tr("Personalidad (opcional)"); }
+    Area { minimo: 160px; pista: @tr("Tranquila y observadora, pero feroz cuando defiende a su clan…"); text <=> Datos.personalidad; editado => { Datos.cambio(); } }
 }
 
 component PagApariencia inherits VerticalLayout {
@@ -1851,16 +1880,52 @@ component PestanaMovil inherits Rectangle {
     in property <image> icono;
     in property <bool> elegida;
     callback clicked;
-    width: 84px;
+    width: max(84px, rotulo.preferred-width + 16px);
     border-radius: 6px;
     background: elegida ? Tono.elegida : transparent;
     accessible-role: tab;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
     Image { y: 8px; width: 22px; height: 22px; source: root.icono; colorize: root.elegida ? Tono.rotulo : Tono.suave; }
-    Text { y: 33px; width: parent.width - 4px; text: root.text; color: root.elegida ? Tono.texto : Tono.suave; font-size: 11px; horizontal-alignment: center; overflow: elide; }
+    rotulo := Text { y: 33px; width: parent.width - 4px; text: root.text; color: root.elegida ? Tono.texto : Tono.suave; font-size: 11px; horizontal-alignment: center; overflow: elide; }
     if root.elegida: Rectangle { y: parent.height - 3px; x: 14px; width: parent.width - 28px; height: 3px; border-radius: 1.5px; background: Tono.acento; }
     TouchArea { clicked => { root.clicked(); } }
+}
+
+/// Barra del costado para recorrer una página arrastrándola con el dedo; tocar la guía salta ahí.
+component BarraLateral inherits Rectangle {
+    in property <length> contenido;
+    in property <length> a-la-vista;
+    in-out property <length> posicion;
+    property <length> resto: max(0px, contenido - a-la-vista);
+    property <length> largo: max(52px, self.height * min(1, a-la-vista / max(1px, contenido)));
+    property <length> recorrido: max(1px, self.height - largo);
+    // Distancia del dedo al borde de arriba del tirador.
+    property <length> agarre;
+    width: 22px;
+    visible: resto > 1px;
+    Rectangle { x: parent.width - 8px; width: 4px; border-radius: 2px; background: Tono.borde; opacity: 0.35; }
+    tirador := Rectangle {
+        x: parent.width - self.width - (toque.pressed ? 5px : 7px) + (toque.pressed ? 1px : 0px);
+        y: root.recorrido * clamp(-root.posicion / max(1px, root.resto), 0, 1);
+        width: toque.pressed ? 10px : 6px;
+        height: root.largo;
+        border-radius: self.width / 2;
+        background: toque.pressed ? Tono.acento : Tono.rotulo;
+        opacity: toque.pressed ? 1 : 0.65;
+    }
+    toque := TouchArea {
+        function llevar() {
+            root.posicion = -root.resto * clamp((self.mouse-y - root.agarre) / root.recorrido, 0, 1);
+        }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.agarre = self.mouse-y >= tirador.y && self.mouse-y <= tirador.y + tirador.height ? self.mouse-y - tirador.y : root.largo / 2;
+                self.llevar();
+            }
+        }
+        moved => { self.llevar(); }
+    }
 }
 
 /// Opción del menú del celular.
@@ -1962,7 +2027,7 @@ export component App inherits Window {
             if !Datos.movil: HorizontalLayout {
                 vertical-stretch: 1;
                 Rectangle {
-                    width: 156px;
+                    width: 196px;
                     background: Tono.lateral;
                     // Emblema del tema en marca de agua.
                     if parent.height > 610px: Image { y: parent.height - 130px; width: 110px; height: 110px; source: Tono.emblemas[Tono.elegido]; opacity: 0.35; }
@@ -1970,7 +2035,7 @@ export component App inherits Window {
                         padding: 8px;
                         spacing: 2px;
                         alignment: start;
-                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Árbol genealógico"), @tr("Línea temporal"), @tr("Estilo"), @tr("Configuración")]:
+                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos y personalidad"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Árbol genealógico"), @tr("Línea temporal"), @tr("Estilo"), @tr("Configuración")]:
                             Pestana { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
                     }
                 }
@@ -2028,39 +2093,47 @@ export component App inherits Window {
                 height: 56px;
                 background: Tono.lateral;
                 Flickable {
-                    content-width: 12 * 86px + 8px;
-                    HorizontalLayout {
+                    content-width: tira.preferred-width;
+                    tira := HorizontalLayout {
                         padding-left: 4px;
                         padding-right: 4px;
                         spacing: 2px;
-                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Árbol"), @tr("Línea temporal"), @tr("Estilo"), @tr("Configuración")]:
+                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos y personalidad"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Árbol"), @tr("Línea temporal"), @tr("Estilo"), @tr("Configuración")]:
                             PestanaMovil { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
                     }
                 }
             }
-            if Datos.movil && !root.ver-ficha: formam := ScrollView {
+            if Datos.movil && !root.ver-ficha: Rectangle {
                 vertical-stretch: 1;
-                content-width: self.visible-width;
-                content-height: pagm.preferred-height;
-                pagm := VerticalLayout {
-                    x: 0;
-                    y: 0;
-                    width: formam.visible-width;
-                    padding: 14px;
-                    padding-bottom: 24px;
-                    if root.pagina == 0: PagPersonajes { }
-                    if root.pagina == 1: PagIdentidad { }
-                    if root.pagina == 2: PagStats { }
-                    if root.pagina == 3: PagHabilidades { }
-                    if root.pagina == 4: PagGustos { }
-                    if root.pagina == 5: PagApariencia { }
-                    if root.pagina == 6: PagHistoria { }
-                    if root.pagina == 7: PagImagenes { ancho: formam.visible-width - 28px; }
-                    if root.pagina == 8: PagArbol { }
-                    if root.pagina == 9: PagLinea { }
-                    if root.pagina == 10: PagEstilo { }
-                    if root.pagina == 11: PagConfiguracion { }
+                formam := ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    vertical-scrollbar-policy: always-off;
+                    content-width: self.visible-width;
+                    content-height: pagm.preferred-height;
+                    pagm := VerticalLayout {
+                        x: 0;
+                        y: 0;
+                        width: formam.visible-width;
+                        padding: 14px;
+                        // Lugar para la barra del costado.
+                        padding-right: 22px;
+                        padding-bottom: 24px;
+                        if root.pagina == 0: PagPersonajes { }
+                        if root.pagina == 1: PagIdentidad { }
+                        if root.pagina == 2: PagStats { }
+                        if root.pagina == 3: PagHabilidades { }
+                        if root.pagina == 4: PagGustos { }
+                        if root.pagina == 5: PagApariencia { }
+                        if root.pagina == 6: PagHistoria { }
+                        if root.pagina == 7: PagImagenes { ancho: formam.visible-width - 36px; }
+                        if root.pagina == 8: PagArbol { }
+                        if root.pagina == 9: PagLinea { }
+                        if root.pagina == 10: PagEstilo { }
+                        if root.pagina == 11: PagConfiguracion { }
+                    }
                 }
+                BarraLateral { x: parent.width - self.width; y: 6px; height: parent.height - 12px; contenido: formam.content-height; a-la-vista: formam.visible-height; posicion <=> formam.content-y; }
             }
             if Datos.movil && root.ver-ficha: Visor { vertical-stretch: 1; margen: 8px; tocado => { teclas.focus(); } }
             if Datos.movil && root.teclado == 0: Rectangle {

@@ -116,7 +116,7 @@ pub const TEMAS: &[Tema] = &[
     },
     Tema {
         id: "solitario",
-        nombre: "Solitario / Proscrito",
+        nombre: "Solitario",
         oscuro: 0x2a211b,
         medio: 0x6d513c,
         acento: 0xc07d42,
@@ -125,12 +125,26 @@ pub const TEMAS: &[Tema] = &[
         lineas: &[],
     },
     Tema {
+        id: "proscrito",
+        nombre: "Proscrito",
+        oscuro: 0x150d0b,
+        medio: 0x5b2a17,
+        acento: 0xe2672a,
+        luna: 0xf4c592,
+        // Dos colmillos.
+        rellenos: &[
+            "M20 8 C30 6 44 10 45 22 C46 46 40 70 31 94 C25 70 18 46 16 22 C15 14 15 9 20 8 Z",
+            "M80 8 C70 6 56 10 55 22 C54 46 60 70 69 94 C75 70 82 46 84 22 C85 14 85 9 80 8 Z",
+        ],
+        lineas: &[],
+    },
+    Tema {
         id: "domestico",
         nombre: "Minino doméstico",
-        oscuro: 0x44222e,
-        medio: 0x96485c,
-        acento: 0xe0a33d,
-        luna: 0xffeeda,
+        oscuro: 0x2e2024,
+        medio: 0x7d5150,
+        acento: 0xc49a5e,
+        luna: 0xf3e6d6,
         rellenos: &[
             "M50 10 C26 10 25 38 24 58 L14 76 L86 76 L76 58 C75 38 74 10 50 10 Z",
             "M40 81 C40 96 60 96 60 81 Z",

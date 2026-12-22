@@ -7,8 +7,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 pub const ACTUAL: &str = env!("CARGO_PKG_VERSION");
-/// Nombres del repositorio, el nuevo primero: así la app sigue encontrando las versiones antes y
-/// después de que el repositorio pase a llamarse como la app.
+/// Nombres del repositorio, el actual primero. El anterior sigue redirigiendo a este, por si acaso.
 const REPOSITORIOS: &[&str] = &["starlogs", "warrior-cats-sheet-maker"];
 
 fn api(repo: &str) -> String {

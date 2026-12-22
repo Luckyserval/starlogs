@@ -8,7 +8,7 @@ msgstr ""
 msgid "1 · Nombre"
 msgstr "1 · Name"
 
-msgid "Zarpa de Ámbar"
+msgid "Garra de Ámbar"
 msgstr "Amberpaw"
 
 msgid "2 · Afiliación"
@@ -155,8 +155,11 @@ msgstr "Check for new versions automatically"
 msgid "Buscar ahora"
 msgstr "Check now"
 
-msgid "6 · Gustos y disgustos"
-msgstr "6 · Likes and dislikes"
+msgid "6 · Gustos y personalidad"
+msgstr "6 · Likes and personality"
+
+msgid "Gustos y personalidad"
+msgstr "Likes and personality"
 
 msgid "Gustos (uno por renglón)"
 msgstr "Likes (one per line)"
@@ -169,6 +172,15 @@ msgstr "Dislikes (one per line)"
 
 msgid "Los perros"
 msgstr "Dogs"
+
+msgid "Personalidad (opcional)"
+msgstr "Personality (optional)"
+
+msgid "Tranquila y observadora, pero feroz cuando defiende a su clan…"
+msgstr "Calm and watchful, but fierce when defending her clan…"
+
+msgid "Personalidad"
+msgstr "Personality"
 
 msgid "7 · Apariencia"
 msgstr "7 · Appearance"
@@ -681,8 +693,6 @@ msgstr "BloodClan"
 msgid "Tribu de las Aguas Rápidas"
 msgstr "Tribe of Rushing Water"
 
-msgid "Solitario / Proscrito"
-msgstr "Loner / Rogue"
 
 msgid "Minino doméstico"
 msgstr "Kittypet"
