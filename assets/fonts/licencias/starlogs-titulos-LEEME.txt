@@ -1,0 +1,3 @@
+StarlogsTitulos-Regular.ttf es una versión modificada de Almendra (Ana Sanfelippo), sin las
+uniones de letras «st» y «ct», para los títulos de la app. Mantiene la misma licencia,
+SIL Open Font License 1.1: el texto completo está en almendra-OFL.txt.

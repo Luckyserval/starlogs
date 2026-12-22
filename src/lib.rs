@@ -111,6 +111,14 @@ struct Estado {
     /// Id de cada opción de las listas de padre y de madre del gato elegido.
     padres: Vec<Option<u32>>,
     madres: Vec<Option<u32>>,
+    /// Gatos quitados del árbol, para devolverlos con Ctrl+Z (el último, al final).
+    quitados: Vec<modelo::Quitado>,
+    /// Ids de los personajes, del último que se tocó al más viejo.
+    recientes: Vec<String>,
+    /// Última pestaña de edición del personaje abierto.
+    pagina: i32,
+    /// Con el asistente abierto: el personaje al que se vuelve si no se escribió nada.
+    antes: Option<String>,
 }
 
 struct Ctx {
@@ -195,6 +203,12 @@ fn fila_personaje(r: &Resumen, actual: &str) -> PersonajeFila {
         actual: r.id == actual,
     }
 }
+
+/// Páginas de la ventana que edita Rust. De `IDENTIDAD` a `ESTILO` son las del personaje.
+const PAG_IDENTIDAD: i32 = 1;
+const PAG_INICIO: i32 = 12;
+/// Cuántos personajes muestra Inicio, sin contar el abierto.
+const RECIENTES: usize = 6;
 
 impl Ctx {
     fn app(&self) -> App {
@@ -317,6 +331,51 @@ impl Ctx {
         self.redibujar();
     }
 
+    /// Si el personaje abierto ya tiene su archivo (uno nuevo no lo tiene hasta que se escribe algo).
+    fn esta_guardado(&self) -> bool {
+        let e = self.e.borrow();
+        e.personajes.iter().any(|p| p.id == e.id)
+    }
+
+    /// Lleva a Inicio el personaje abierto, dónde se dejó y los demás, del más reciente al más viejo.
+    fn mostrar_inicio(&self) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        d.set_continua(self.esta_guardado());
+        let e = self.e.borrow();
+        let yo = fila_personaje(&Resumen { id: e.id.clone(), ..(&e.ficha).into() }, &e.id);
+        let foto = match &e.ficha.retrato {
+            Some(r) => r.miniatura(420).map(|m| a_slint(&m.pix)),
+            None => dibujo::emblema(&e.ficha.tema, 300).map(|p| a_slint(&p)),
+        };
+        d.set_inicio_foto(foto.unwrap_or_default());
+        d.set_inicio_nombre(yo.nombre);
+        d.set_inicio_detalle(yo.detalle);
+        d.set_inicio_pagina(e.pagina);
+        let otros = e.recientes.iter().filter(|id| **id != e.id).filter_map(|id| e.personajes.iter().find(|p| p.id == id.as_str()));
+        d.set_recientes(ModelRc::new(VecModel::from(otros.take(RECIENTES).collect::<Vec<_>>())));
+    }
+
+    /// Quita un gato del árbol; queda anotado para devolverlo con Ctrl+Z.
+    fn quitar_familiar(self: &C, fila: usize) {
+        let nombre = {
+            let mut e = self.e.borrow_mut();
+            let Some(q) = e.ficha.quitar_familiar(fila) else { return };
+            let nombre = nombre_o_nada(&q.gato.nombre);
+            e.quitados.push(q);
+            e.arrastre = None;
+            nombre
+        };
+        let app = self.app();
+        let d = app.global::<Datos>();
+        d.set_arrastrando(-1);
+        d.set_arbol_trazos(SharedString::new());
+        self.cambio_arbol(-1);
+        if !plataforma::MOVIL {
+            self.aviso(Ok(tr!("{} ya no está en el árbol. Ctrl+Z lo devuelve.", nombre)));
+        }
+    }
+
     /// Recuadros del árbol (rehechos de cero) y el gato elegido.
     fn mostrar_familia(&self, elegido: i32) {
         let e = self.e.borrow();
@@ -433,12 +492,14 @@ impl Ctx {
             let d = app.global::<Datos>();
             (d.get_camara_x(), d.get_camara_y())
         };
+        // Los ids de los quitados no se repiten: podrían volver.
+        let usado = self.e.borrow().quitados.iter().map(|q| q.gato.id + 1).max().unwrap_or(1);
         let n = {
             let f = &mut self.e.borrow_mut().ficha;
             if f.arbol.len() >= modelo::MAX_FAMILIARES {
                 None
             } else {
-                g.id = f.id_familiar();
+                g.id = f.id_familiar().max(usado);
                 (g.x, g.y) = lugar_libre(&f.arbol, centro);
                 f.arbol.push(g);
                 Some(f.arbol.len() as i32 - 1)
@@ -681,7 +742,7 @@ impl Ctx {
         // se dibuja al abrir «Ver ficha» (la vista lo pide al aparecer), así escribir no carga
         // al teléfono. Las miniaturas de Estilo tienen que seguir al día igual.
         let app = self.app();
-        let oculta = app.global::<Datos>().get_movil() && !app.get_ver_ficha();
+        let oculta = app.global::<Datos>().get_movil() && !app.get_ver_ficha() && !app.global::<Datos>().get_ver_previa();
         let (hay_vista, marco) = {
             let mut e = self.e.borrow_mut();
             let Estado { ficha, fuentes, capas, ancho_px, .. } = &mut *e;
@@ -773,6 +834,10 @@ impl Ctx {
         }
         e.sucia = false;
         e.ajustes.ultimo = e.id.clone();
+        let (id, pagina) = (e.id.clone(), e.pagina);
+        e.recientes.retain(|r| *r != id);
+        e.recientes.insert(0, id.clone());
+        e.ajustes.paginas.insert(id, pagina);
         e.almacen.guardar_ajustes(&e.ajustes);
         let fila = fila_personaje(&Resumen { id: e.id.clone(), ..(&e.ficha).into() }, &e.id);
         let (m, id) = (e.personajes.clone(), e.id.clone());
@@ -796,6 +861,8 @@ impl Ctx {
             e.id = id;
             e.ficha = ficha;
             e.sucia = sucia;
+            e.quitados.clear();
+            e.pagina = e.ajustes.paginas.get(&e.id).copied().unwrap_or(PAG_IDENTIDAD).clamp(PAG_IDENTIDAD, PAG_ESTILO);
             if !sucia {
                 e.ajustes.ultimo = e.id.clone();
                 e.almacen.guardar_ajustes(&e.ajustes);
@@ -1617,12 +1684,34 @@ fn conectar(c: &C) {
         else {
             return;
         };
+        // En la computadora no se pregunta: se devuelve con Ctrl+Z.
+        if !plataforma::MOVIL {
+            // Se difiere: el botón que disparó esto desaparece con el gato.
+            let c = c.clone();
+            Timer::single_shot(Duration::ZERO, move || c.quitar_familiar(i as usize));
+            return;
+        }
         let texto = if nombre.is_empty() {
             tr!("¿Quitar este gato del árbol? Se borran su recuadro, su imagen y sus uniones.").to_string()
         } else {
             tr!("¿Quitar a {} del árbol? Se borran su recuadro, su imagen y sus uniones.", nombre)
         };
         c.pedir_confirmacion(Pendiente::Familiar(i as usize), tr!("Quitar del árbol"), &texto);
+    });
+    al!(d, c, on_devolver_familiar, move || {
+        let fila = {
+            let mut e = c.e.borrow_mut();
+            let Some(q) = e.quitados.pop() else { return };
+            let nombre = nombre_o_nada(&q.gato.nombre);
+            e.ficha.devolver_familiar(q).map(|n| (n, nombre))
+        };
+        match fila {
+            Some((n, nombre)) => {
+                c.cambio_arbol(n as i32);
+                c.aviso(Ok(tr!("{} volvió al árbol", nombre)));
+            }
+            None => c.aviso(Err(tr!("El árbol admite hasta {} gatos", modelo::MAX_FAMILIARES))),
+        }
     });
     al!(d, c, on_exportar_arbol, move || {
         c.leer();
@@ -1741,6 +1830,69 @@ fn conectar(c: &C) {
         });
     });
 
+    al!(d, c, on_cambio_pagina, move |p| {
+        if p == PAG_INICIO {
+            c.guardar();
+            c.mostrar_inicio();
+        } else if (PAG_IDENTIDAD..=PAG_ESTILO).contains(&p) {
+            c.e.borrow_mut().pagina = p;
+            if c.esta_guardado() {
+                let mut e = c.e.borrow_mut();
+                let id = e.id.clone();
+                if e.ajustes.paginas.insert(id, p) != Some(p) {
+                    e.almacen.guardar_ajustes(&e.ajustes);
+                }
+            }
+        }
+    });
+    // Sigue con un personaje en la pestaña donde se dejó; sin id, con el abierto.
+    al!(d, c, on_continuar, move |id| {
+        if !id.is_empty() {
+            c.abrir_guardado(&id);
+            if c.e.borrow().id != id.as_str() {
+                return;
+            }
+        }
+        let p = c.e.borrow().pagina;
+        c.app().set_pagina(p);
+    });
+    al!(d, c, on_cambio_inicio, move || {
+        let mut e = c.e.borrow_mut();
+        e.ajustes.inicio_recientes = c.app().global::<Datos>().get_inicio_recientes();
+        e.almacen.guardar_ajustes(&e.ajustes);
+    });
+    al!(d, c, on_empezar_asistente, move || {
+        let antes = c.esta_guardado().then(|| c.e.borrow().id.clone());
+        let id = almacen::nuevo_id();
+        c.abrir(id.clone(), Ficha::default(), false);
+        // Si el personaje de antes no se pudo guardar, sigue abierto y ya hay un aviso.
+        if c.e.borrow().id == id {
+            c.e.borrow_mut().antes = antes;
+            c.aviso(Ok(String::new()));
+            c.app().global::<Datos>().set_ver_asistente(true);
+        }
+    });
+    al!(d, c, on_terminar_asistente, move |completo| {
+        let app = c.app();
+        app.global::<Datos>().set_ver_asistente(false);
+        app.global::<Datos>().set_ver_previa(false);
+        c.guardar();
+        let antes = c.e.borrow_mut().antes.take();
+        if !c.esta_guardado() && !c.e.borrow().sucia {
+            // No se escribió nada: no queda ningún personaje vacío.
+            if let Some(id) = antes {
+                c.abrir_guardado(&id);
+            }
+        } else if completo {
+            app.set_pagina(PAG_IDENTIDAD);
+            app.set_ver_ficha(plataforma::MOVIL);
+            c.aviso(Ok(tr!("¡Personaje creado! Puedes cambiar lo que quieras desde las pestañas").into()));
+            return;
+        } else if !c.e.borrow().sucia {
+            c.aviso(Ok(tr!("Lo que escribiste quedó guardado").into()));
+        }
+        c.mostrar_inicio();
+    });
     al!(d, c, on_nuevo, move || {
         c.abrir(almacen::nuevo_id(), Ficha::default(), false);
         c.app().set_pagina(1);
@@ -1786,16 +1938,8 @@ fn conectar(c: &C) {
                 return;
             }
             Pendiente::Familiar(i) => {
-                {
-                    let a = &mut c.e.borrow_mut().ficha.arbol;
-                    if i >= a.len() {
-                        return;
-                    }
-                    a.remove(i);
-                }
-                // Los que lo tenían de padre o de madre lo pierden.
                 let c = c.clone();
-                Timer::single_shot(Duration::ZERO, move || c.cambio_arbol(-1));
+                Timer::single_shot(Duration::ZERO, move || c.quitar_familiar(i));
                 return;
             }
             Pendiente::Suceso(i) => {
@@ -1837,6 +1981,12 @@ fn conectar(c: &C) {
         let m = c.e.borrow().personajes.clone();
         if let Some(i) = m.iter().position(|p| p.id == id) {
             m.remove(i);
+        }
+        {
+            let mut e = c.e.borrow_mut();
+            e.recientes.retain(|r| *r != id);
+            e.ajustes.paginas.remove(&id);
+            e.almacen.guardar_ajustes(&e.ajustes);
         }
         if c.e.borrow().id == id {
             c.e.borrow_mut().sucia = false; // que no se vuelva a crear al cambiar
@@ -2124,6 +2274,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
         EMOJIS.iter().enumerate().filter_map(|(n, e)| Some((n, a_slint(&fuentes.emoji(e, 60)?)))).unzip();
     d.set_emojis(ModelRc::new(VecModel::from(vistas)));
 
+    let pagina = ajustes.paginas.get(&id).copied().unwrap_or(PAG_IDENTIDAD).clamp(PAG_IDENTIDAD, PAG_ESTILO);
     let c: C = Rc::new(Ctx {
         app: app.as_weak(),
         e: RefCell::new(Estado {
@@ -2154,6 +2305,10 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
             arrastre: None,
             padres: vec![],
             madres: vec![],
+            quitados: vec![],
+            recientes: guardados.iter().map(|r| r.id.clone()).collect(),
+            pagina,
+            antes: None,
         }),
         dibujar: Timer::default(),
         costo: Cell::new(Duration::ZERO),
@@ -2174,6 +2329,10 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     }
     d.set_movil(plataforma::MOVIL);
     c.mostrar();
+    d.set_inicio_recientes(c.e.borrow().ajustes.inicio_recientes);
+    c.mostrar_inicio();
+    // Un archivo abierto con la app se muestra directamente.
+    app.set_pagina(if sucia { PAG_IDENTIDAD } else { PAG_INICIO });
     d.set_version(actualizar::ACTUAL.into());
     d.set_buscar_versiones(c.e.borrow().ajustes.buscar_versiones);
     if c.e.borrow().ajustes.buscar_versiones && !PRUEBA {

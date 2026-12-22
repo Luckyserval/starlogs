@@ -6,6 +6,17 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.8.0",
+        &[
+            "Inicio: una pestaña nueva con tu último gato, dónde lo dejaste y tus personajes recientes.",
+            "Charactermancer: crea un personaje paso a paso, con una guía de principio a fin.",
+            "En Configuración puedes dejar Inicio como un menú simple, sin lo último que hiciste.",
+            "En la computadora, quita gatos del árbol con Suprimir y devuélvelos con Ctrl+Z.",
+            "Una animación corta al abrir la app.",
+            "Letra nueva en los títulos, más fácil de leer.",
+        ],
+    ),
+    (
         "0.7.5",
         &[
             "Al actualizar, una ventana te cuenta las novedades.",
@@ -72,8 +83,8 @@ mod pruebas {
 
     #[test]
     fn muestra_solo_lo_que_falta() {
-        assert_eq!(desde("").len(), 2);
-        assert_eq!(desde("0.7.4").len(), 1);
+        assert_eq!(desde("").len(), 3);
+        assert_eq!(desde("0.7.5").len(), 1);
         assert!(desde(crate::actualizar::ACTUAL).is_empty());
         assert!(desde("9.0.0").is_empty());
         assert_eq!(desde("0.6.0").len(), VERSIONES.len());

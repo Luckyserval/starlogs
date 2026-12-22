@@ -1,5 +1,6 @@
 import { ScrollView, Palette } from "std-widgets.slint";
 import "../assets/fonts/Metamorphous-Regular.ttf";
+import "../assets/fonts/StarlogsTitulos-Regular.ttf";
 
 export struct StatFila { nombre: string, valor: int }
 // Centro, ancho y alto en unidades de la ficha (1000 de ancho).
@@ -259,6 +260,30 @@ export global Datos {
     callback borrar-familiar();
     callback exportar-arbol();
 
+    // Con la computadora: Suprimir quita al gato elegido y Ctrl+Z lo devuelve.
+    callback devolver-familiar();
+
+    // Inicio: el personaje abierto, la pestaña donde se dejó y los demás.
+    out property <[string]> paginas: [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos y personalidad"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Árbol genealógico"), @tr("Línea temporal"), @tr("Estilo"), @tr("Configuración")];
+    in-out property <bool> inicio-recientes: true;
+    callback cambio-inicio();
+    in property <bool> continua;
+    in property <image> inicio-foto;
+    in property <string> inicio-nombre;
+    in property <string> inicio-detalle;
+    in property <int> inicio-pagina: 1;
+    in property <[PersonajeFila]> recientes;
+    callback cambio-pagina(int);
+    callback continuar(string);
+    // Charactermancer: creación paso a paso.
+    in-out property <bool> ver-asistente;
+    // En su último paso muestra la ficha terminada.
+    in-out property <bool> ver-previa;
+    callback empezar-asistente();
+    callback terminar-asistente(bool);
+    // Animación al abrir.
+    in-out property <bool> arrancando: true;
+
     // Línea temporal: sucesos en orden; el abierto se edita con estos campos.
     in property <[SucesoFila]> sucesos;
     in-out property <int> suceso: -1;
@@ -294,7 +319,10 @@ export global Tono {
     // Degradado del fondo de la ventana: igual a `fondo` salvo en el acabado cristal.
     in property <color> brillo-a;
     in property <color> brillo-b;
-    out property <string> titulo: "Metamorphous";
+    // Almendra sin sus uniones «st» y «ct», para que se lea mejor.
+    out property <string> titulo: "Starlogs";
+    // La del nombre «Starlogs», que es parte del logo.
+    out property <string> marca: "Metamorphous";
 
     in-out property <bool> modo-claro;
     in-out property <int> elegido;
@@ -363,7 +391,7 @@ component Rotulo inherits Text {
 component Seccion inherits Text {
     color: Tono.rotulo;
     font-family: Tono.titulo;
-    font-size: 17px;
+    font-size: 20px;
 }
 
 component Ayuda inherits Text {
@@ -703,7 +731,7 @@ component Pestana inherits Rectangle {
     accessible-role: tab;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
-    if root.elegida: Rectangle { x: 0; y: 8px; width: 3px; height: 26px; border-radius: 1.5px; background: Tono.acento; }
+    if root.elegida: Rectangle { x: 0; width: 3px; height: root.height - 16px; border-radius: 1.5px; background: Tono.acento; }
     Image { x: 14px; width: 18px; height: 18px; source: root.icono; colorize: root.elegida ? Tono.rotulo : Tono.suave; }
     Text { x: 42px; height: parent.height; text: root.text; color: root.elegida ? Tono.texto : Tono.suave; font-size: 13px; vertical-alignment: center; }
     tp := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -1078,6 +1106,10 @@ component PagConfiguracion inherits VerticalLayout {
     Desplegable { opciones: Tono.acabados; actual: Tono.acabado; elegido(n) => { Tono.acabado = n; Tono.cambio(); } }
     Interruptor { text: @tr("Modo claro"); checked <=> Tono.modo-claro; toggled => { Tono.cambio(); } }
     Rectangle { height: 6px; }
+    Seccion { text: @tr("Inicio"); }
+    Interruptor { text: @tr("Mostrar lo último que hiciste"); checked <=> Datos.inicio-recientes; toggled => { Datos.cambio-inicio(); } }
+    Ayuda { text: @tr("Tus últimos personajes y dónde los dejaste. Apagado, Inicio es un menú simple."); }
+    Rectangle { height: 6px; }
     Seccion { text: @tr("Actualizaciones"); }
     Ayuda {
         text: Datos.movil ? @tr("Versión instalada: {}. Al abrirse, la app busca en GitHub si hay una versión nueva y te pregunta si quieres descargarla e instalarla; después Android te pide confirmar. Tus personajes se conservan.", Datos.version)
@@ -1282,6 +1314,8 @@ component Lienzo inherits Rectangle {
     in-out property <float> cx;
     in-out property <float> cy;
     callback tocado();
+    // Que las teclas (Suprimir, Ctrl+Z) no se las quede un campo de texto.
+    callback enfocar();
     property <length> margen: 12px;
     property <length> u0: cubrir ? (self.height - 2 * margen) / Datos.lienzo-alto
         : min((self.width - 2 * margen) / Datos.lienzo-ancho, (self.height - 2 * margen) / Datos.lienzo-alto);
@@ -1331,6 +1365,7 @@ component Lienzo inherits Rectangle {
             mouse-cursor: root.fijo ? pointer : self.pressed && self.arrastro ? grabbing : grab;
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down) {
+                    root.enfocar();
                     self.arrastro = false;
                     self.bx = root.cx;
                     self.by = root.cy;
@@ -1400,7 +1435,7 @@ component Lienzo inherits Rectangle {
                 enabled: !root.fijo;
                 mouse-cursor: move;
                 pointer-event(e) => {
-                    if (e.kind == PointerEventKind.down) { Datos.elegir-familiar(n); }
+                    if (e.kind == PointerEventKind.down) { root.enfocar(); Datos.elegir-familiar(n); }
                     if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) { Datos.soltar-familiar(); }
                 }
                 moved => {
@@ -1433,6 +1468,7 @@ component Lienzo inherits Rectangle {
 }
 
 component PagArbol inherits VerticalLayout {
+    callback enfocar();
     spacing: 8px;
     alignment: start;
     init => { Datos.ver-arbol(); }
@@ -1487,6 +1523,7 @@ component PagArbol inherits VerticalLayout {
         text: Datos.movil ? @tr("Cada gato es un recuadro con su imagen, su nombre y su sexo. Elige a su padre y a su madre para unirlos. Toca el árbol para moverlos a pantalla completa.")
             : @tr("Cada gato es un recuadro con su imagen, su nombre y su sexo. Arrástralos en el lienzo de la derecha y elige a su padre y a su madre para unirlos. Arrastra el fondo para mover la vista y usa la rueda del mouse para acercarte.");
     }
+    if !Datos.movil: Ayuda { text: @tr("Suprimir quita al gato elegido y Ctrl+Z lo devuelve."); }
     // Vista previa: a lo ancho, pero sin pasar de un alto cómodo con el celular acostado.
     if Datos.movil: Rectangle {
         property <length> vw: min(self.width, 380px * Datos.lienzo-ancho / Datos.lienzo-alto);
@@ -1509,7 +1546,7 @@ component PagArbol inherits VerticalLayout {
         accessible-role: button;
         accessible-label: g.nombre;
         accessible-action-default => { Datos.elegir-familiar(n); }
-        tf := TouchArea { mouse-cursor: pointer; clicked => { Datos.elegir-familiar(Datos.familiar == n ? -1 : n); } }
+        tf := TouchArea { mouse-cursor: pointer; clicked => { if (!Datos.movil) { root.enfocar(); } Datos.elegir-familiar(Datos.familiar == n ? -1 : n); } }
         HorizontalLayout {
             padding: 6px;
             spacing: 10px;
@@ -1556,7 +1593,7 @@ component PagArbol inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Boton { text: @tr("Quitar del árbol"); clicked => { Datos.borrar-familiar(); } }
+                Boton { text: @tr("Quitar del árbol"); clicked => { if (!Datos.movil) { root.enfocar(); } Datos.borrar-familiar(); } }
                 Boton { text: @tr("Listo"); clicked => { Datos.elegir-familiar(-1); } }
             }
         }
@@ -1913,6 +1950,412 @@ component Dialogo inherits Rectangle {
     }
 }
 
+/// Pestaña Inicio: el último personaje, dónde se dejó, los recientes y cómo empezar otro.
+component PagInicio inherits Rectangle {
+    callback ir(int);
+    property <bool> ancha: self.width > 640px;
+    // Sin nada que recordar, o si se apagó en Configuración, es un menú simple.
+    property <bool> resumen: Datos.inicio-recientes && (Datos.continua || Datos.recientes.length > 0);
+    clip: true;
+    sv := ScrollView {
+        width: 100%;
+        height: 100%;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, col.preferred-height);
+        col := VerticalLayout {
+            width: min(sv.visible-width, 880px);
+            x: (sv.visible-width - self.width) / 2;
+            y: 0;
+            height: sv.content-height;
+            padding: root.ancha ? 28px : 14px;
+            spacing: 10px;
+            alignment: root.resumen ? start : center;
+
+            if root.resumen: Text { text: @tr("¡Hola de nuevo!"); color: Tono.rotulo; font-family: Tono.titulo; font-size: 31px; }
+            if root.resumen && Datos.continua: Rectangle {
+                height: root.ancha ? 220px : 170px;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Tono.acento;
+                background: Tono.tarjeta;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 16px;
+                    Rectangle {
+                        width: root.ancha ? 176px : 110px;
+                        border-radius: 10px;
+                        background: Tono.campo;
+                        clip: true;
+                        Image {
+                            width: 100%;
+                            height: 100%;
+                            source: Datos.inicio-foto;
+                            image-fit: Datos.tiene-retrato ? cover : contain;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 6px;
+                        Rotulo { text: @tr("Donde lo dejaste"); }
+                        Text { text: Datos.inicio-nombre; color: Tono.texto; font-family: Tono.titulo; font-size: root.ancha ? 31px : 23px; overflow: elide; min-width: 0; }
+                        if Datos.inicio-detalle != "": Text { text: Datos.inicio-detalle; color: Tono.suave; font-size: 13px; overflow: elide; min-width: 0; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            VerticalLayout { alignment: center; Image { width: 16px; height: 16px; source: Tono.iconos[Datos.inicio-pagina]; colorize: Tono.rotulo; } }
+                            Text { text: @tr("Estabas en {}", Datos.paginas[Datos.inicio-pagina]); color: Tono.texto; font-size: 13px; vertical-alignment: center; }
+                        }
+                        Rectangle { height: 2px; }
+                        HorizontalLayout { alignment: start; Boton { text: @tr("Continuar"); principal: true; min-width: 120px; clicked => { Datos.continuar(""); } } }
+                    }
+                }
+            }
+            if root.resumen && Datos.recientes.length > 0: VerticalLayout {
+                padding-top: 8px;
+                spacing: 8px;
+                Seccion { text: @tr("Últimos personajes"); }
+                grilla := Rectangle {
+                    property <int> columnas: root.ancha ? 2 : 1;
+                    property <length> w: (self.width - (columnas - 1) * 10px) / columnas;
+                    height: ceil(Datos.recientes.length / columnas) * 74px - 10px;
+                    for p[n] in Datos.recientes: Rectangle {
+                        x: mod(n, grilla.columnas) * (grilla.w + 10px);
+                        y: floor(n / grilla.columnas) * 74px;
+                        width: grilla.w;
+                        height: 64px;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: tr.has-hover ? Tono.acento : Tono.borde;
+                        background: tr.has-hover ? Tono.hover : Tono.tarjeta;
+                        accessible-role: button;
+                        accessible-label: p.nombre;
+                        accessible-action-default => { Datos.continuar(p.id); }
+                        tr := TouchArea { mouse-cursor: pointer; clicked => { Datos.continuar(p.id); } }
+                        HorizontalLayout {
+                            padding: 8px;
+                            spacing: 10px;
+                            Rectangle {
+                                width: 48px;
+                                border-radius: 8px;
+                                clip: true;
+                                Image { width: 100%; height: 100%; source: p.imagen; image-fit: cover; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                Text { text: p.nombre; color: Tono.texto; font-size: 15px; overflow: elide; min-width: 0; }
+                                Text { text: p.detalle; color: Tono.suave; font-size: 12px; overflow: elide; min-width: 0; }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.resumen: VerticalLayout {
+                padding-top: 8px;
+                spacing: 8px;
+                Seccion { text: @tr("Crear un personaje"); }
+                Rectangle {
+                    border-radius: 10px;
+                    background: Tono.tarjeta;
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+                        Text { text: "Charactermancer"; color: Tono.texto; font-size: 16px; font-weight: 700; }
+                        Ayuda { text: @tr("Te guía paso a paso: nombre, clan, estadísticas, habilidades, historia y más. Puedes saltarte lo que quieras."); }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            Boton { text: @tr("Empezar"); principal: true; min-width: 100px; clicked => { Datos.empezar-asistente(); } }
+                            Boton { text: @tr("Ficha en blanco"); clicked => { Datos.nuevo(); } }
+                            Boton { text: @tr("Importar…"); clicked => { Datos.importar-ficha(); } }
+                        }
+                    }
+                }
+            }
+
+            if !root.resumen: HorizontalLayout { alignment: center; Image { width: 130px; height: 130px; source: @image-url("../assets/logo.svg"); } }
+            if !root.resumen: Text { text: "Starlogs"; color: Tono.rotulo; font-family: Tono.marca; font-size: 34px; horizontal-alignment: center; }
+            if !root.resumen: Text { text: @tr("tu bitácora de rol"); color: Tono.suave; font-size: 14px; horizontal-alignment: center; }
+            if !root.resumen: HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    width: min(320px, sv.visible-width - 40px);
+                    padding-top: 18px;
+                    spacing: 8px;
+                    Boton { height: 44px; text: "Charactermancer"; principal: true; clicked => { Datos.empezar-asistente(); } }
+                    Ayuda { text: @tr("Crea un personaje paso a paso."); horizontal-alignment: center; }
+                    Boton { height: 44px; text: @tr("Ficha en blanco"); clicked => { Datos.nuevo(); } }
+                    Boton { height: 44px; text: @tr("Mis personajes"); clicked => { root.ir(0); } }
+                    Boton { height: 44px; text: @tr("Importar personaje…"); clicked => { Datos.importar-ficha(); } }
+                    Boton { height: 44px; text: @tr("Configuración"); clicked => { root.ir(11); } }
+                }
+            }
+        }
+    }
+}
+
+/// Un paso del Charactermancer: título, explicación y lo que haya que completar.
+component Paso inherits VerticalLayout {
+    in property <string> titulo;
+    in property <string> ayuda;
+    spacing: 8px;
+    alignment: start;
+    Text { text: root.titulo; color: Tono.rotulo; font-family: Tono.titulo; font-size: 26px; wrap: word-wrap; }
+    Text { text: root.ayuda; color: Tono.suave; font-size: 13px; wrap: word-wrap; }
+    Rectangle { height: 4px; }
+    @children
+}
+
+/// Charactermancer: arma un personaje nuevo de a un paso por vez. Escribe directo en la ficha.
+component Asistente inherits Rectangle {
+    in property <length> arriba;
+    in property <length> abajo;
+    in property <length> lados;
+    property <int> paso;
+    property <int> pasos: 10;
+    function ir(n: int) {
+        root.paso = clamp(n, 0, root.pasos - 1);
+        Datos.ver-previa = root.paso == root.pasos - 1;
+        cuerpo.content-y = 0;
+        // El campo donde se escribía desaparece: que Escape y «Atrás» sigan andando.
+        fs.focus();
+    }
+    background: Datos.movil ? Tono.fondo : #000000b0;
+    TouchArea { }
+    fs := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { Datos.terminar-asistente(false); return accept; }
+            if (e.text == Key.Back) {
+                if (root.paso > 0) { root.ir(root.paso - 1); } else { Datos.terminar-asistente(false); }
+                return accept;
+            }
+            reject
+        }
+        Rectangle {
+            width: Datos.movil ? parent.width - 2 * root.lados : min(660px, parent.width - 48px);
+            height: Datos.movil ? parent.height - root.arriba - root.abajo : min(640px, parent.height - 48px);
+            y: Datos.movil ? root.arriba : (parent.height - self.height) / 2;
+            border-radius: Datos.movil ? 0px : 12px;
+            border-width: Datos.movil ? 0px : 1px;
+            border-color: Tono.acento;
+            background: Datos.movil ? transparent : Tono.opaco;
+            VerticalLayout {
+                padding: Datos.movil ? 14px : 22px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Charactermancer"; color: Tono.texto; font-size: 14px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: @tr("Paso {} de {}", root.paso + 1, root.pasos); color: Tono.suave; font-size: 13px; vertical-alignment: center; }
+                }
+                barra := Rectangle {
+                    height: 5px;
+                    border-radius: 2.5px;
+                    background: Tono.campo;
+                    Rectangle {
+                        x: 0;
+                        width: barra.width * (root.paso + 1) / root.pasos;
+                        border-radius: 2.5px;
+                        background: Tono.acento;
+                        animate width { duration: 250ms; easing: ease-out; }
+                    }
+                }
+                cuerpo := ScrollView {
+                    vertical-stretch: 1;
+                    content-width: self.visible-width;
+                    content-height: hoja.preferred-height;
+                    hoja := VerticalLayout {
+                        x: 0;
+                        y: 0;
+                        width: cuerpo.visible-width;
+                        padding-right: 12px;
+                        if root.paso == 0: Paso {
+                            titulo: @tr("¿Cómo se llama tu gato?");
+                            ayuda: @tr("Todo se puede dejar en blanco y cambiar después.");
+                            Campo { pista: @tr("Garra de Ámbar"); text <=> Datos.nombre; editado => { Datos.cambio(); } }
+                        }
+                        if root.paso == 1: Paso {
+                            titulo: @tr("¿A qué clan pertenece?");
+                            ayuda: @tr("Elige uno de la lista o escribe el tuyo. Los colores y el banner de la ficha cambian con él.");
+                            Campo { pista: @tr("Clan, tribu o grupo"); text <=> Datos.afiliacion; editado => { Datos.cambio(); } }
+                            clanes := Rectangle {
+                                property <length> w: (self.width - 8px) / 2;
+                                height: ceil(Datos.temas.length / 2) * 42px;
+                                for t[n] in Datos.temas: Rectangle {
+                                    x: mod(n, 2) * (clanes.w + 8px);
+                                    y: floor(n / 2) * 42px;
+                                    width: clanes.w;
+                                    height: 36px;
+                                    border-radius: 6px;
+                                    border-width: 1px;
+                                    border-color: Datos.afiliacion == t || tc.has-hover ? Tono.acento : Tono.borde;
+                                    background: Datos.afiliacion == t ? Tono.elegida : tc.has-hover ? Tono.hover : Tono.tarjeta;
+                                    accessible-role: button;
+                                    accessible-label: t;
+                                    accessible-action-default => { tc.clicked(); }
+                                    Text { x: 10px; width: parent.width - 20px; height: parent.height; text: t; color: Tono.texto; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                                    tc := TouchArea { mouse-cursor: pointer; clicked => { Datos.afiliacion = t; Datos.elegir-tema(n); } }
+                                }
+                            }
+                        }
+                        if root.paso == 2: Paso {
+                            titulo: @tr("¿Qué rango y qué raza tiene?");
+                            ayuda: @tr("Toca la flecha para ver las opciones, o escribe lo que quieras.");
+                            Rotulo { text: @tr("Rango"); }
+                            Lista { pista: @tr("Guerrera, aprendiz, líder…"); opciones: Datos.rangos; text <=> Datos.rango; editado => { Datos.cambio(); } }
+                            Rotulo { text: @tr("Raza"); }
+                            Lista { pista: @tr("Bosque de Noruega"); opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
+                        }
+                        if root.paso == 3: Paso {
+                            titulo: @tr("Reparte sus estadísticas");
+                            ayuda: @tr("Toca las estrellas: 1 es poco y 5 es muchísimo.");
+                            Text {
+                                text: Datos.puntos > Datos.limite ? @tr("Te pasaste por {}", Datos.puntos - Datos.limite)
+                                    : @tr("Usados {}, quedan {}", Datos.puntos, Datos.limite - Datos.puntos);
+                                color: Datos.puntos > Datos.limite ? Tono.error : Tono.texto;
+                                font-size: 14px;
+                                font-weight: 700;
+                            }
+                            for s[n] in Datos.stats: HorizontalLayout {
+                                height: 38px;
+                                Text { text: s.nombre; color: Tono.texto; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0; }
+                                for e in 5: TouchArea {
+                                    width: 36px;
+                                    mouse-cursor: pointer;
+                                    accessible-role: button;
+                                    accessible-label: s.nombre + " " + (e + 1);
+                                    accessible-action-default => { self.clicked(); }
+                                    clicked => { Datos.stat-valor(n, e + 1); }
+                                    Estrella { x: 6px; width: 24px; height: 24px; llena: e < s.valor; tinta: e < s.valor ? Tono.acento : Tono.suave; }
+                                }
+                            }
+                        }
+                        if root.paso == 4: Paso {
+                            titulo: @tr("¿En qué se destaca y qué le cuesta?");
+                            ayuda: @tr("Una por renglón. Lo que va antes de los dos puntos sale en negrita.");
+                            Rotulo { text: @tr("Habilidades"); }
+                            Area { minimo: 140px; pista: @tr("Rastreo: sigue un olor aun después de la lluvia.\nSalto del trueno: cae sobre su presa desde lo alto."); text <=> Datos.habilidades; editado => { Datos.cambio(); } }
+                            Rotulo { text: @tr("Debilidades"); }
+                            Area { minimo: 140px; pista: @tr("Agua profunda: entra en pánico.\nOído izquierdo dañado"); text <=> Datos.debilidades; editado => { Datos.cambio(); } }
+                        }
+                        if root.paso == 5: Paso {
+                            titulo: @tr("¿Cómo es?");
+                            ayuda: @tr("Su carácter, lo que le gusta y lo que no soporta.");
+                            Rotulo { text: @tr("Personalidad"); }
+                            Area { minimo: 110px; pista: @tr("Tranquila y observadora, pero feroz cuando defiende a su clan…"); text <=> Datos.personalidad; editado => { Datos.cambio(); } }
+                            Rotulo { text: @tr("Gustos (uno por renglón)"); }
+                            Area { minimo: 90px; pista: @tr("Las siestas al sol"); text <=> Datos.gustos; editado => { Datos.cambio(); } }
+                            Rotulo { text: @tr("Disgustos (uno por renglón)"); }
+                            Area { minimo: 90px; pista: @tr("Los perros"); text <=> Datos.disgustos; editado => { Datos.cambio(); } }
+                        }
+                        if root.paso == 6: Paso {
+                            titulo: @tr("¿Qué aspecto tiene?");
+                            ayuda: @tr("Pelaje, ojos, cicatrices: lo que se ve al cruzarse con tu gato.");
+                            HorizontalLayout {
+                                spacing: 12px;
+                                VerticalLayout { spacing: 4px; horizontal-stretch: 1; Rotulo { text: @tr("Altura"); } Campo { pista: @tr("32 cm"); text <=> Datos.altura; editado => { Datos.cambio(); } } }
+                                VerticalLayout { spacing: 4px; horizontal-stretch: 1; Rotulo { text: @tr("Peso"); } Campo { pista: @tr("5,4 kg"); text <=> Datos.peso; editado => { Datos.cambio(); } } }
+                            }
+                            Rotulo { text: @tr("Descripción física"); }
+                            Area { minimo: 200px; pista: @tr("Pelaje, ojos, cicatrices…"); text <=> Datos.apariencia; editado => { Datos.cambio(); } }
+                        }
+                        if root.paso == 7: Paso {
+                            titulo: @tr("Ponle un retrato");
+                            ayuda: @tr("Si tienes un dibujo de tu gato, cárgalo aquí. Después puedes acomodarlo en Identidad.");
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                Boton { text: Datos.tiene-retrato ? @tr("Cambiar imagen…") : @tr("Cargar imagen…"); principal: !Datos.tiene-retrato; clicked => { Datos.cargar-retrato(); } }
+                                if Datos.tiene-retrato: Boton { text: @tr("Quitar"); clicked => { Datos.quitar-retrato(); } }
+                            }
+                            if Datos.tiene-retrato: Image { height: 300px; source: Datos.retrato-vista; image-fit: contain; }
+                        }
+                        if root.paso == 8: Paso {
+                            titulo: @tr("Cuenta su historia");
+                            ayuda: @tr("Puedes empezar con unas pocas líneas y seguir otro día. No sale en la imagen de la ficha.");
+                            Area { minimo: 300px; pista: @tr("Nació durante la peor estación sin hojas…"); text <=> Datos.historia; editado => { Datos.cambio-historia(); } }
+                        }
+                        if root.paso == 9: Paso {
+                            titulo: @tr("¡Listo!");
+                            ayuda: @tr("Así queda la ficha. Al terminar puedes cambiar los colores, el banner y todo lo demás desde las pestañas.");
+                            HorizontalLayout {
+                                alignment: center;
+                                previa := Image {
+                                    width: min(cuerpo.visible-width - 12px, 480px);
+                                    height: self.width * Datos.vista-alto / 1000;
+                                    source: Datos.vista;
+                                    image-fit: fill;
+                                    init => { Datos.tam-vista(self.width); }
+                                    changed width => { Datos.tam-vista(self.width); }
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Boton { text: @tr("Salir"); clicked => { Datos.terminar-asistente(false); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Boton { text: @tr("Atrás"); activo: root.paso > 0; clicked => { root.ir(root.paso - 1); } }
+                    Boton {
+                        text: root.paso == root.pasos - 1 ? @tr("Terminar") : @tr("Siguiente");
+                        principal: true;
+                        min-width: 110px;
+                        clicked => { if (root.paso == root.pasos - 1) { Datos.terminar-asistente(true); } else { root.ir(root.paso + 1); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Animación al abrir la app: aparece el logo entre estrellas y se desvanece. Un toque la salta.
+component Bienvenida inherits Rectangle {
+    // 0: antes de empezar; 1: logo a la vista; 2: yéndose.
+    property <int> fase;
+    opacity: fase == 2 ? 0 : 1;
+    animate opacity { duration: 300ms; easing: ease-in; }
+    TouchArea { clicked => { root.fase = 2; } }
+    // Espera a que la ventana ya se haya dibujado: si no, la entrada pasaría sin verse.
+    property <int> latidos;
+    Timer { interval: 30ms; running: root.fase == 0; triggered => { root.latidos += 1; if (root.latidos >= 5) { root.fase = 1; } } }
+    Timer { interval: 1400ms; running: root.fase == 1; triggered => { root.fase = 2; } }
+    Timer { interval: 320ms; running: root.fase == 2; triggered => { Datos.arrancando = false; } }
+    Rectangle { background: Tono.opaco; }
+    for n in 26: Rectangle {
+        property <length> lado: 2px + mod(n * 7, 4) * 1px;
+        x: root.width * mod(n * 37 + 11, 100) / 100;
+        y: root.height * mod(n * 61 + 7, 100) / 100;
+        width: lado;
+        height: lado;
+        border-radius: lado / 2;
+        background: Tono.rotulo;
+        opacity: root.fase == 0 ? 0 : 0.35 + mod(n * 13, 6) / 10;
+        animate opacity { delay: n * 25ms; duration: 350ms; }
+    }
+    logo := Image {
+        property <float> escala: root.fase == 0 ? 0.6 : 1;
+        animate escala { duration: 650ms; easing: ease-out-back; }
+        width: 170px * escala;
+        height: self.width;
+        y: (root.height - 170px) / 2 - 40px + (170px - self.height) / 2;
+        source: @image-url("../assets/logo.svg");
+        opacity: root.fase == 0 ? 0.01 : 1;
+        animate opacity { duration: 350ms; }
+    }
+    Text {
+        y: root.height / 2 + 60px + (root.fase == 0 ? 14px : 0px);
+        animate y { delay: 250ms; duration: 450ms; easing: ease-out; }
+        opacity: root.fase == 0 ? 0.01 : 1;
+        animate opacity { delay: 250ms; duration: 450ms; }
+        text: "Starlogs";
+        color: Tono.rotulo;
+        font-family: Tono.marca;
+        font-size: 38px;
+    }
+}
+
 /// Botón de pestaña para el celular: icono arriba y nombre abajo.
 component PestanaMovil inherits Rectangle {
     in property <string> text;
@@ -1991,7 +2434,8 @@ export component App inherits Window {
     background: Tono.fondo;
     default-font-family: "Segoe UI";
     forward-focus: teclas;
-    in-out property <int> pagina: 1;
+    in-out property <int> pagina: 12;
+    changed pagina => { Datos.cambio-pagina(self.pagina); }
     // Sólo en el celular: la ficha a pantalla completa en lugar del formulario, y el menú.
     in-out property <bool> ver-ficha;
     in-out property <bool> ver-menu;
@@ -2013,6 +2457,7 @@ export component App inherits Window {
                 if (e.text == "v") { Datos.pegar-sticker(); return accept; }
                 if (e.text == "n") { Datos.nuevo(); return accept; }
                 if (e.text == "e") { Datos.exportar-png(); return accept; }
+                if (e.text == "z" && root.pagina == 8) { Datos.devolver-familiar(); return accept; }
             }
             if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-novedades = false; Datos.ver-reporte = false; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
             // «Atrás» de Android: cierra lo que esté abierto antes de salir de la app.
@@ -2032,6 +2477,7 @@ export component App inherits Window {
                 Datos.guardar();
                 return reject;
             }
+            if (e.text == Key.Delete && root.pagina == 8) { Datos.borrar-familiar(); return accept; }
             if (e.text == Key.Delete && Datos.elegido >= 0) { Datos.borrar-sticker(); return accept; }
             reject
         }
@@ -2053,7 +2499,7 @@ export component App inherits Window {
                         horizontal-stretch: 1;
                         min-width: 60px;
                         spacing: 8px;
-                        Text { text: "Starlogs"; font-family: Tono.titulo; font-size: 20px; color: Tono.rotulo; vertical-alignment: center; }
+                        Text { text: "Starlogs"; font-family: Tono.marca; font-size: 20px; color: Tono.rotulo; vertical-alignment: center; }
                         Text { text: @tr("tu bitácora de rol"); color: Tono.suave; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0; }
                     }
                     Boton { text: @tr("Nuevo"); clicked => { Datos.nuevo(); } }
@@ -2067,20 +2513,27 @@ export component App inherits Window {
             }
             if !Datos.movil: HorizontalLayout {
                 vertical-stretch: 1;
-                Rectangle {
+                lat := Rectangle {
                     width: 196px;
                     background: Tono.lateral;
                     // Emblema del tema en marca de agua.
-                    if parent.height > 610px: Image { y: parent.height - 130px; width: 110px; height: 110px; source: Tono.emblemas[Tono.elegido]; opacity: 0.35; TouchArea { clicked => { Datos.tocar-logo(); } } }
+                    if parent.height > 660px: Image { property <length> lado: min(110px, parent.height - 600px); y: parent.height - self.lado - 8px; width: self.lado; height: self.lado; source: Tono.emblemas[Tono.elegido]; opacity: 0.35; TouchArea { clicked => { Datos.tocar-logo(); } } }
                     VerticalLayout {
+                        x: 0;
+                        y: 0;
+                        width: 100%;
                         padding: 8px;
                         spacing: 2px;
                         alignment: start;
-                        for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos y personalidad"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Árbol genealógico"), @tr("Línea temporal"), @tr("Estilo"), @tr("Configuración")]:
-                            Pestana { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
+                        // Con la ventana baja se achican, para que se vean todas.
+                        property <length> alto: clamp((lat.height - 40px) / 13, 30px, 42px);
+                        Pestana { height: parent.alto; icono: Tono.iconos[12]; text: @tr("Inicio"); elegida: root.pagina == 12; clicked => { root.pagina = 12; } }
+                        for t[n] in Datos.paginas:
+                            Pestana { height: parent.alto; icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
                     }
                 }
-                forma := ScrollView {
+                if root.pagina == 12: PagInicio { horizontal-stretch: 1; ir(n) => { root.pagina = n; } }
+                if root.pagina != 12: forma := ScrollView {
                     property <length> util: 372px;
                     width: 410px;
                     content-width: 396px;
@@ -2100,7 +2553,7 @@ export component App inherits Window {
                         if root.pagina == 5: PagApariencia { }
                         if root.pagina == 6: PagHistoria { }
                         if root.pagina == 7: PagImagenes { ancho: forma.util; }
-                        if root.pagina == 8: PagArbol { }
+                        if root.pagina == 8: PagArbol { enfocar => { teclas.focus(); } }
                         if root.pagina == 9: PagLinea { }
                         if root.pagina == 10: PagEstilo { }
                         if root.pagina == 11: PagConfiguracion { }
@@ -2109,11 +2562,12 @@ export component App inherits Window {
                 // En la pestaña del árbol, el lugar de la ficha es para acomodarlo.
                 if root.pagina == 8: Lienzo {
                     horizontal-stretch: 1;
+                    enfocar => { teclas.focus(); }
                     zoom <=> Datos.camara-zoom;
                     cx <=> Datos.camara-x;
                     cy <=> Datos.camara-y;
                 }
-                if root.pagina != 8: Visor { horizontal-stretch: 1; tocado => { teclas.focus(); } }
+                if root.pagina != 8 && root.pagina != 12: Visor { horizontal-stretch: 1; tocado => { teclas.focus(); } }
             }
 
             // ───── Celular: pestañas arriba, y el formulario o la ficha a pantalla completa ─────
@@ -2125,7 +2579,7 @@ export component App inherits Window {
                     padding-left: 10px;
                     spacing: 6px;
                     Image { width: 34px; source: @image-url("../assets/logo.svg"); TouchArea { clicked => { Datos.tocar-logo(); } } }
-                    Text { text: "Starlogs"; font-family: Tono.titulo; font-size: 18px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
+                    Text { text: "Starlogs"; font-family: Tono.marca; font-size: 18px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
                     Boton { text: @tr("Discord"); principal: true; clicked => { Datos.discord(); } }
                     Boton { text: @tr("Menú"); clicked => { root.ver-menu = true; } }
                 }
@@ -2139,12 +2593,14 @@ export component App inherits Window {
                         padding-left: 4px;
                         padding-right: 4px;
                         spacing: 2px;
+                        PestanaMovil { icono: Tono.iconos[12]; text: @tr("Inicio"); elegida: root.pagina == 12; clicked => { root.pagina = 12; } }
                         for t[n] in [@tr("Personajes"), @tr("Identidad"), @tr("Estadísticas"), @tr("Habilidades"), @tr("Gustos y personalidad"), @tr("Apariencia"), @tr("Historia"), @tr("Imágenes"), @tr("Árbol"), @tr("Línea temporal"), @tr("Estilo"), @tr("Configuración")]:
                             PestanaMovil { icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
                     }
                 }
             }
-            if Datos.movil && !root.ver-ficha: Rectangle {
+            if Datos.movil && !root.ver-ficha && root.pagina == 12: PagInicio { vertical-stretch: 1; ir(n) => { root.pagina = n; } }
+            if Datos.movil && !root.ver-ficha && root.pagina != 12: Rectangle {
                 vertical-stretch: 1;
                 formam := ScrollView {
                     width: 100%;
@@ -2168,7 +2624,7 @@ export component App inherits Window {
                         if root.pagina == 5: PagApariencia { }
                         if root.pagina == 6: PagHistoria { }
                         if root.pagina == 7: PagImagenes { ancho: formam.visible-width - 36px; }
-                        if root.pagina == 8: PagArbol { }
+                        if root.pagina == 8: PagArbol { enfocar => { teclas.focus(); } }
                         if root.pagina == 9: PagLinea { }
                         if root.pagina == 10: PagEstilo { }
                         if root.pagina == 11: PagConfiguracion { }
@@ -2177,7 +2633,7 @@ export component App inherits Window {
                 BarraLateral { x: parent.width - self.width; y: 6px; height: parent.height - 12px; contenido: formam.content-height; a-la-vista: formam.visible-height; posicion <=> formam.content-y; }
             }
             if Datos.movil && root.ver-ficha: Visor { vertical-stretch: 1; margen: 8px; tocado => { teclas.focus(); } }
-            if Datos.movil && root.teclado == 0: Rectangle {
+            if Datos.movil && root.teclado == 0 && (root.pagina != 12 || root.ver-ficha): Rectangle {
                 height: 52px;
                 background: Tono.panel;
                 HorizontalLayout {
@@ -2312,6 +2768,12 @@ export component App inherits Window {
                 OpcionMenu { text: @tr("Buscar actualizaciones"); clicked => { root.ver-menu = false; Datos.buscar-version(); } }
             }
         }
+    }
+
+    if Datos.ver-asistente: Asistente {
+        arriba: root.safe-area-insets.top;
+        abajo: root.safe-area-insets.bottom + root.teclado;
+        lados: max(root.safe-area-insets.left, root.safe-area-insets.right);
     }
 
     if Datos.ver-discord: Dialogo {
@@ -2528,7 +2990,7 @@ export component App inherits Window {
                 // Una dedicatoria no se traduce.
                 Text {
                     text: "Aplicación hecha especialmente\npara mi novia hermosa Kiari";
-                    font-family: Tono.titulo;
+                    font-family: Tono.marca;
                     font-size: 19px;
                     color: Tono.rotulo;
                     horizontal-alignment: center;
@@ -2554,4 +3016,5 @@ export component App inherits Window {
             }
         }
     }
+    if Datos.arrancando: Bienvenida { }
 }

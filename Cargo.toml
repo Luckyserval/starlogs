@@ -1,6 +1,6 @@
 [package]
 name = "starlogs"
-version = "0.7.5"
+version = "0.8.0"
 edition = "2024"
 
 # La app es una biblioteca: el exe de Windows la abre desde main.rs y en Android se compila

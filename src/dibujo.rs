@@ -657,6 +657,8 @@ pub fn iconos(lado: u32) -> Vec<Pixmap> {
         (&["M92 6 C52 6 22 34 26 72 C66 78 94 48 92 6 Z"], &["M8 94 L34 64"]),
         // Configuración: controles deslizantes
         (&["M19 22 C19 7.4 41 7.4 41 22 C41 36.6 19 36.6 19 22 Z", "M55 50 C55 35.4 77 35.4 77 50 C77 64.6 55 64.6 55 50 Z", "M29 78 C29 63.4 51 63.4 51 78 C51 92.6 29 92.6 29 78 Z"], &["M8 22 L92 22", "M8 50 L92 50", "M8 78 L92 78"]),
+        // Inicio: casa
+        (&["M42 92 L42 64 L58 64 L58 92 Z"], &["M6 50 L50 12 L94 50", "M20 42 L20 92 L80 92 L80 42"]),
     ];
     let dibujar = |(r, l): &(&[&str], &[&str])| {
         let mut pm = Pixmap::new(lado, lado)?;

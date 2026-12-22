@@ -173,6 +173,14 @@ pub struct Familiar {
     pub madre: Option<u32>,
 }
 
+/// Un gato que se quitó del árbol, con lo necesario para devolverlo a como estaba.
+pub struct Quitado {
+    pub gato: Familiar,
+    fila: usize,
+    /// Quiénes lo tenían de padre o de madre.
+    hijos: Vec<u32>,
+}
+
 impl Default for Familiar {
     fn default() -> Self {
         Self {
@@ -409,6 +417,34 @@ impl Ficha {
         self.arbol.iter().map(|g| g.id + 1).max().unwrap_or(1)
     }
 
+    /// Quita al gato de esa fila; quienes lo tenían de padre o de madre lo pierden.
+    pub fn quitar_familiar(&mut self, fila: usize) -> Option<Quitado> {
+        if fila >= self.arbol.len() {
+            return None;
+        }
+        let gato = self.arbol.remove(fila);
+        let id = Some(gato.id);
+        let hijos = self.arbol.iter().filter(|g| g.padre == id || g.madre == id).map(|g| g.id).collect();
+        self.sanear_arbol();
+        Some(Quitado { gato, fila, hijos })
+    }
+
+    /// Devuelve un gato quitado a su lugar, con sus uniones. Las que se rehicieron con otro gato
+    /// mientras tanto se respetan. Devuelve su fila, o `None` si el árbol está lleno.
+    pub fn devolver_familiar(&mut self, q: Quitado) -> Option<usize> {
+        if self.arbol.len() >= MAX_FAMILIARES {
+            return None;
+        }
+        let (id, macho, fila) = (q.gato.id, q.gato.macho, q.fila.min(self.arbol.len()));
+        for g in self.arbol.iter_mut().filter(|g| q.hijos.contains(&g.id)) {
+            let lugar = if macho { &mut g.padre } else { &mut g.madre };
+            lugar.get_or_insert(id);
+        }
+        self.arbol.insert(fila, q.gato);
+        self.sanear_arbol();
+        self.arbol.iter().position(|g| g.id == id)
+    }
+
     /// Deja el árbol coherente: ids únicos, recuadros dentro del lienzo, y cada padre macho y
     /// cada madre hembra de otro gato que exista. Se llama al abrir y después de cada cambio de
     /// sexo o borrado.
@@ -430,6 +466,33 @@ impl Ficha {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn quitar_y_devolver_deja_el_arbol_igual() {
+        let gato = |id, macho, padre, madre| Familiar { id, macho, padre, madre, ..Default::default() };
+        let mut f = Ficha {
+            arbol: vec![gato(1, true, None, None), gato(2, false, None, None), gato(3, true, Some(1), Some(2)), gato(4, false, Some(3), None)],
+            ..Default::default()
+        };
+        let foto = |f: &Ficha| f.arbol.iter().map(|g| (g.id, g.padre, g.madre)).collect::<Vec<_>>();
+        let antes = foto(&f);
+        let mut pila = Vec::new();
+        for id in [1, 3, 4, 2] {
+            let fila = f.arbol.iter().position(|g| g.id == id).unwrap();
+            pila.push(f.quitar_familiar(fila).unwrap());
+        }
+        assert!(f.arbol.is_empty() && f.quitar_familiar(0).is_none());
+        while let Some(q) = pila.pop() {
+            f.devolver_familiar(q).unwrap();
+        }
+        assert_eq!(foto(&f), antes);
+        // Una unión nueva hecha mientras tanto no se pisa.
+        let q = f.quitar_familiar(0).unwrap();
+        f.arbol.push(gato(9, true, None, None));
+        f.arbol.iter_mut().find(|g| g.id == 3).unwrap().padre = Some(9);
+        assert_eq!(f.devolver_familiar(q), Some(0));
+        assert_eq!(f.arbol.iter().find(|g| g.id == 3).unwrap().padre, Some(9));
+    }
 
     #[test]
     fn limite_de_puntos() {

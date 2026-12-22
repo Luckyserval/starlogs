@@ -1361,3 +1361,147 @@ msgstr "Version {}"
 
 msgid "Puedes volver a verlas en Configuración → Notas de parche."
 msgstr "You can see them again in Settings → Patch notes."
+
+msgid "Inicio"
+msgstr "Home"
+
+msgid "¡Hola de nuevo!"
+msgstr "Welcome back!"
+
+msgid "Donde lo dejaste"
+msgstr "Where you left off"
+
+msgid "Estabas en {}"
+msgstr "You were in {}"
+
+msgid "Continuar"
+msgstr "Continue"
+
+msgid "Últimos personajes"
+msgstr "Recent characters"
+
+msgid "Crear un personaje"
+msgstr "Create a character"
+
+msgid "Te guía paso a paso: nombre, clan, estadísticas, habilidades, historia y más. Puedes saltarte lo que quieras."
+msgstr "It guides you step by step: name, clan, stats, skills, story and more. You can skip anything you like."
+
+msgid "Empezar"
+msgstr "Start"
+
+msgid "Ficha en blanco"
+msgstr "Blank sheet"
+
+msgid "Crea un personaje paso a paso."
+msgstr "Create a character step by step."
+
+msgid "Paso {} de {}"
+msgstr "Step {} of {}"
+
+msgid "¿Cómo se llama tu gato?"
+msgstr "What's your cat's name?"
+
+msgid "Todo se puede dejar en blanco y cambiar después."
+msgstr "You can leave anything blank and change it later."
+
+msgid "¿A qué clan pertenece?"
+msgstr "Which clan do they belong to?"
+
+msgid "Elige uno de la lista o escribe el tuyo. Los colores y el banner de la ficha cambian con él."
+msgstr "Pick one from the list or type your own. The sheet's colours and banner change with it."
+
+msgid "¿Qué rango y qué raza tiene?"
+msgstr "What are their rank and breed?"
+
+msgid "Toca la flecha para ver las opciones, o escribe lo que quieras."
+msgstr "Tap the arrow to see the options, or type anything you want."
+
+msgid "Reparte sus estadísticas"
+msgstr "Set their stats"
+
+msgid "Toca las estrellas: 1 es poco y 5 es muchísimo."
+msgstr "Tap the stars: 1 is very little and 5 is a whole lot."
+
+msgid "¿En qué se destaca y qué le cuesta?"
+msgstr "What are they good at, and what do they struggle with?"
+
+msgid "¿Cómo es?"
+msgstr "What are they like?"
+
+msgid "Su carácter, lo que le gusta y lo que no soporta."
+msgstr "Their character, what they like and what they can't stand."
+
+msgid "¿Qué aspecto tiene?"
+msgstr "What do they look like?"
+
+msgid "Pelaje, ojos, cicatrices: lo que se ve al cruzarse con tu gato."
+msgstr "Fur, eyes, scars: what you'd notice when meeting your cat."
+
+msgid "Ponle un retrato"
+msgstr "Add a portrait"
+
+msgid "Si tienes un dibujo de tu gato, cárgalo aquí. Después puedes acomodarlo en Identidad."
+msgstr "If you have a drawing of your cat, load it here. You can adjust it later in Identity."
+
+msgid "Cuenta su historia"
+msgstr "Tell their story"
+
+msgid "Puedes empezar con unas pocas líneas y seguir otro día. No sale en la imagen de la ficha."
+msgstr "You can start with a few lines and carry on another day. It isn't shown in the sheet image."
+
+msgid "¡Listo!"
+msgstr "All done!"
+
+msgid "Así queda la ficha. Al terminar puedes cambiar los colores, el banner y todo lo demás desde las pestañas."
+msgstr "This is how the sheet looks. Once you finish you can change the colours, the banner and everything else from the tabs."
+
+msgid "Salir"
+msgstr "Exit"
+
+msgid "Atrás"
+msgstr "Back"
+
+msgid "Siguiente"
+msgstr "Next"
+
+msgid "Terminar"
+msgstr "Finish"
+
+msgid "Mostrar lo último que hiciste"
+msgstr "Show your recent activity"
+
+msgid "Tus últimos personajes y dónde los dejaste. Apagado, Inicio es un menú simple."
+msgstr "Your recent characters and where you left them. When off, Home is a simple menu."
+
+msgid "Suprimir quita al gato elegido y Ctrl+Z lo devuelve."
+msgstr "Delete removes the selected cat and Ctrl+Z brings it back."
+
+msgid "{} ya no está en el árbol. Ctrl+Z lo devuelve."
+msgstr "{} is no longer in the tree. Ctrl+Z brings it back."
+
+msgid "{} volvió al árbol"
+msgstr "{} is back in the tree"
+
+msgid "¡Personaje creado! Puedes cambiar lo que quieras desde las pestañas"
+msgstr "Character created! You can change anything from the tabs"
+
+msgid "Lo que escribiste quedó guardado"
+msgstr "What you wrote has been saved"
+
+msgid "Inicio: una pestaña nueva con tu último gato, dónde lo dejaste y tus personajes recientes."
+msgstr "Home: a new tab with your latest cat, where you left off and your recent characters."
+
+msgid "Charactermancer: crea un personaje paso a paso, con una guía de principio a fin."
+msgstr "Charactermancer: create a character step by step, guided from start to finish."
+
+msgid "En Configuración puedes dejar Inicio como un menú simple, sin lo último que hiciste."
+msgstr "In Settings you can keep Home as a simple menu, without your recent activity."
+
+msgid "En la computadora, quita gatos del árbol con Suprimir y devuélvelos con Ctrl+Z."
+msgstr "On the computer, remove cats from the tree with Delete and bring them back with Ctrl+Z."
+
+msgid "Una animación corta al abrir la app."
+msgstr "A short animation when the app opens."
+
+msgid "Letra nueva en los títulos, más fácil de leer."
+msgstr "A new font for titles, easier to read."

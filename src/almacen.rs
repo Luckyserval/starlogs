@@ -5,6 +5,7 @@
 use crate::modelo::{Ficha, Imagen};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
@@ -30,11 +31,15 @@ pub struct Ajustes {
     pub idioma: String,
     /// Última versión cuyas novedades se mostraron.
     pub novedades: String,
+    /// En Inicio, mostrar los últimos personajes y dónde se quedó cada uno.
+    pub inicio_recientes: bool,
+    /// Última pestaña editada de cada personaje, por su id.
+    pub paginas: BTreeMap<String, i32>,
 }
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { claro: false, tema: "starlogs".into(), acabado: "mate".into(), ultimo: String::new(), buscar_versiones: true, idioma: "es".into(), novedades: String::new() }
+        Self { claro: false, tema: "starlogs".into(), acabado: "mate".into(), ultimo: String::new(), buscar_versiones: true, idioma: "es".into(), novedades: String::new(), inicio_recientes: true, paginas: BTreeMap::new() }
     }
 }
 

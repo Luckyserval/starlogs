@@ -44,8 +44,12 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
   muestra cada estadística con su nota (de E a A) en los colores del clan.
 - **Gustos y personalidad** reúne los gustos, los disgustos y un recuadro opcional para describir el carácter de tu personaje,
   que aparece en la ficha solo si escribes algo. Los recuadros de texto se deslizan, así que puedes escribir todo lo que quieras.
+- **Inicio** muestra tu último gato, en qué pestaña lo dejaste y tus personajes recientes. Si prefieres un menú simple,
+  se cambia en Configuración.
+- **Charactermancer** te guía para crear un personaje paso a paso.
 - **Árbol genealógico** une a la familia de tu personaje en un lienzo sin bordes: agrega gatos nuevos o trae a los que ya
   tienes guardados, muévelos a tu gusto y descarga el árbol como imagen.
+  En Windows, Suprimir quita al gato elegido y Ctrl+Z lo devuelve.
 - **Línea temporal** ordena los sucesos de su vida; toca uno para contar con detalle lo que pasó.
 - **Importar sticker** agrega imágenes a la ficha y las recuerda en «Mis stickers».
 - **Estilo** cambia el banner (un paisaje por afiliación o una imagen propia, que puedes recortar y ajustar), las tipografías,
