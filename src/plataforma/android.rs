@@ -91,6 +91,15 @@ fn llamar_texto(metodo: &str, firma: &str, args: &[&str]) -> Result<Option<Strin
     })
 }
 
+/// Reproduce un WAV sin esperar a que termine; si ya sonaba otro, lo reemplaza.
+pub fn sonar(wav: &'static [u8]) {
+    let _ = java(|env, act| {
+        let d = env.byte_array_from_slice(wav)?;
+        env.call_method(act, "sonar", "([B)V", &[JValue::from(&d)])?;
+        Ok(())
+    });
+}
+
 pub fn carpeta_datos() -> PathBuf {
     APP.get().and_then(|a| a.internal_data_path()).unwrap_or_else(|| PathBuf::from("."))
 }

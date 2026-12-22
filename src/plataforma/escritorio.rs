@@ -38,6 +38,19 @@ pub fn panel_emojis() {
     });
 }
 
+/// Reproduce un WAV sin esperar a que termine; si ya sonaba otro, lo reemplaza.
+pub fn sonar(wav: &'static [u8]) {
+    #[link(name = "winmm", kind = "raw-dylib")]
+    unsafe extern "system" {
+        fn PlaySoundW(sonido: *const u8, modulo: *mut std::ffi::c_void, opciones: u32) -> i32;
+    }
+    const ASYNC: u32 = 1;
+    const SIN_AVISO: u32 = 2;
+    const EN_MEMORIA: u32 = 4;
+    // SAFETY: `wav` es estático, así que sigue ahí mientras suena.
+    unsafe { PlaySoundW(wav.as_ptr(), std::ptr::null_mut(), ASYNC | SIN_AVISO | EN_MEMORIA) };
+}
+
 /// Abre un enlace en el navegador predeterminado.
 pub fn abrir_enlace(url: &str) -> Result<(), String> {
     Command::new("rundll32")

@@ -12,6 +12,7 @@ export struct PersonajeFila { id: string, nombre: string, detalle: string, image
 // Centro del recuadro en unidades del lienzo del árbol.
 export struct FamiliarFila { x: float, y: float, nombre: string, macho: bool, imagen: image }
 export struct SucesoFila { cuando: string, titulo: string }
+export struct NovedadFila { version: string, cambios: [string] }
 
 export struct ColorFila { nombre: string, valor: color, propio: bool }
 export struct BannerFila { nombre: string, vista: image, elegido: bool, del-clan: bool }
@@ -103,6 +104,15 @@ export global Datos {
     callback ofrecer-version();
     callback instalar(string);
     callback buscar-version();
+    // El logo maúlla; con cinco toques seguidos aparece la dedicatoria.
+    callback tocar-logo();
+    in-out property <bool> ver-dedicatoria;
+    in property <image> dedicatoria;
+    // Lo que trajo cada versión: se abre sola al actualizar o desde «Notas de parche».
+    in-out property <bool> ver-novedades;
+    in property <bool> recien-actualizada;
+    in property <[NovedadFila]> novedades;
+    callback abrir-notas();
     // Reportar un error o mandar una sugerencia.
     in-out property <bool> ver-reporte;
     in-out property <bool> reporte-sugerencia;
@@ -1078,6 +1088,7 @@ component PagConfiguracion inherits VerticalLayout {
         spacing: 8px;
         alignment: start;
         Boton { text: @tr("Buscar ahora"); clicked => { Datos.buscar-version(); } }
+        Boton { text: @tr("Notas de parche"); clicked => { Datos.abrir-notas(); } }
     }
     Rectangle { height: 6px; }
     Seccion { text: @tr("Errores y sugerencias"); }
@@ -2003,12 +2014,13 @@ export component App inherits Window {
                 if (e.text == "n") { Datos.nuevo(); return accept; }
                 if (e.text == "e") { Datos.exportar-png(); return accept; }
             }
-            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-reporte = false; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
+            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-novedades = false; Datos.ver-reporte = false; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
             // «Atrás» de Android: cierra lo que esté abierto antes de salir de la app.
             if (e.text == Key.Back) {
-                if (Datos.ver-discord || Datos.ver-reporte || Datos.ver-confirmar || Datos.recortando || Datos.recortando-banner || Datos.acomodando || root.ver-menu) {
+                if (Datos.ver-discord || Datos.ver-novedades || Datos.ver-reporte || Datos.ver-confirmar || Datos.recortando || Datos.recortando-banner || Datos.acomodando || root.ver-menu) {
                     Datos.ver-discord = false;
                     Datos.ver-reporte = false;
+                    Datos.ver-novedades = false;
                     Datos.ver-confirmar = false;
                     Datos.recortando = false;
                     Datos.recortando-banner = false;
@@ -2059,7 +2071,7 @@ export component App inherits Window {
                     width: 196px;
                     background: Tono.lateral;
                     // Emblema del tema en marca de agua.
-                    if parent.height > 610px: Image { y: parent.height - 130px; width: 110px; height: 110px; source: Tono.emblemas[Tono.elegido]; opacity: 0.35; }
+                    if parent.height > 610px: Image { y: parent.height - 130px; width: 110px; height: 110px; source: Tono.emblemas[Tono.elegido]; opacity: 0.35; TouchArea { clicked => { Datos.tocar-logo(); } } }
                     VerticalLayout {
                         padding: 8px;
                         spacing: 2px;
@@ -2112,7 +2124,7 @@ export component App inherits Window {
                     padding: 8px;
                     padding-left: 10px;
                     spacing: 6px;
-                    Image { width: 34px; source: @image-url("../assets/logo.svg"); }
+                    Image { width: 34px; source: @image-url("../assets/logo.svg"); TouchArea { clicked => { Datos.tocar-logo(); } } }
                     Text { text: "Starlogs"; font-family: Tono.titulo; font-size: 18px; color: Tono.rotulo; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 40px; }
                     Boton { text: @tr("Discord"); principal: true; clicked => { Datos.discord(); } }
                     Boton { text: @tr("Menú"); clicked => { root.ver-menu = true; } }
@@ -2335,6 +2347,50 @@ export component App inherits Window {
         }
     }
 
+    if Datos.ver-novedades: Dialogo {
+        arriba: root.safe-area-insets.top;
+        ancho: 480px;
+        alto: Datos.recien-actualizada ? 420px : 560px;
+        FocusScope {
+            key-pressed(e) => {
+                if (e.text == Key.Escape || e.text == Key.Back) { Datos.ver-novedades = false; return accept; }
+                reject
+            }
+            init => { self.focus(); }
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Seccion { text: Datos.recien-actualizada ? @tr("Novedades") : @tr("Notas de parche"); }
+                sn := ScrollView {
+                    vertical-stretch: 1;
+                    content-width: self.visible-width;
+                    content-height: cn.preferred-height;
+                    cn := VerticalLayout {
+                        width: sn.visible-width;
+                        padding-right: 12px;
+                        spacing: 6px;
+                        alignment: start;
+                        for v[n] in Datos.novedades: VerticalLayout {
+                            padding-top: n == 0 ? 0px : 10px;
+                            spacing: 6px;
+                            Text { text: @tr("Versión {}", v.version); color: Tono.acento; font-size: 15px; font-weight: 700; }
+                            for c in v.cambios: HorizontalLayout {
+                                spacing: 8px;
+                                Text { text: "•"; color: Tono.suave; font-size: 14px; horizontal-stretch: 0; }
+                                Text { text: c; color: Tono.texto; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
+                            }
+                        }
+                    }
+                }
+                if Datos.recien-actualizada: Ayuda { text: @tr("Puedes volver a verlas en Configuración → Notas de parche."); }
+                HorizontalLayout {
+                    alignment: end;
+                    Boton { text: @tr("Cerrar"); principal: true; clicked => { Datos.ver-novedades = false; } }
+                }
+            }
+        }
+    }
+
     if Datos.ver-reporte: dr := Dialogo {
         // Con el celular acostado y el teclado abierto casi no queda alto: sólo se ve el formulario.
         property <bool> corto: self.libre < 260px;
@@ -2427,6 +2483,56 @@ export component App inherits Window {
                         activo: !Datos.reporte-enviando && Datos.contar-letras(Datos.reporte-texto) > 0 && Datos.contar-letras(Datos.reporte-texto) <= Datos.reporte-maximo;
                         clicked => { Datos.reporte-enviar(); }
                     }
+                }
+            }
+        }
+    }
+
+    if Datos.ver-dedicatoria: Dialogo {
+        arriba: root.safe-area-insets.top;
+        ancho: 440px;
+        alto: 500px;
+        // No tiene botón de cerrar: se va sola.
+        Timer { interval: 4s; running: true; triggered => { Datos.ver-dedicatoria = false; } }
+        FocusScope {
+            key-pressed(e) => { accept }
+            init => { self.focus(); }
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+                Rectangle {
+                    vertical-stretch: 1;
+                    corazon := Rectangle {
+                        width: min(parent.width, parent.height * 100 / 93);
+                        height: self.width * 93 / 100;
+                        Path {
+                            width: 100%;
+                            height: 100%;
+                            viewbox-width: 100;
+                            viewbox-height: 93;
+                            fill: transparent;
+                            stroke: #ff6b9d;
+                            stroke-width: 5px;
+                            commands: "M 50 91 C 34 79 2 59 2 29 C 2 12 14 2 28 2 C 38 2 46 8 50 17 C 54 8 62 2 72 2 C 86 2 98 12 98 29 C 98 59 66 79 50 91 Z";
+                        }
+                        Image {
+                            x: parent.width * 19.5%;
+                            y: parent.width * 11%;
+                            width: parent.width * 60%;
+                            height: parent.width * 62.4%;
+                            source: Datos.dedicatoria;
+                            image-fit: contain;
+                        }
+                    }
+                }
+                // Una dedicatoria no se traduce.
+                Text {
+                    text: "Aplicación hecha especialmente\npara mi novia hermosa Kiari";
+                    font-family: Tono.titulo;
+                    font-size: 19px;
+                    color: Tono.rotulo;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
                 }
             }
         }

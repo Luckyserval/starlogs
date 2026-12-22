@@ -40,6 +40,11 @@ pub fn t(es: &'static str) -> &'static str {
     TABLA.get_or_init(|| INGLES_TABLA.iter().copied().collect()).get(es).copied().unwrap_or(es)
 }
 
+#[cfg(test)]
+pub fn tiene_ingles(es: &str) -> bool {
+    INGLES_TABLA.iter().any(|(e, _)| *e == es)
+}
+
 /// Como `t`, cambiando cada `{}` por el valor que le toca.
 pub fn tf(es: &'static str, valores: &[&dyn Display]) -> String {
     let mut sal = String::new();

@@ -1,0 +1,81 @@
+//! Lo que trajo cada versión. Se muestra una vez al actualizar y siempre en
+//! Configuración → Notas de parche. Al publicar una versión se agrega arriba.
+
+use crate::actualizar::es_mas_nueva;
+
+/// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
+pub const VERSIONES: &[(&str, &[&str])] = &[
+    (
+        "0.7.5",
+        &[
+            "Al actualizar, una ventana te cuenta las novedades.",
+            "Notas de parche en Configuración, para ver los cambios de cada versión cuando quieras.",
+        ],
+    ),
+    (
+        "0.7.4",
+        &[
+            "Reporta errores o manda sugerencias desde Configuración, con hasta 3 capturas y sin crear cuentas.",
+        ],
+    ),
+    (
+        "0.7.3",
+        &[
+            "Personalidad: un recuadro opcional en la pestaña «Gustos y personalidad».",
+            "Los recuadros de texto se deslizan cuando escribes más de lo que cabe.",
+            "Los proscritos tienen su propio banner, distinto al de los solitarios.",
+            "Colores más serios para los mininos domésticos.",
+            "En Android, una barra al costado para moverte más rápido por la página.",
+        ],
+    ),
+    ("0.7.2", &["Los solitarios estrenan banner, con su granero en el campo."]),
+    (
+        "0.7.1",
+        &[
+            "La app pasa a llamarse Starlogs, con logo y tema nuevos.",
+            "Árbol genealógico: une a tu gato con su familia y descárgalo como imagen.",
+            "Línea temporal para contar los sucesos de tu gato en orden.",
+        ],
+    ),
+    (
+        "0.7.0",
+        &[
+            "Comparte personajes con un enlace que dura 3 días.",
+            "Ordena las estadísticas y míralas en un gráfico.",
+        ],
+    ),
+];
+
+/// Las versiones que trajeron algo desde `vista`, la última cuyas novedades se mostraron.
+pub fn desde(vista: &str) -> &'static [(&'static str, &'static [&'static str])] {
+    // Antes de la 0.7.5 no se anotaba cuál era: se muestran las dos últimas.
+    let vista = if vista.is_empty() { "0.7.3" } else { vista };
+    &VERSIONES[..VERSIONES.iter().take_while(|v| es_mas_nueva(v.0, vista)).count()]
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn la_version_actual_tiene_notas_y_van_en_orden() {
+        assert_eq!(VERSIONES[0].0, crate::actualizar::ACTUAL);
+        assert!(VERSIONES.windows(2).all(|p| es_mas_nueva(p[0].0, p[1].0)));
+    }
+
+    #[test]
+    fn todas_estan_en_ingles() {
+        for t in VERSIONES.iter().flat_map(|v| v.1) {
+            assert!(crate::idioma::tiene_ingles(t), "sin traducir: {t}");
+        }
+    }
+
+    #[test]
+    fn muestra_solo_lo_que_falta() {
+        assert_eq!(desde("").len(), 2);
+        assert_eq!(desde("0.7.4").len(), 1);
+        assert!(desde(crate::actualizar::ACTUAL).is_empty());
+        assert!(desde("9.0.0").is_empty());
+        assert_eq!(desde("0.6.0").len(), VERSIONES.len());
+    }
+}

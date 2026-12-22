@@ -12,7 +12,9 @@ mod dibujo;
 mod enlaces;
 mod exportar;
 mod modelo;
+mod novedades;
 mod plataforma;
+mod sorpresa;
 mod tema;
 mod texto;
 mod ventana;
@@ -1405,6 +1407,17 @@ fn conectar(c: &C) {
         });
     });
     d.on_abrir_emojis(plataforma::panel_emojis);
+    let toques = RefCell::new(sorpresa::Toques::default());
+    al!(d, c, on_tocar_logo, move || {
+        let aparece = toques.borrow_mut().tocar(std::time::Instant::now());
+        plataforma::sonar(sorpresa::MAULLIDO);
+        if aparece && let Ok(i) = Imagen::desde_bytes(sorpresa::DIBUJO) {
+            let app = c.app();
+            let d = app.global::<Datos>();
+            d.set_dedicatoria(a_slint(&i.pix));
+            d.set_ver_dedicatoria(true);
+        }
+    });
     al!(d, c, on_seleccionar, move |i| c.seleccionar(i));
     al!(d, c, on_mover, move |i, dx, dy| {
         let i = i as usize;
@@ -1930,6 +1943,7 @@ fn conectar(c: &C) {
     });
     al!(d, c, on_reporte_enviar, move || c.enviar_reporte());
     d.on_contar_letras(|t| t.trim().chars().count() as i32);
+    al!(d, c, on_abrir_notas, move || mostrar_novedades(&c.app(), novedades::VERSIONES, false));
     al!(d, c, on_copiar_contacto, move || {
         c.aviso(plataforma::copiar_texto(DISCORD_USUARIO).map(|_| tr!("Usuario copiado: {}", DISCORD_USUARIO)));
     });
@@ -1994,6 +2008,18 @@ fn lista(v: impl Iterator<Item = &'static str>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(v.map(SharedString::from).collect::<Vec<_>>()))
 }
 
+/// Abre la ventana con los cambios de esas versiones.
+fn mostrar_novedades(app: &App, versiones: &[(&'static str, &'static [&'static str])], recien_actualizada: bool) {
+    let filas = versiones.iter().map(|(version, cambios)| NovedadFila {
+        version: (*version).into(),
+        cambios: ModelRc::new(VecModel::from(cambios.iter().map(|t| tr!(*t).into()).collect::<Vec<SharedString>>())),
+    });
+    let d = app.global::<Datos>();
+    d.set_novedades(ModelRc::new(VecModel::from(filas.collect::<Vec<_>>())));
+    d.set_recien_actualizada(recien_actualizada);
+    d.set_ver_novedades(true);
+}
+
 /// Las listas que vienen de Rust y dependen del idioma.
 fn listas(app: &App) {
     let d = app.global::<Datos>();
@@ -2030,6 +2056,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     app.global::<Datos>().set_idioma(ajustes.idioma.as_str().into());
     let guardados = almacen.personajes();
 
+    let ya_usaba = !guardados.is_empty() || !ajustes.ultimo.is_empty();
     // Orden: ficha pasada como argumento, última abierta, más reciente, o una nueva.
     let argumento = std::env::args_os().nth(1).and_then(|r| Ficha::desde_json(&std::fs::read(r).ok()?).ok());
     let sucia = argumento.is_some();
@@ -2151,6 +2178,18 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     d.set_buscar_versiones(c.e.borrow().ajustes.buscar_versiones);
     if c.e.borrow().ajustes.buscar_versiones && !PRUEBA {
         buscar_version(&app, false);
+    }
+    {
+        // Una vez por versión. A quien recién instala la app no hay nada que contarle.
+        let mut e = c.e.borrow_mut();
+        if e.ajustes.novedades != actualizar::ACTUAL {
+            let nuevas = novedades::desde(&e.ajustes.novedades);
+            if ya_usaba && !nuevas.is_empty() {
+                mostrar_novedades(&app, nuevas, true);
+            }
+            e.ajustes.novedades = actualizar::ACTUAL.into();
+            e.almacen.guardar_ajustes(&e.ajustes);
+        }
     }
     c.guardar(); // una ficha recibida como argumento entra a la lista de inmediato
     {

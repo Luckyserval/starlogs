@@ -1307,3 +1307,57 @@ msgstr "The message couldn't be delivered. Try again later."
 
 msgid "No se pudo enviar. Revisa la conexión a internet."
 msgstr "Couldn't send. Check your internet connection."
+
+msgid "Al actualizar, una ventana te cuenta las novedades."
+msgstr "After updating, a window tells you what's new."
+
+msgid "Notas de parche en Configuración, para ver los cambios de cada versión cuando quieras."
+msgstr "Patch notes in Settings, so you can see what changed in each version whenever you like."
+
+msgid "Reporta errores o manda sugerencias desde Configuración, con hasta 3 capturas y sin crear cuentas."
+msgstr "Report bugs or send suggestions from Settings, with up to 3 screenshots and no account needed."
+
+msgid "Personalidad: un recuadro opcional en la pestaña «Gustos y personalidad»."
+msgstr "Personality: an optional box in the likes and personality tab."
+
+msgid "Los recuadros de texto se deslizan cuando escribes más de lo que cabe."
+msgstr "Text boxes scroll when you write more than fits."
+
+msgid "Los proscritos tienen su propio banner, distinto al de los solitarios."
+msgstr "Rogues have their own banner, different from the loners' one."
+
+msgid "Colores más serios para los mininos domésticos."
+msgstr "More muted colours for kittypets."
+
+msgid "En Android, una barra al costado para moverte más rápido por la página."
+msgstr "On Android, a side bar to move through the page faster."
+
+msgid "Los solitarios estrenan banner, con su granero en el campo."
+msgstr "Loners get a new banner, with their barn in the fields."
+
+msgid "La app pasa a llamarse Starlogs, con logo y tema nuevos."
+msgstr "The app is now called Starlogs, with a new logo and theme."
+
+msgid "Árbol genealógico: une a tu gato con su familia y descárgalo como imagen."
+msgstr "Family tree: link your cat to its family and download it as an image."
+
+msgid "Línea temporal para contar los sucesos de tu gato en orden."
+msgstr "Timeline to tell your cat's events in order."
+
+msgid "Comparte personajes con un enlace que dura 3 días."
+msgstr "Share characters with a link that lasts 3 days."
+
+msgid "Ordena las estadísticas y míralas en un gráfico."
+msgstr "Reorder the stats and see them in a chart."
+
+msgid "Novedades"
+msgstr "What's new"
+
+msgid "Notas de parche"
+msgstr "Patch notes"
+
+msgid "Versión {}"
+msgstr "Version {}"
+
+msgid "Puedes volver a verlas en Configuración → Notas de parche."
+msgstr "You can see them again in Settings → Patch notes."

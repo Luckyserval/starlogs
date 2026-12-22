@@ -7,6 +7,9 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -242,6 +245,34 @@ public class Principal extends NativeActivity {
             return t == null ? null : t.toString();
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    private AudioTrack sonido;
+
+    /** Reproduce un WAV mono de 16 bits a 44100 Hz (con cabecera de 44 bytes); corta el anterior. */
+    public synchronized void sonar(byte[] wav) {
+        try {
+            if (sonido != null) {
+                sonido.release();
+                sonido = null;
+            }
+            int n = wav.length - 44;
+            AudioTrack s = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(new AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(44100)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(n).build();
+            s.write(wav, 44, n);
+            s.play();
+            sonido = s;
+        } catch (Exception e) {
+            // Sin sonido no pasa nada.
         }
     }
 
