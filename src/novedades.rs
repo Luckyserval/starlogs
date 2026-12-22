@@ -6,6 +6,15 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.8.3",
+        &[
+            "El fondo del árbol genealógico se decora: elige su color y un patrón de estrellas, hojas, ramas, flores, lunas, plumas o copos de nieve.",
+            "En el celular, agrega gatos al árbol y ponles nombre desde la misma pantalla donde los mueves.",
+            "Los padres de un gato del árbol pueden ser dos machos, dos hembras o uno de cada uno, y se puede marcar cuál es adoptivo.",
+            "Marca de agua opcional: pon el nombre del dueño del gato en una esquina de las imágenes. Se activa en Estilo.",
+        ],
+    ),
+    (
         "0.8.2",
         &[
             "El acabado Cristal es nuevo: paneles y botones de vidrio sobre un fondo de colores, en claro y en oscuro.",

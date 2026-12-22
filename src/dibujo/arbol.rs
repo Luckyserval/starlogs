@@ -4,8 +4,6 @@
 use super::*;
 use crate::modelo::{ARBOL_ALTO, ARBOL_ANCHO, CAJA_ALTO, CAJA_ANCHO, Familiar};
 
-/// Lado de cada celda del papel sin fin: una huella por celda, siempre en el mismo lugar.
-const CELDA: f32 = 300.0;
 use std::collections::{HashMap, HashSet};
 
 /// Franja del título en la imagen descargada.
@@ -50,7 +48,7 @@ pub fn recuadro(f: &Ficha, fu: &mut Fuentes, id: u32, esc: f32) -> Option<Pixmap
 /// mientras se arrastra ese recuadro).
 pub fn trazos(f: &Ficha, id: u32) -> String {
     let mut s = String::new();
-    for (ids, puntos) in uniones(f).lineas {
+    for (ids, puntos) in uniones(f).lineas.iter().flat_map(|(ids, tramos)| tramos.iter().map(move |t| (ids, t))) {
         if ids.contains(&id) {
             for (i, (x, y)) in puntos.iter().enumerate() {
                 s += &format!("{}{:.1} {:.1} ", if i == 0 { "M" } else { "L" }, x, y);
@@ -63,7 +61,32 @@ pub fn trazos(f: &Ficha, id: u32) -> String {
 /// Color de las uniones.
 pub fn tinta(f: &Ficha) -> u32 {
     let c = colores(f);
-    mezcla(c.t.medio, 0x000000, if c.noche { 0.0 } else { 0.35 })
+    let tinta = mezcla(c.t.medio, 0x000000, if c.noche { 0.0 } else { 0.35 });
+    if f.arbol_color.is_some() { tema::legible(tinta, c.papel, 2.5) } else { tinta }
+}
+
+/// Los colores de la ficha, sobre el fondo elegido para el árbol.
+fn colores(f: &Ficha) -> Colores {
+    let mut c = colores_en(f, f.arbol_color.or(f.colores[crate::modelo::PAPEL]));
+    if f.arbol_color.is_some() {
+        // El título va directo sobre el fondo.
+        c.fuerte = tema::legible(c.fuerte, c.papel, 4.5);
+    }
+    c
+}
+
+/// El color del fondo del árbol.
+pub fn papel(f: &Ficha) -> u32 {
+    colores(f).papel
+}
+
+/// Muestra de un patrón con los colores del árbol, para elegirlo.
+pub fn muestra(f: &Ficha, patron: &str) -> Option<Pixmap> {
+    let (w, h, esc) = (440.0, 210.0, 0.55);
+    let mut px = Pixmap::new((w * esc) as u32, (h * esc) as u32)?;
+    let mut pm = px.as_mut();
+    patron::fondo(&mut Pincel { pm: &mut pm, esc }, &colores(f), patron, [0.0, 0.0, w, h], (0.0, 0.0), false);
+    Some(px)
 }
 
 /// Texto sobre el papel del árbol vacío.
@@ -72,31 +95,65 @@ pub fn texto(f: &Ficha) -> u32 {
     crate::tema::legible(c.suave, c.papel, 4.5)
 }
 
-/// Las líneas del árbol, cada una con los gatos que toca, y los corazones de las parejas.
+type Tramo = Vec<(f32, f32)>;
+
+/// Las líneas del árbol, cada una con los gatos que toca y sus tramos (uno solo, o los guiones
+/// de una unión adoptiva), y los corazones de las parejas.
 struct Uniones {
-    lineas: Vec<(Vec<u32>, Vec<(f32, f32)>)>,
+    lineas: Vec<(Vec<u32>, Vec<Tramo>)>,
     corazones: Vec<([u32; 2], (f32, f32))>,
+}
+
+/// Parte una línea en guiones, para las uniones adoptivas.
+fn guiones(puntos: &[(f32, f32)]) -> Vec<Tramo> {
+    let mut v = vec![];
+    for q in puntos.windows(2) {
+        let ((ax, ay), (bx, by)) = (q[0], q[1]);
+        let largo = (bx - ax).hypot(by - ay);
+        if largo < 0.5 {
+            continue;
+        }
+        // Con gatos muy lejos los guiones se alargan, para no hacer miles.
+        let n = (largo / 26.0).round().clamp(1.0, 300.0);
+        let en = |k: f32| (ax + (bx - ax) * k, ay + (by - ay) * k);
+        // Empieza y termina con un guion, así las esquinas quedan cerradas.
+        let paso = 1.0 / (n - 0.42);
+        v.extend((0..n as u32).map(|i| vec![en(i as f32 * paso), en(((i as f32 + 0.58) * paso).min(1.0))]));
+    }
+    v
 }
 
 fn uniones(f: &Ficha) -> Uniones {
     let por_id: HashMap<u32, &Familiar> = f.arbol.iter().map(|g| (g.id, g)).collect();
     let mut u = Uniones { lineas: vec![], corazones: vec![] };
+    let padres = |g: &Familiar| -> Vec<(&Familiar, bool)> {
+        g.padres().into_iter().zip(g.adoptivos).filter_map(|(p, a)| Some((*por_id.get(&p?)?, a))).collect()
+    };
     // Parejas: los dos padres de un mismo hijo, unidos por una línea.
     let mut parejas = HashSet::new();
     for g in &f.arbol {
-        if let (Some(a), Some(b)) = (g.padre.and_then(|i| por_id.get(&i)), g.madre.and_then(|i| por_id.get(&i))) {
-            parejas.insert((a.id, b.id));
+        if let [(a, _), (b, _)] = padres(g)[..] {
+            parejas.insert((a.id.min(b.id), a.id.max(b.id)));
         }
     }
     let mut parejas: Vec<_> = parejas.into_iter().collect();
     parejas.sort_unstable();
     for &(a, b) in &parejas {
         let (ga, gb) = (por_id[&a], por_id[&b]);
-        u.lineas.push((vec![a, b], vec![(ga.x, ga.y), (gb.x, gb.y)]));
+        u.lineas.push((vec![a, b], vec![vec![(ga.x, ga.y), (gb.x, gb.y)]]));
     }
-    // Cada hijo cuelga del medio de la línea de sus padres, o de su único padre o madre.
-    for g in &f.arbol {
-        let padres: Vec<&Familiar> = [g.padre, g.madre].into_iter().flatten().filter_map(|i| por_id.get(&i).copied()).collect();
+    // Cada hijo cuelga del medio de la línea de sus padres, o del único que tenga. Si sólo uno de
+    // los dos es adoptivo cuelga de cada uno por separado, y las dos líneas llegan lado a lado.
+    let colgantes = f.arbol.iter().flat_map(|g| match padres(g)[..] {
+        [(a, x), (b, y)] if x == y => vec![(g, x, 0.0, vec![a, b])],
+        [(a, x), (b, y)] => {
+            let k = if a.x <= b.x { -24.0 } else { 24.0 };
+            vec![(g, x, k, vec![a]), (g, y, -k, vec![b])]
+        }
+        [(a, x)] => vec![(g, x, 0.0, vec![a])],
+        _ => vec![],
+    });
+    for (g, adoptivo, lado, padres) in colgantes {
         let (sx, sy, abajo) = match padres[..] {
             [a, b] => ((a.x + b.x) / 2.0, (a.y + b.y) / 2.0, a.y.max(b.y) + CAJA_ALTO / 2.0),
             [a] => (a.x, a.y + CAJA_ALTO / 2.0, a.y + CAJA_ALTO / 2.0),
@@ -104,9 +161,11 @@ fn uniones(f: &Ficha) -> Uniones {
         };
         let arriba = g.y - CAJA_ALTO / 2.0;
         let barra = if arriba > abajo { (abajo + arriba) / 2.0 } else { (sy + arriba) / 2.0 };
+        let barra = if adoptivo { barra + 20.0 } else { barra };
         let mut ids: Vec<u32> = padres.iter().map(|p| p.id).collect();
         ids.push(g.id);
-        u.lineas.push((ids, vec![(sx, sy), (sx, barra), (g.x, barra), (g.x, arriba)]));
+        let puntos = vec![(sx, sy), (sx, barra), (g.x + lado, barra), (g.x + lado, arriba)];
+        u.lineas.push((ids, if adoptivo { guiones(&puntos) } else { vec![puntos] }));
     }
     for &(a, b) in &parejas {
         let (ga, gb) = (por_id[&a], por_id[&b]);
@@ -193,25 +252,8 @@ fn dibujar(
     {
         let mut pm = px.as_mut();
         let mut p = Pincel { pm: &mut pm, esc };
-        // Papel con huellas, como la ficha. Cada celda del lienzo lleva su huella en un lugar fijo,
-        // así un trozo dibujado aparte calza con el resto.
-        let [px, py, pw, ph] = hoja.unwrap_or([vx, vy, vw, vh]);
-        p.rellenar(&rect(px - vx, py - vy, pw, ph), rgb(c.papel));
-        let (c0, c1) = ((px / CELDA).floor() as i64, ((px + pw) / CELDA).floor() as i64);
-        let (f0, f1) = ((py / CELDA).floor() as i64, ((py + ph) / CELDA).floor() as i64);
-        // Muy de lejos las huellas no se distinguen: no vale la pena dibujarlas.
-        if (c1 - c0 + 1) * (f1 - f0 + 1) <= 2500 && 60.0 * esc >= 4.0 {
-            for cx in c0..=c1 {
-                for cy in f0..=f1 {
-                    let n = (cx as u32).wrapping_mul(73_856_093) ^ (cy as u32).wrapping_mul(19_349_663);
-                    let (x, y) = ((cx as f32 + 0.15 + azar(n) * 0.7) * CELDA, (cy as f32 + 0.15 + azar(n ^ 0x55) * 0.7) * CELDA);
-                    let dentro = hoja.is_none_or(|_| x > px + 40.0 && x < px + pw - 40.0 && y > py + 40.0 && y < py + ph - 40.0);
-                    if dentro {
-                        p.figura(HUELLA, &[], en(x, y), 60.0, azar(n ^ 0xaa) * 80.0 - 40.0, alfa(c.suave, 0.07));
-                    }
-                }
-            }
-        }
+        let papel = hoja.unwrap_or([vx, vy, vw, vh]);
+        patron::fondo(&mut p, &c, &f.arbol_patron, papel, (vx, vy), hoja.is_some());
         // La imagen descargada: viñeteado, marco y la raya bajo el título.
         if let Some([hx, hy, w, h]) = hoja {
             let (ox, oy) = en(hx, hy);
@@ -232,9 +274,11 @@ fn dibujar(
         }
 
         let u = uniones(f);
-        for (ids, puntos) in &u.lineas {
+        for (ids, tramos) in &u.lineas {
             if !fuera(ids) {
-                p.linea(&segmentos(&puntos.iter().map(|&(x, y)| en(x, y)).collect::<Vec<_>>()), tinta, GROSOR);
+                for puntos in tramos {
+                    p.linea(&segmentos(&puntos.iter().map(|&(x, y)| en(x, y)).collect::<Vec<_>>()), tinta, GROSOR);
+                }
             }
         }
         for (ids, (x, y)) in &u.corazones {
@@ -244,24 +288,22 @@ fn dibujar(
                 p.figura(&[CORAZON], &[], (x, y), 30.0, 0.0, rgb(t.acento));
             }
         }
-
-        for g in &gatos {
-            let (x, y) = en(g.x - CAJA_ANCHO / 2.0, g.y - CAJA_ALTO / 2.0);
-            caja(&mut p, g, x, y, &c);
-        }
     }
 
-    // Textos: los nombres y el título.
+    // Cada recuadro con su nombre: si uno tapa a otro, tapa también su nombre.
     let mut pm = px.as_mut();
     for g in &gatos {
+        let (x, y) = en(g.x - CAJA_ANCHO / 2.0, g.y - CAJA_ALTO / 2.0);
+        caja(&mut Pincel { pm: &mut pm, esc }, g, x, y, &c);
         let (x, abajo) = en(g.x, g.y + CAJA_ALTO / 2.0);
         nombre(f, fu, &mut pm, esc, g, x, abajo, &c);
     }
-    if let (Some(titulo), Some([hx, hy, w, _])) = (titulo, hoja) {
+    if let (Some(titulo), Some([hx, hy, w, h])) = (titulo, hoja) {
         let (ox, oy) = en(hx, hy);
         let par = fu.ajustar(titulo, fu.buscar(&f.fuente_nombre), 46.0, 22.0, w - 100.0);
         let ancho = par.lineas.first().map_or(0.0, |l| l.ancho);
         fu.dibujar(&mut pm, esc, &par, ox + (w - ancho) / 2.0, oy + (franja - par.alto()) / 2.0 + 4.0, rgb(c.fuerte));
+        marca_de_agua(&mut pm, esc, f, fu, (ox + w, oy + h), texto(f));
     }
     fu.aliviar();
     Some(px)
@@ -351,6 +393,90 @@ mod pruebas {
                 let f = Ficha { tema: t.id.into(), papel_oscuro, ..Default::default() };
                 assert!(crate::tema::contraste(texto(&f), colores(&f).papel) >= 4.5, "{} {papel_oscuro}", t.id);
             }
+            // Con un fondo elegido a mano, también las líneas y el título.
+            for fondo in [0x000000, 0xffffff, 0x808080, 0xff0000, 0x2f6b3c, 0xf5c542, 0x1a2a6c] {
+                let f = Ficha { tema: t.id.into(), arbol_color: Some(fondo), ..Default::default() };
+                let c = colores(&f);
+                assert!(c.papel == fondo && tema::contraste(texto(&f), fondo) >= 4.5, "{} {fondo:06x}", t.id);
+                assert!(tema::contraste(tinta(&f), fondo) >= 2.5 && tema::contraste(c.fuerte, fondo) >= 4.5, "{} {fondo:06x}", t.id);
+            }
+        }
+    }
+
+    #[test]
+    fn patrones_y_color_del_fondo() {
+        let mut fu = Fuentes::new();
+        let mut vistos = vec![];
+        for (id, _) in patron::TODOS {
+            let f = Ficha { arbol_patron: id.into(), ..Default::default() };
+            let todo = vista(&f, &mut fu, [-400.0, -300.0, 800.0, 600.0], 1.0, None).unwrap();
+            // Un trozo dibujado aparte calza con el resto.
+            let trozo = vista(&f, &mut fu, [-100.0, 50.0, 300.0, 200.0], 1.0, None).unwrap();
+            let igual = todo.clone_rect(IntRect::from_xywh(300, 350, 300, 200).unwrap()).unwrap();
+            let lejos = trozo.data().iter().zip(igual.data()).filter(|(a, b)| a.abs_diff(**b) > 12).count();
+            // Las huellas de siempre pueden quedar cortadas en la orilla de un trozo.
+            assert!(id.is_empty() || lejos < 200, "{id}: {lejos}");
+            vistos.push(todo.data().to_vec());
+            assert!(muestra(&f, id).is_some());
+        }
+        for i in 1..vistos.len() {
+            assert!(!vistos[..i].contains(&vistos[i]), "{}", patron::TODOS[i].0);
+        }
+        let mut f = Ficha { arbol_color: Some(0x204060), arbol_patron: "liso".into(), ..familia() };
+        let px = vista(&f, &mut fu, [-900.0, -900.0, 50.0, 50.0], 1.0, None).unwrap();
+        assert!(px.pixels().iter().all(|p| (p.red(), p.green(), p.blue()) == (0x20, 0x40, 0x60)));
+        // La ficha sigue con su papel, y un patrón que esta versión no conoce no rompe nada.
+        assert_ne!(super::super::colores(&f).papel, 0x204060);
+        // Con MUESTRAS=carpeta guarda la imagen descargada con cada patrón, para mirarla.
+        if let Some(dir) = std::env::var_os("MUESTRAS") {
+            for ((id, _), color) in patron::TODOS.iter().zip([None, Some(0x141b3c), None, Some(0xdfe8d2), Some(0xf7dfe6), Some(0x2a1f45), Some(0x17171d), Some(0x9fc3dd), None]) {
+                (f.arbol_patron, f.arbol_color) = ((*id).into(), color);
+                let ruta = std::path::Path::new(&dir).join(format!("arbol-{id}.png"));
+                imagen(&f, &mut fu, "Familia de Estrella").unwrap().save_png(ruta).unwrap();
+            }
+            f.arbol_color = Some(0x204060);
+        }
+        f.arbol_patron = "otro".into();
+        assert!(imagen(&f, &mut fu, "Familia").is_some());
+    }
+
+    #[test]
+    fn padres_del_mismo_sexo_y_adoptivos() {
+        let mut f = familia();
+        // El 3, de dos machos, uno adoptivo; el 7, de dos hembras adoptivas.
+        f.arbol[1].macho = true;
+        f.arbol[2].adoptivos = [false, true];
+        for (id, x) in [(5, 1200.0), (6, 1500.0)] {
+            f.arbol.push(Familiar { id, macho: false, x, y: 200.0, nombre: format!("Gato {id}"), ..Default::default() });
+        }
+        f.arbol.push(Familiar { id: 7, x: 1350.0, y: 600.0, padre: Some(6), madre: Some(5), adoptivos: [true; 2], nombre: "Gato 7".into(), ..Default::default() });
+        f.sanear_arbol();
+        let u = uniones(&f);
+        assert_eq!(u.corazones.iter().map(|c| c.0).collect::<Vec<_>>(), [[1, 2], [5, 6]]);
+        // Del padre baja una línea entera y del adoptivo una de guiones, que llegan a lugares distintos.
+        let suyas: Vec<_> = u.lineas.iter().filter(|(ids, _)| ids.contains(&3)).collect();
+        assert_eq!(suyas.len(), 2);
+        assert!(suyas[0].1.len() == 1 && suyas[1].1.len() > 10);
+        let llega = |i: usize| *suyas[i].1.last().unwrap().last().unwrap();
+        assert_eq!(llega(0), (626.0, 600.0 - CAJA_ALTO / 2.0));
+        assert!((llega(1).0 - 674.0).abs() < 0.1 && (llega(1).1 - llega(0).1).abs() < 0.1);
+        // Con los dos adoptivos baja una sola, de guiones, desde el medio de la pareja.
+        let suyas: Vec<_> = u.lineas.iter().filter(|(ids, _)| ids.contains(&7)).collect();
+        assert!(suyas.len() == 1 && suyas[0].1.len() > 5 && suyas[0].1[0][0] == (1350.0, 200.0));
+        // La misma pareja, puesta al revés en otro hijo, sigue siendo una sola.
+        (f.arbol[3].padre, f.arbol[3].madre) = (Some(5), Some(6));
+        assert_eq!(uniones(&f).corazones.len(), 2);
+        // Muy lejos no se hacen miles de guiones.
+        assert!(guiones(&[(0.0, 0.0), (2e5, 0.0)]).len() <= 300);
+        let sin = imagen(&f, &mut Fuentes::new(), "Familia adoptiva").unwrap();
+        (f.marca, f.dueno) = (true, "Dueña de Prueba".into());
+        let i = imagen(&f, &mut Fuentes::new(), "Familia adoptiva").unwrap();
+        // La marca de agua sólo cambia la esquina de abajo a la derecha.
+        let (w, h) = (i.width(), i.height());
+        let otros: Vec<_> = (0..w * h).filter(|n| i.pixels()[*n as usize] != sin.pixels()[*n as usize]).map(|n| (n % w, n / w)).collect();
+        assert!(!otros.is_empty() && otros.iter().all(|(x, y)| *x > w - 560 && *y > h - 110));
+        if let Some(dir) = std::env::var_os("MUESTRAS") {
+            i.save_png(std::path::Path::new(&dir).join("arbol-padres.png")).unwrap();
         }
     }
 

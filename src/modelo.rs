@@ -169,16 +169,29 @@ pub struct Familiar {
     pub imagen: Option<Imagen>,
     pub x: f32,
     pub y: f32,
+    /// Sus dos padres, de cualquier sexo (se llaman así por los archivos de antes).
     pub padre: Option<u32>,
     pub madre: Option<u32>,
+    /// Cuáles de los dos son adoptivos.
+    pub adoptivos: [bool; 2],
+}
+
+impl Familiar {
+    pub fn padres(&self) -> [Option<u32>; 2] {
+        [self.padre, self.madre]
+    }
+
+    pub fn poner_padre(&mut self, lugar: usize, id: Option<u32>) {
+        *(if lugar == 0 { &mut self.padre } else { &mut self.madre }) = id;
+    }
 }
 
 /// Un gato que se quitó del árbol, con lo necesario para devolverlo a como estaba.
 pub struct Quitado {
     pub gato: Familiar,
     fila: usize,
-    /// Quiénes lo tenían de padre o de madre.
-    hijos: Vec<u32>,
+    /// Quiénes lo tenían de padre, en cuál de sus dos lugares y si era adoptivo.
+    hijos: Vec<(u32, usize, bool)>,
 }
 
 impl Default for Familiar {
@@ -192,6 +205,7 @@ impl Default for Familiar {
             y: ARBOL_ALTO / 2.0,
             padre: None,
             madre: None,
+            adoptivos: [false; 2],
         }
     }
 }
@@ -298,7 +312,13 @@ pub struct Ficha {
     pub mini: Option<Imagen>,
     pub stickers: Vec<Sticker>,
     pub arbol: Vec<Familiar>,
+    /// Fondo del árbol: su color (`None`, el papel de la ficha) y su patrón (ver `dibujo::patron`).
+    pub arbol_color: Option<u32>,
+    pub arbol_patron: String,
     pub sucesos: Vec<Suceso>,
+    /// Marca de agua opcional de las imágenes: el nombre del dueño del personaje.
+    pub marca: bool,
+    pub dueno: String,
 }
 
 impl Default for Ficha {
@@ -344,7 +364,11 @@ impl Default for Ficha {
             mini: None,
             stickers: vec![],
             arbol: vec![],
+            arbol_color: None,
+            arbol_patron: t(),
             sucesos: vec![],
+            marca: false,
+            dueno: t(),
         }
     }
 }
@@ -389,7 +413,7 @@ impl Ficha {
         f.stats.truncate(crate::MAX_STATS);
         f.limite = f.limite.clamp(1, 5 * crate::MAX_STATS as u32);
         f.tam_texto = f.tam_texto.clamp(14, 34);
-        f.colores.iter_mut().flatten().for_each(|c| *c &= 0xff_ffff);
+        f.colores.iter_mut().chain([&mut f.arbol_color]).flatten().for_each(|c| *c &= 0xff_ffff);
         f.banner_encuadre = f.banner_encuadre.clamp(0.0, 100.0);
         f.banner_sombra = f.banner_sombra.clamp(0.0, 100.0);
         f.banner_relleno = f.banner_relleno.min(RELLENO_MOSAICO);
@@ -407,6 +431,12 @@ impl Ficha {
         Ok(f)
     }
 
+    /// Lo que se escribe en la esquina de las imágenes, si se pidió.
+    pub fn marca_de_agua(&self) -> Option<String> {
+        let t: String = self.dueno.trim().chars().take(40).collect();
+        (self.marca && !t.is_empty()).then_some(t)
+    }
+
     /// Posición vertical de la imagen del banner.
     pub fn banner_alto(&self) -> f32 {
         self.banner_y.unwrap_or(self.banner_encuadre)
@@ -417,14 +447,15 @@ impl Ficha {
         self.arbol.iter().map(|g| g.id + 1).max().unwrap_or(1)
     }
 
-    /// Quita al gato de esa fila; quienes lo tenían de padre o de madre lo pierden.
+    /// Quita al gato de esa fila; quienes lo tenían de padre lo pierden.
     pub fn quitar_familiar(&mut self, fila: usize) -> Option<Quitado> {
         if fila >= self.arbol.len() {
             return None;
         }
         let gato = self.arbol.remove(fila);
         let id = Some(gato.id);
-        let hijos = self.arbol.iter().filter(|g| g.padre == id || g.madre == id).map(|g| g.id).collect();
+        let hijo = |g: &Familiar| g.padres().iter().position(|p| *p == id).map(|n| (g.id, n, g.adoptivos[n]));
+        let hijos = self.arbol.iter().filter_map(hijo).collect();
         self.sanear_arbol();
         Some(Quitado { gato, fila, hijos })
     }
@@ -435,30 +466,52 @@ impl Ficha {
         if self.arbol.len() >= MAX_FAMILIARES {
             return None;
         }
-        let (id, macho, fila) = (q.gato.id, q.gato.macho, q.fila.min(self.arbol.len()));
-        for g in self.arbol.iter_mut().filter(|g| q.hijos.contains(&g.id)) {
-            let lugar = if macho { &mut g.padre } else { &mut g.madre };
-            lugar.get_or_insert(id);
+        let (id, fila) = (q.gato.id, q.fila.min(self.arbol.len()));
+        for g in &mut self.arbol {
+            if let Some(&(_, lugar, adoptivo)) = q.hijos.iter().find(|h| h.0 == g.id)
+                && g.padres()[lugar].is_none()
+            {
+                g.poner_padre(lugar, Some(id));
+                g.adoptivos[lugar] = adoptivo;
+            }
         }
         self.arbol.insert(fila, q.gato);
         self.sanear_arbol();
         self.arbol.iter().position(|g| g.id == id)
     }
 
-    /// Deja el árbol coherente: ids únicos, recuadros dentro del lienzo, y cada padre macho y
-    /// cada madre hembra de otro gato que exista. Se llama al abrir y después de cada cambio de
-    /// sexo o borrado.
+    /// Si los dos padres de ese gato son del mismo sexo.
+    pub fn padres_iguales(&self, g: &Familiar) -> bool {
+        let sexo = |p: Option<u32>| self.arbol.iter().find(|o| Some(o.id) == p).map(|o| o.macho);
+        sexo(g.padre).is_some() && sexo(g.padre) == sexo(g.madre)
+    }
+
+    /// De dos padres del mismo sexo, al menos uno es adoptivo: si ninguno lo es, pasa a serlo
+    /// el de ese lugar.
+    pub fn exigir_adoptivo(&mut self, fila: usize, lugar: usize) {
+        if self.arbol.get(fila).is_some_and(|g| g.adoptivos == [false; 2] && self.padres_iguales(g)) {
+            self.arbol[fila].adoptivos[lugar] = true;
+        }
+    }
+
+    /// Deja el árbol coherente: ids únicos, recuadros dentro del lienzo, y cada padre
+    /// otro gato que exista, sin repetirse, y uno adoptivo si son del mismo sexo. Se llama al abrir y después de cada cambio.
     pub fn sanear_arbol(&mut self) {
         self.arbol.truncate(MAX_FAMILIARES);
         let mut vistos = std::collections::HashSet::new();
         self.arbol.retain(|g| vistos.insert(g.id));
-        let sexos: std::collections::HashMap<u32, bool> = self.arbol.iter().map(|g| (g.id, g.macho)).collect();
         for g in &mut self.arbol {
             (g.x, g.y) = dentro(g.x, g.y);
             let id = g.id;
-            let vale = |p: Option<u32>, macho: bool| p.filter(|p| *p != id && sexos.get(p) == Some(&macho));
-            g.padre = vale(g.padre, true);
-            g.madre = vale(g.madre, false);
+            let vale = |p: &u32| *p != id && vistos.contains(p);
+            g.padre = g.padre.filter(vale);
+            g.madre = g.madre.filter(vale).filter(|p| g.padre != Some(*p));
+            for (n, p) in g.padres().iter().enumerate() {
+                g.adoptivos[n] &= p.is_some();
+            }
+        }
+        for fila in 0..self.arbol.len() {
+            self.exigir_adoptivo(fila, 1);
         }
     }
 }
@@ -471,10 +524,10 @@ mod pruebas {
     fn quitar_y_devolver_deja_el_arbol_igual() {
         let gato = |id, macho, padre, madre| Familiar { id, macho, padre, madre, ..Default::default() };
         let mut f = Ficha {
-            arbol: vec![gato(1, true, None, None), gato(2, false, None, None), gato(3, true, Some(1), Some(2)), gato(4, false, Some(3), None)],
+            arbol: vec![gato(1, true, None, None), gato(2, false, None, None), gato(3, true, Some(1), Some(2)), Familiar { adoptivos: [true, false], ..gato(4, false, Some(3), Some(1)) }],
             ..Default::default()
         };
-        let foto = |f: &Ficha| f.arbol.iter().map(|g| (g.id, g.padre, g.madre)).collect::<Vec<_>>();
+        let foto = |f: &Ficha| f.arbol.iter().map(|g| (g.id, g.padres(), g.adoptivos)).collect::<Vec<_>>();
         let antes = foto(&f);
         let mut pila = Vec::new();
         for id in [1, 3, 4, 2] {
@@ -549,29 +602,63 @@ mod pruebas {
         f.arbol = vec![
             Familiar { nombre: "Estrella de Fuego".into(), imagen: Some(img), x: 1e9, y: -5.0, ..gato(1, true, None, None) },
             gato(2, false, None, None),
-            // Padre hembra, madre inexistente y padre él mismo: no valen.
-            gato(3, true, Some(2), Some(7)),
+            // Dos padres del mismo sexo valen; uno que no existe, repetido o él mismo, no.
+            gato(3, true, Some(2), Some(77)),
             gato(4, false, Some(1), Some(2)),
             gato(4, true, None, None),
             gato(5, true, Some(5), None),
+            Familiar { adoptivos: [false, true], ..gato(6, true, Some(2), Some(4)) },
+            Familiar { adoptivos: [true, true], ..gato(7, true, None, Some(3)) },
+            Familiar { adoptivos: [true, true], ..gato(8, true, Some(1), Some(1)) },
         ];
         f.sucesos = vec![Suceso { cuando: "Luna 3".into(), titulo: "Aprendiz".into(), texto: "Primera cacería".into() }];
+        (f.arbol_color, f.arbol_patron) = (Some(0x102030), "hojas".into());
+        (f.marca, f.dueno) = (true, " Ñandú 🐾 ".into());
         let g = Ficha::desde_json(&f.a_json().unwrap()).unwrap();
-        assert_eq!(g.arbol.len(), 5, "el id repetido se descarta");
+        assert_eq!((g.arbol_color, g.arbol_patron.as_str()), (Some(0x102030), "hojas"));
+        assert_eq!(g.marca_de_agua().as_deref(), Some("Ñandú 🐾"));
+        assert!(Ficha { marca: false, ..g.clone() }.marca_de_agua().is_none() && Ficha::default().marca_de_agua().is_none());
+        assert_eq!(g.arbol.len(), 8, "el id repetido se descarta");
         assert_eq!(g.arbol[0].nombre, "Estrella de Fuego");
         assert!(g.arbol[0].imagen.is_some());
         // Fuera de los límites vuelve al borde; adentro (aunque sea negativo) se queda donde está.
         assert_eq!((g.arbol[0].x, g.arbol[0].y), (ARBOL_LIMITE, -5.0));
-        assert_eq!((g.arbol[2].padre, g.arbol[2].madre), (None, None));
+        assert_eq!((g.arbol[2].padre, g.arbol[2].madre), (Some(2), None));
+        let suyos = |i: usize| (g.arbol[i].padres(), g.arbol[i].adoptivos);
+        assert_eq!(suyos(5), ([Some(2), Some(4)], [false, true]));
+        assert_eq!(suyos(6), ([None, Some(3)], [false, true]));
+        assert_eq!(suyos(7), ([Some(1), None], [true, false]));
         assert_eq!((g.arbol[3].padre, g.arbol[3].madre), (Some(1), Some(2)));
         assert_eq!(g.arbol[4].padre, None);
-        assert_eq!(g.id_familiar(), 6);
+        assert_eq!(g.id_familiar(), 9);
         assert_eq!(g.sucesos[0].texto, "Primera cacería");
+        // Dos padres del mismo sexo: uno queda adoptivo, el que se pida, o los dos si así estaba.
+        let mut s = g.clone();
+        s.arbol[5].adoptivos = [false; 2];
+        s.exigir_adoptivo(5, 0);
+        assert_eq!(s.arbol[5].adoptivos, [true, false]);
+        s.arbol[5].adoptivos = [true; 2];
+        s.sanear_arbol();
+        assert_eq!(s.arbol[5].adoptivos, [true; 2]);
+        s.arbol[5].adoptivos = [false; 2];
+        s.sanear_arbol();
+        assert_eq!(s.arbol[5].adoptivos, [false, true]);
+        // Al cambiar el sexo de uno de los padres del 4 pasa lo mismo.
+        s.arbol[1].macho = true;
+        s.sanear_arbol();
+        assert_eq!(s.arbol[3].adoptivos, [false, true]);
+        // Un gato de antes, sin adoptivos, conserva a sus padres.
+        let mut v: serde_json::Value = serde_json::from_slice(&f.a_json().unwrap()).unwrap();
+        v["arbol"][3].as_object_mut().unwrap().remove("adoptivos").unwrap();
+        let h = Ficha::desde_json(&serde_json::to_vec(&v).unwrap()).unwrap();
+        assert_eq!((h.arbol[3].padres(), h.arbol[3].adoptivos), ([Some(1), Some(2)], [false; 2]));
         // Un archivo de antes, sin árbol ni sucesos, se sigue abriendo.
         let mut v: serde_json::Value = serde_json::from_slice(&f.a_json().unwrap()).unwrap();
-        v.as_object_mut().unwrap().remove("arbol");
+        for k in ["arbol", "arbol_color", "arbol_patron"] {
+            v.as_object_mut().unwrap().remove(k);
+        }
         v.as_object_mut().unwrap().remove("sucesos");
         let h = Ficha::desde_json(&serde_json::to_vec(&v).unwrap()).unwrap();
-        assert!(h.arbol.is_empty() && h.sucesos.is_empty());
+        assert!(h.arbol.is_empty() && h.sucesos.is_empty() && h.arbol_color.is_none() && h.arbol_patron.is_empty());
     }
 }

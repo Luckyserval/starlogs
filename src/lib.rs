@@ -23,7 +23,7 @@ mod ventana;
 pub use plataforma::android_main;
 
 use almacen::{Ajustes, Almacen, Resumen};
-use dibujo::Capas;
+use dibujo::{Capas, patron::TODOS as PATRONES};
 use plataforma::Pedido;
 use modelo::{COLORES, Familiar, Ficha, FuentePropia, Imagen, PAPEL, Stat, Sticker, Suceso};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -51,6 +51,8 @@ const PAG_STATS: i32 = 2;
 const DISCORD_USUARIO: &str = "luckyserval";
 const DISCORD_SERVIDOR: &str = "https://discord.gg/p47XUvuVHE";
 const PAG_ARBOL: i32 = 8;
+/// Índice de la rueda de color para el fondo del árbol: va después de los colores de la ficha.
+const COLOR_ARBOL: usize = COLORES.len();
 const PAG_ESTILO: i32 = 10;
 const EMOJIS: &[&str] = &[
     "🐾", "🐱", "🐈", "🦋", "🍃", "🌿", "🍂", "🌲", "☘️", "🍀", "🌻", "🌸", "🍄", "🌙", "🌕", "⭐", "✨", "☀️", "⚡", "🔥",
@@ -107,11 +109,13 @@ struct Estado {
     camara: Option<([f32; 4], f32)>,
     /// Lo que tiene dibujado la imagen del árbol; `None` si hay que volver a dibujarla.
     arbol_hecho: Option<([f32; 4], f32)>,
+    patrones: Rc<VecModel<BannerFila>>,
+    /// Con qué se dibujaron las muestras de los patrones: papel, colores del clan y patrón elegido.
+    patrones_de: Option<([u32; 3], String)>,
     /// Id del gato que se arrastra: el árbol se dibuja sin él y su recuadro va suelto encima.
     arrastre: Option<u32>,
-    /// Id de cada opción de las listas de padre y de madre del gato elegido.
-    padres: Vec<Option<u32>>,
-    madres: Vec<Option<u32>>,
+    /// Id de cada opción de las dos listas de padres del gato elegido.
+    padres: [Vec<Option<u32>>; 2],
     /// Gatos quitados del árbol, para devolverlos con Ctrl+Z (el último, al final).
     quitados: Vec<modelo::Quitado>,
     /// Ids de los personajes, del último que se tocó al más viejo.
@@ -274,6 +278,8 @@ impl Ctx {
         f.fuente_titulos = d.get_fuente_titulos().into();
         f.fuente_texto = d.get_fuente_texto().into();
         f.tam_texto = d.get_tam_texto().clamp(14, 34) as u32;
+        f.marca = d.get_marca();
+        f.dueno = d.get_dueno().into();
     }
 
     /// Pasa el modelo completo a la interfaz (al abrir o crear).
@@ -309,6 +315,8 @@ impl Ctx {
             d.set_fuente_titulos((&f.fuente_titulos).into());
             d.set_fuente_texto((&f.fuente_texto).into());
             d.set_tam_texto(f.tam_texto as i32);
+            d.set_marca(f.marca);
+            d.set_dueno((&f.dueno).into());
             d.set_tiene_retrato(f.retrato.is_some());
         }
         self.mostrar_retrato();
@@ -377,11 +385,21 @@ impl Ctx {
         }
     }
 
-    /// Recuadros del árbol (rehechos de cero) y el gato elegido.
+    /// Recuadros del árbol y el gato elegido.
     fn mostrar_familia(&self, elegido: i32) {
         let e = self.e.borrow();
         let filas: Vec<_> = e.ficha.arbol.iter().map(|g| fila_familiar(g, &e.ficha.tema)).collect();
-        e.familia.set_vec(filas);
+        // Fila por fila: vaciar la lista achica la página un instante y la hace saltar.
+        for (n, fila) in filas.iter().enumerate() {
+            if n < e.familia.row_count() {
+                e.familia.set_row_data(n, fila.clone());
+            } else {
+                e.familia.push(fila.clone());
+            }
+        }
+        while e.familia.row_count() > filas.len() {
+            e.familia.remove(e.familia.row_count() - 1);
+        }
         drop(e);
         self.mostrar_encuadre();
         self.mostrar_familiar(elegido);
@@ -404,22 +422,28 @@ impl Ctx {
             d.set_familiar(-1);
             return;
         };
-        // Cada lista empieza con «Ninguno» y sigue con los gatos del sexo que corresponde.
-        let lista = |macho: bool| -> (Vec<Option<u32>>, Vec<SharedString>) {
-            let otros = e.ficha.arbol.iter().filter(|o| o.id != g.id && o.macho == macho);
+        // Cada lista empieza con «Ninguno» y sigue con los gatos que no están ya en la otra.
+        let suyos = g.padres();
+        let listas = [0, 1].map(|lugar| -> (Vec<Option<u32>>, Vec<SharedString>) {
+            let otros = e.ficha.arbol.iter().filter(|o| o.id != g.id && (suyos[lugar] == Some(o.id) || !suyos.contains(&Some(o.id))));
             std::iter::once((None, tr!("Ninguno").into()))
                 .chain(otros.map(|o| (Some(o.id), nombre_o_nada(&o.nombre).into())))
                 .unzip()
+        });
+        let nombre = |lugar: usize| {
+            let (ids, nombres) = &listas[lugar];
+            nombres[ids.iter().position(|o| *o == suyos[lugar]).unwrap_or(0)].clone()
         };
-        let ((padres, n_padres), (madres, n_madres)) = (lista(true), lista(false));
-        let nombre = |ids: &[Option<u32>], nombres: &[SharedString], id: Option<u32>| {
-            nombres[ids.iter().position(|o| *o == id).unwrap_or(0)].clone()
-        };
-        d.set_padre_nombre(nombre(&padres, &n_padres, g.padre));
-        d.set_madre_nombre(nombre(&madres, &n_madres, g.madre));
-        d.set_padres(ModelRc::new(VecModel::from(n_padres)));
-        d.set_madres(ModelRc::new(VecModel::from(n_madres)));
-        (e.padres, e.madres) = (padres, madres);
+        d.set_padre_1(nombre(0));
+        d.set_padre_2(nombre(1));
+        d.set_con_padre_1(suyos[0].is_some());
+        d.set_con_padre_2(suyos[1].is_some());
+        d.set_padres_iguales(e.ficha.padres_iguales(&g));
+        d.set_adoptivo_1(g.adoptivos[0]);
+        d.set_adoptivo_2(g.adoptivos[1]);
+        let nombres: Vec<ModelRc<SharedString>> = listas.iter().map(|l| ModelRc::new(VecModel::from(l.1.clone()))).collect();
+        d.set_padres(ModelRc::new(VecModel::from(nombres)));
+        e.padres = listas.map(|l| l.0);
         drop(e);
         d.set_familiar_nombre((&g.nombre).into());
         d.set_familiar_macho(g.macho);
@@ -430,6 +454,7 @@ impl Ctx {
     /// Dibuja lo que ve la cámara del árbol (con un margen, para poder moverla sin redibujar
     /// a cada paso), salvo que la imagen que ya hay alcance.
     fn dibujar_arbol(&self) {
+        self.mostrar_patrones();
         let hecho = {
             let mut e = self.e.borrow_mut();
             let Estado { ficha, fuentes, camara, arbol_hecho, arrastre, .. } = &mut *e;
@@ -578,7 +603,10 @@ impl Ctx {
         self.mostrar_colores();
         let app = self.app();
         let d = app.global::<Datos>();
-        let c = dibujo::paleta(&self.e.borrow().ficha)[self.color_elegido()];
+        let c = match self.color_elegido() {
+            COLOR_ARBOL => dibujo::arbol::papel(&self.e.borrow().ficha),
+            i => dibujo::paleta(&self.e.borrow().ficha)[i],
+        };
         let [h, s, v] = tema::a_hsv(c);
         d.set_color_tono(h);
         d.set_color_saturacion(s);
@@ -587,12 +615,17 @@ impl Ctx {
     }
 
     fn color_elegido(&self) -> usize {
-        (self.app().global::<Datos>().get_color_elegido().max(0) as usize).min(COLORES.len() - 1)
+        (self.app().global::<Datos>().get_color_elegido().max(0) as usize).min(COLOR_ARBOL)
     }
 
     /// Aplica un color a la ficha. Mientras se arrastra, la vista se actualiza cada poco.
     fn pintar(self: &C, valor: Option<u32>) {
         let i = self.color_elegido();
+        if i == COLOR_ARBOL {
+            self.e.borrow_mut().ficha.arbol_color = valor;
+            self.marcar();
+            return self.pedir_arbol();
+        }
         self.e.borrow_mut().ficha.colores[i] = valor;
         self.mostrar_colores();
         self.marcar();
@@ -610,6 +643,32 @@ impl Ctx {
         let espera = libre.saturating_sub(self.fin.get().elapsed());
         let c = self.clone();
         self.dibujar.start(TimerMode::SingleShot, espera, move || c.redibujar());
+    }
+
+    /// Muestras de los patrones del árbol; sólo se rehacen si cambió algo de lo que muestran.
+    fn mostrar_patrones(&self) {
+        let mut e = self.e.borrow_mut();
+        let f = &e.ficha;
+        let [medio, _, acento, ..] = dibujo::paleta(f);
+        let de = ([dibujo::arbol::papel(f), medio, acento], f.arbol_patron.clone());
+        if e.patrones_de.as_ref() == Some(&de) {
+            return;
+        }
+        let filas = PATRONES.map(|(id, nombre)| BannerFila {
+            nombre: tr!(nombre).into(),
+            vista: dibujo::arbol::muestra(f, id).map(|p| a_slint(&p)).unwrap_or_default(),
+            elegido: f.arbol_patron == id,
+            del_clan: false,
+        });
+        let (m, propio) = (e.patrones.clone(), f.arbol_color.is_some());
+        e.patrones_de = Some(de);
+        drop(e);
+        self.app().global::<Datos>().set_arbol_color_propio(propio);
+        if m.row_count() == filas.len() {
+            filas.into_iter().enumerate().for_each(|(i, f)| m.set_row_data(i, f));
+        } else {
+            m.set_vec(filas.to_vec());
+        }
     }
 
     fn mostrar_banners(&self) {
@@ -1260,7 +1319,20 @@ fn conectar(c: &C) {
         }
     });
 
-    al!(d, c, on_ver_estilo, move || c.mostrar_banners());
+    al!(d, c, on_ver_estilo, move || {
+        // La rueda pudo quedar en el fondo del árbol.
+        if c.color_elegido() == COLOR_ARBOL {
+            c.app().global::<Datos>().set_color_elegido(0);
+            c.mostrar_color();
+        }
+        c.mostrar_banners();
+    });
+    al!(d, c, on_elegir_patron, move |i| {
+        let Some((id, _)) = PATRONES.get(i as usize) else { return };
+        c.e.borrow_mut().ficha.arbol_patron = (*id).into();
+        c.marcar();
+        c.pedir_arbol();
+    });
     al!(d, c, on_elegir_banner, move |i| {
         match tema::TEMAS.get(i as usize) {
             Some(t) => {
@@ -1676,7 +1748,6 @@ fn conectar(c: &C) {
             }
             _ => false,
         };
-        // Quien lo tenía de padre o de madre lo pierde si ya no corresponde.
         if cambio {
             c.cambio_arbol(i);
         }
@@ -1703,20 +1774,24 @@ fn conectar(c: &C) {
         }
         c.cambio_arbol(i);
     });
-    al!(d, c, on_elegir_padre, move |n| {
+    al!(d, c, on_elegir_padre, move |lugar, n| {
         let i = c.app().global::<Datos>().get_familiar();
-        let id = c.e.borrow().padres.get(n.max(0) as usize).copied().flatten();
+        let lugar = lugar.clamp(0, 1) as usize;
+        let id = c.e.borrow().padres[lugar].get(n.max(0) as usize).copied().flatten();
         if let Some(g) = c.e.borrow_mut().ficha.arbol.get_mut(i.max(0) as usize).filter(|_| i >= 0) {
-            g.padre = id;
+            g.poner_padre(lugar, id);
         }
+        c.e.borrow_mut().ficha.exigir_adoptivo(i.max(0) as usize, lugar);
         c.cambio_arbol(i);
     });
-    al!(d, c, on_elegir_madre, move |n| {
+    al!(d, c, on_padre_adoptivo, move |lugar, si| {
         let i = c.app().global::<Datos>().get_familiar();
-        let id = c.e.borrow().madres.get(n.max(0) as usize).copied().flatten();
+        let lugar = lugar.clamp(0, 1) as usize;
         if let Some(g) = c.e.borrow_mut().ficha.arbol.get_mut(i.max(0) as usize).filter(|_| i >= 0) {
-            g.madre = id;
+            g.adoptivos[lugar] = si;
         }
+        // Si era el único y hace falta uno, la marca pasa al otro.
+        c.e.borrow_mut().ficha.exigir_adoptivo(i.max(0) as usize, 1 - lugar);
         c.cambio_arbol(i);
     });
     al!(d, c, on_borrar_familiar, move || {
@@ -2266,6 +2341,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     let sucesos = Rc::new(VecModel::default());
     let colores = Rc::new(VecModel::default());
     let banners = Rc::new(VecModel::default());
+    let patrones = Rc::new(VecModel::default());
     let personajes = Rc::new(VecModel::from(guardados.iter().map(|r| fila_personaje(r, &id)).collect::<Vec<_>>()));
     let mis_stickers = almacen.stickers();
     let miniaturas = Rc::new(VecModel::from(
@@ -2296,6 +2372,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     d.set_stats(stats.clone().into());
     d.set_colores(colores.clone().into());
     d.set_banners(banners.clone().into());
+    d.set_patrones(patrones.clone().into());
     d.set_rueda(dibujo::rueda(400).map(|p| a_slint(&p)).unwrap_or_default());
     d.set_partes_historia(partes.clone().into());
     d.set_familia(familia.clone().into());
@@ -2340,9 +2417,10 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
             sucesos,
             camara: None,
             arbol_hecho: None,
+            patrones,
+            patrones_de: None,
             arrastre: None,
-            padres: vec![],
-            madres: vec![],
+            padres: Default::default(),
             quitados: vec![],
             recientes: guardados.iter().map(|r| r.id.clone()).collect(),
             pagina,

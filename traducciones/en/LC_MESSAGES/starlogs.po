@@ -261,9 +261,6 @@ msgstr "Bring to front"
 msgid "Borrar"
 msgstr "Delete"
 
-msgid "Banner {}"
-msgstr "Banner {}"
-
 msgid "Brillo"
 msgstr "Brightness"
 
@@ -1060,8 +1057,8 @@ msgstr "“Share link” uploads the open character and copies a link that lasts
 msgid "Espera a que termine el enlace anterior y prueba de nuevo."
 msgstr "Wait for the previous link to finish and try again."
 
-msgid "Agrega gatos desde la pestaña «Árbol genealógico» y arrástralos para armar la familia."
-msgstr "Add cats from the “Family tree” tab and drag them to build the family."
+msgid "Agrega gatos y arrástralos para armar la familia."
+msgstr "Add cats and drag them to build the family."
 
 msgid "Árbol genealógico"
 msgstr "Family tree"
@@ -1075,11 +1072,11 @@ msgstr "From my characters…"
 msgid "Descargar imagen"
 msgstr "Download image"
 
-msgid "Cada gato es un recuadro con su imagen, su nombre y su sexo. Elige a su padre y a su madre para unirlos. Toca el árbol para moverlos a pantalla completa."
-msgstr "Each cat is a box with its picture, name and sex. Choose its father and mother to connect them. Tap the tree to move them in full screen."
+msgid "Cada gato es un recuadro con su imagen, su nombre y su sexo. Elige a sus padres para unirlos: la línea punteada es la de los adoptivos. Toca el árbol para moverlos a pantalla completa."
+msgstr "Each cat is a box with its picture, name and sex. Choose its parents to connect them: the dashed line is for adoptive ones. Tap the tree to move them in full screen."
 
-msgid "Cada gato es un recuadro con su imagen, su nombre y su sexo. Arrástralos en el lienzo de la derecha y elige a su padre y a su madre para unirlos. Arrastra el fondo para mover la vista y usa la rueda del mouse para acercarte."
-msgstr "Each cat is a box with its picture, name and sex. Drag them on the canvas on the right and choose their father and mother to connect them. Drag the background to move the view and use the mouse wheel to zoom in."
+msgid "Cada gato es un recuadro con su imagen, su nombre y su sexo. Arrástralos en el lienzo de la derecha y elige a sus padres para unirlos: la línea punteada es la de los adoptivos. Arrastra el fondo para mover la vista y usa la rueda del mouse para acercarte."
+msgstr "Each cat is a box with its picture, name and sex. Drag them on the canvas on the right and choose their parents to connect them: the dashed line is for adoptive ones. Drag the background to move the view and use the mouse wheel to zoom in."
 
 msgid "Mover recuadros…"
 msgstr "Move boxes…"
@@ -1099,11 +1096,14 @@ msgstr "Firestar"
 msgid "Sexo"
 msgstr "Sex"
 
-msgid "Padre"
-msgstr "Father"
+msgid "Padres"
+msgstr "Parents"
 
-msgid "Madre"
-msgstr "Mother"
+msgid "Adoptivo"
+msgstr "Adoptive"
+
+msgid "Si los dos son del mismo sexo, al menos uno es adoptivo."
+msgstr "If both are the same sex, at least one is adoptive."
 
 msgid "Imagen"
 msgstr "Picture"
@@ -1520,3 +1520,63 @@ msgstr "The hint in the empty tree is easy to read."
 
 msgid "En Windows ya no aparece a veces una línea blanca al pie de la ventana."
 msgstr "On Windows, a white line no longer shows up now and then at the bottom of the window."
+
+msgid "El fondo del árbol genealógico se decora: elige su color y un patrón de estrellas, hojas, ramas, flores, lunas, plumas o copos de nieve."
+msgstr "Decorate the family tree's background: pick its color and a pattern of stars, leaves, branches, flowers, moons, feathers or snowflakes."
+
+msgid "En el celular, agrega gatos al árbol y ponles nombre desde la misma pantalla donde los mueves."
+msgstr "On your phone, add cats to the tree and name them from the same screen where you move them."
+
+msgid "Huellas"
+msgstr "Paw prints"
+
+msgid "Estrellas"
+msgstr "Stars"
+
+msgid "Hojas"
+msgstr "Leaves"
+
+msgid "Ramas"
+msgstr "Branches"
+
+msgid "Flores"
+msgstr "Flowers"
+
+msgid "Lunas"
+msgstr "Moons"
+
+msgid "Plumas"
+msgstr "Feathers"
+
+msgid "Copos de nieve"
+msgstr "Snowflakes"
+
+msgid "Liso"
+msgstr "Plain"
+
+msgid "Fondo…"
+msgstr "Background…"
+
+msgid "Patrón"
+msgstr "Pattern"
+
+msgid "Los padres de un gato del árbol pueden ser dos machos, dos hembras o uno de cada uno, y se puede marcar cuál es adoptivo."
+msgstr "The parents of a cat in the tree can be two toms, two she-cats or one of each, and you can mark which one is adoptive."
+
+msgid "Marca de agua opcional: pon el nombre del dueño del gato en una esquina de las imágenes. Se activa en Estilo."
+msgstr "Optional watermark: put the name of the cat's owner in a corner of the pictures. Turn it on in Style."
+
+msgid "Marca de agua con el nombre del dueño"
+msgstr "Watermark with the owner's name"
+
+msgid "Tu nombre o tu usuario"
+msgstr "Your name or username"
+
+msgid "El nombre sale chico en la esquina de abajo de la ficha y del árbol, al guardar, copiar o compartir la imagen."
+msgstr "The name appears small in the bottom corner of the sheet and the tree when you save, copy or share the picture."
+
+msgid "Color del fondo"
+msgstr "Background color"
+
+msgid "Color de la ficha"
+msgstr "Sheet's color"

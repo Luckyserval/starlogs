@@ -3,6 +3,7 @@
 
 pub mod arbol;
 mod escena;
+pub mod patron;
 
 pub use escena::NOMBRES as ESCENAS;
 
@@ -59,8 +60,13 @@ struct Colores {
 
 /// Colores del clan con los elegidos a mano encima. Los textos se ajustan para que se lean.
 fn colores(f: &Ficha) -> Colores {
+    colores_en(f, f.colores[crate::modelo::PAPEL])
+}
+
+/// Lo mismo sobre otro papel (`None`: el del clan).
+fn colores_en(f: &Ficha, papel: Option<u32>) -> Colores {
     let mut t = *tema::buscar(&f.tema);
-    let [medio, oscuro, acento, luna, papel, tinta] = f.colores;
+    let [medio, oscuro, acento, luna, _, tinta] = f.colores;
     t.medio = medio.unwrap_or(t.medio);
     t.oscuro = oscuro.unwrap_or(t.oscuro);
     t.acento = acento.unwrap_or(t.acento);
@@ -560,7 +566,17 @@ pub fn frente(pm: &mut PixmapMut, esc: f32, f: &Ficha, d: &Disposicion, fu: &mut
     let pie = fu.ajustar("Starlogs", 0, 14.0, 10.0, 800.0);
     let x = (ANCHO - pie.lineas[0].ancho) / 2.0;
     fu.dibujar(pm, esc, &pie, x, d.alto - 43.0, rgb(c.suave));
+    marca_de_agua(pm, esc, f, fu, (ANCHO, d.alto), c.suave);
     fu.aliviar();
+}
+
+/// El nombre del dueño, chico y en la esquina de abajo a la derecha, si se pidió.
+/// `(x, y)`: la esquina del papel.
+fn marca_de_agua(pm: &mut PixmapMut, esc: f32, f: &Ficha, fu: &mut Fuentes, (x, y): (f32, f32), tinta: u32) {
+    let Some(t) = f.marca_de_agua() else { return };
+    let par = fu.ajustar(&t, 0, 15.0, 8.0, 230.0);
+    let ancho = par.lineas.first().map_or(0.0, |l| l.ancho);
+    fu.dibujar(pm, esc, &par, x - 40.0 - ancho, y - 26.0 - par.alto(), rgb(tinta));
 }
 
 fn retrato(pm: &mut PixmapMut, esc: f32, f: &Ficha, [x, y, w, h]: [f32; 4], t: &Tema) {
