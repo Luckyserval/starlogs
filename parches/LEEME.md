@@ -36,6 +36,16 @@ en esa dirección. Al llegar al tope sigue la de fuera.
 Segundo arreglo: la gota del cursor se esconde cuando el cursor queda fuera de lo que se ve, en vez
 de flotar sobre el resto de la app.
 
+## softbuffer
+
+Copia de `softbuffer` 0.4.8 (licencia MIT o Apache 2.0: ver `LICENSE-MIT` y `LICENSE-APACHE`). El
+cambio está en `src/backends/win32.rs`, marcado con "Starlogs".
+
+Problema: en Windows, en algunas aperturas quedaba una línea blanca al pie de la ventana, que no se
+iba ni al cambiarla de tamaño. El original pide el DC de la ventana una sola vez, al crearla.
+
+Arreglo: se pide uno nuevo cada vez que se copia el dibujo a la ventana.
+
 ## Al actualizar Slint
 
 Hay que volver a copiar la versión nueva y repetir los cambios, o quitar

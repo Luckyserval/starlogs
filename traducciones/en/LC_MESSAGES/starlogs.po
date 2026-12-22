@@ -1508,3 +1508,15 @@ msgstr "A new font for titles, easier to read."
 
 msgid "La app también avisa de las versiones nuevas al volver a ella, sin tener que cerrarla."
 msgstr "The app also tells you about new versions when you come back to it, without closing it."
+
+msgid "El acabado Cristal es nuevo: paneles y botones de vidrio sobre un fondo de colores, en claro y en oscuro."
+msgstr "The Glass finish is new: glass panels and buttons over a colorful background, in light and dark."
+
+msgid "El acabado Mate tiene colores más sobrios y agradables a la vista."
+msgstr "The Matte finish has softer colors that are easier on the eyes."
+
+msgid "En el árbol vacío, el texto de ayuda se lee bien."
+msgstr "The hint in the empty tree is easy to read."
+
+msgid "En Windows ya no aparece a veces una línea blanca al pie de la ventana."
+msgstr "On Windows, a white line no longer shows up now and then at the bottom of the window."

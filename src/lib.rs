@@ -460,6 +460,7 @@ impl Ctx {
         match hecho {
             Some((pm, [x, y, w, h])) => {
                 d.set_arbol_vista(a_slint(&pm));
+                d.set_arbol_texto(color(dibujo::arbol::texto(&self.e.borrow().ficha)));
                 (d.set_arbol_x(x), d.set_arbol_y(y), d.set_arbol_w(w), d.set_arbol_h(h));
             }
             None => d.set_arbol_vista(Default::default()),
@@ -2280,12 +2281,9 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     t.set_modo_claro(ajustes.claro);
     t.set_elegido(ventana::indice(ventana::TEMAS, &ajustes.tema) as i32);
     t.set_acabado(ventana::indice(ventana::ACABADOS, &ajustes.acabado) as i32);
-    let emblemas = ventana::TEMAS.iter().map(|(id, _)| match *id {
-        "starlogs" => Imagen::desde_bytes(include_bytes!("../assets/emblema-starlogs.png")).map(|i| a_slint(&i.pix)).unwrap_or_default(),
-        id => dibujo::emblema(id, 160).map(|p| a_slint(&p)).unwrap_or_default(),
-    });
-    t.set_emblemas(ModelRc::new(VecModel::from(emblemas.collect::<Vec<_>>())));
+    t.set_emblema(Imagen::desde_bytes(include_bytes!("../assets/emblema-starlogs.png")).map(|i| a_slint(&i.pix)).unwrap_or_default());
     t.set_iconos(ModelRc::new(VecModel::from(dibujo::iconos(40).iter().map(a_slint).collect::<Vec<_>>())));
+    ventana::conectar(&app);
     ventana::aplicar(&app, &ajustes);
 
     let d = app.global::<Datos>();

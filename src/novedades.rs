@@ -6,6 +6,15 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.8.2",
+        &[
+            "El acabado Cristal es nuevo: paneles y botones de vidrio sobre un fondo de colores, en claro y en oscuro.",
+            "El acabado Mate tiene colores más sobrios y agradables a la vista.",
+            "En el árbol vacío, el texto de ayuda se lee bien.",
+            "En Windows ya no aparece a veces una línea blanca al pie de la ventana.",
+        ],
+    ),
+    (
         "0.8.1",
         &["La app también avisa de las versiones nuevas al volver a ella, sin tener que cerrarla."],
     ),

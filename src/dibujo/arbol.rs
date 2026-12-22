@@ -66,6 +66,12 @@ pub fn tinta(f: &Ficha) -> u32 {
     mezcla(c.t.medio, 0x000000, if c.noche { 0.0 } else { 0.35 })
 }
 
+/// Texto sobre el papel del árbol vacío.
+pub fn texto(f: &Ficha) -> u32 {
+    let c = colores(f);
+    crate::tema::legible(c.suave, c.papel, 4.5)
+}
+
 /// Las líneas del árbol, cada una con los gatos que toca, y los corazones de las parejas.
 struct Uniones {
     lineas: Vec<(Vec<u32>, Vec<(f32, f32)>)>,
@@ -336,6 +342,16 @@ mod pruebas {
             Familiar { imagen: Imagen::desde_rgba(3, 5, vec![200; 60]).ok(), ..gato(4, false, 1000.0, 600.0, None, Some(2)) },
         ];
         f
+    }
+
+    #[test]
+    fn el_texto_del_arbol_vacio_se_lee() {
+        for t in crate::tema::TEMAS {
+            for papel_oscuro in [false, true] {
+                let f = Ficha { tema: t.id.into(), papel_oscuro, ..Default::default() };
+                assert!(crate::tema::contraste(texto(&f), colores(&f).papel) >= 4.5, "{} {papel_oscuro}", t.id);
+            }
+        }
     }
 
     #[test]

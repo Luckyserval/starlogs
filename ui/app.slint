@@ -246,6 +246,7 @@ export global Datos {
     in property <float> caja-borde: 12;
     in property <string> arbol-trazos;
     in property <color> arbol-tinta;
+    in property <color> arbol-texto;
     callback soltar-familiar();
     callback agregar-familiar();
     callback agregar-personaje(string);
@@ -300,13 +301,16 @@ export global Datos {
 export global Tono {
     in property <bool> claro;
     in property <color> fondo;
-    in property <color> panel;
-    in property <color> lateral;
+    in property <color> panel-a;
+    in property <color> panel-b;
+    in property <color> lateral-a;
     in property <color> visor;
     in property <color> campo;
-    in property <color> tarjeta;
+    in property <color> tarjeta-a;
+    in property <color> tarjeta-b;
     in property <color> hover;
-    in property <color> elegida;
+    in property <color> elegida-a;
+    in property <color> elegida-b;
     in property <color> borde;
     in property <color> texto;
     in property <color> suave;
@@ -319,6 +323,22 @@ export global Tono {
     // Degradado del fondo de la ventana: igual a `fondo` salvo en el acabado cristal.
     in property <color> brillo-a;
     in property <color> brillo-b;
+    // Acabado cristal: superficies de vidrio sobre un fondo de manchas de color difuminadas.
+    in property <bool> vidrio;
+    in property <image> paisaje;
+    in property <color> reflejo;
+    in property <color> sombra;
+    in property <color> principal-a;
+    in property <color> principal-b;
+    out property <brush> panel: vidrio ? @linear-gradient(170deg, panel-a 0%, panel-b 100%) : panel-a;
+    out property <brush> lateral: vidrio ? @linear-gradient(170deg, panel-a 0%, panel-b 100%) : lateral-a;
+    out property <brush> tarjeta: vidrio ? @linear-gradient(170deg, tarjeta-a 0%, tarjeta-b 100%) : tarjeta-a;
+    out property <brush> elegida: vidrio ? @linear-gradient(180deg, elegida-a 0%, elegida-b 100%) : elegida-a;
+    out property <brush> principal: vidrio ? @linear-gradient(180deg, principal-a 0%, principal-b 100%) : acento;
+    // Esquinas: `r` en los demás acabados, `v` en el de vidrio.
+    public pure function redondo(r: length, v: length) -> length { return root.vidrio ? v : r; }
+    // La ventana cambió de tamaño: hay que volver a pintar el fondo.
+    callback pintar-paisaje();
     // Almendra sin sus uniones «st» y «ct», para que se lea mejor.
     out property <string> titulo: "Starlogs";
     // La del nombre «Starlogs», que es parte del logo.
@@ -327,30 +347,78 @@ export global Tono {
     in-out property <bool> modo-claro;
     in-out property <int> elegido;
     in property <[string]> temas;
-    in property <[image]> emblemas;
+    // El de la app: no cambia con el tema.
+    in property <image> emblema;
     in-out property <int> acabado;
     in property <[string]> acabados;
     in property <[image]> iconos;
     callback cambio();
 }
 
+/// Línea de luz en el borde de arriba de un vidrio.
+component Reflejo inherits Rectangle {
+    Rectangle {
+        x: 14px;
+        y: 1px;
+        width: parent.width - 28px;
+        height: 1px;
+        background: @linear-gradient(90deg, transparent 0%, Tono.reflejo 25%, Tono.reflejo 60%, transparent 100%);
+    }
+}
+
+/// El fondo del acabado cristal, a todo el tamaño de la ventana.
+component Paisaje inherits Rectangle {
+    Image {
+        width: 100%;
+        height: 100%;
+        source: Tono.paisaje;
+        image-fit: fill;
+    }
+}
+
+/// Barra de lado a lado; en el acabado cristal flota como una cápsula de vidrio.
+component Franja inherits Rectangle {
+    in property <length> alto;
+    in property <brush> fondo;
+    property <length> margen: Tono.vidrio ? 8px : 0px;
+    height: root.alto + root.margen;
+    Rectangle {
+        x: root.margen;
+        y: root.margen;
+        width: root.width - 2 * root.margen;
+        height: root.alto;
+        border-radius: Tono.vidrio ? min(self.height / 2, 26px) : 0px;
+        border-width: Tono.vidrio ? 1px : 0px;
+        border-color: Tono.borde;
+        background: root.fondo;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: Tono.sombra;
+        clip: Tono.vidrio;
+        if Tono.vidrio: Reflejo { }
+        @children
+    }
+}
+
 component Boton inherits Rectangle {
     in property <string> text;
     in property <bool> principal;
+    // Va sobre un dibujo y no sobre el fondo de la ventana: el vidrio no se vería.
+    in property <bool> solido;
     in property <bool> activo: true;
     callback clicked;
     height: 34px;
     min-width: 34px;
     horizontal-stretch: 0;
-    border-radius: 6px;
+    border-radius: Tono.redondo(6px, self.height / 2);
     border-width: 1px;
     opacity: activo ? 1 : 0.4;
     accessible-role: button;
     accessible-label: text;
     accessible-action-default => { if (root.activo) { root.clicked(); } }
-    border-color: t.has-hover || f.has-focus || principal ? Tono.acento : Tono.borde;
-    background: principal ? (t.pressed ? Tono.acento.darker(20%) : t.has-hover ? Tono.acento.brighter(12%) : Tono.acento)
-        : (t.pressed ? Tono.campo : t.has-hover ? Tono.hover : Tono.tarjeta);
+    border-color: principal && Tono.vidrio && !f.has-focus ? Tono.reflejo : t.has-hover || f.has-focus || principal ? Tono.acento : Tono.borde;
+    background: principal ? (t.pressed ? Tono.acento.darker(20%) : t.has-hover ? Tono.acento.brighter(12%) : Tono.principal)
+        : solido && Tono.vidrio ? Tono.opaco : (t.pressed ? Tono.campo : t.has-hover ? Tono.hover : Tono.tarjeta);
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -405,7 +473,7 @@ component Campo inherits Rectangle {
     in property <string> pista;
     callback editado();
     height: 36px;
-    border-radius: 6px;
+    border-radius: Tono.redondo(6px, 12px);
     border-width: 1px;
     border-color: i.has-focus ? Tono.acento : Tono.borde;
     background: Tono.campo;
@@ -445,7 +513,7 @@ component Area inherits Rectangle {
     callback editado();
     // Tamaño fijo: si el texto no cabe, se desliza dentro del recuadro y sigue al cursor.
     height: minimo;
-    border-radius: 6px;
+    border-radius: Tono.redondo(6px, 14px);
     border-width: 1px;
     border-color: i.has-focus ? Tono.acento : Tono.borde;
     background: Tono.campo;
@@ -521,7 +589,7 @@ component Lista inherits Rectangle {
         y: 1px;
         width: 33px;
         height: parent.height - 2px;
-        border-radius: 6px;
+        border-radius: Tono.redondo(6px, 11px);
         background: ta.has-hover ? Tono.hover : Tono.campo;
         // Dibujada: el carácter ▾ no está en todas las fuentes (en Android no).
         Path { width: 10px; height: 6px; commands: "M 0 0 L 10 0 L 5 6 Z"; fill: Tono.acento; stroke-width: 0; }
@@ -539,7 +607,7 @@ component Lista inherits Rectangle {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Tono.opaco;
-            border-radius: 6px;
+            border-radius: Tono.redondo(6px, 12px);
             border-width: 1px;
             border-color: Tono.acento;
             ScrollView {
@@ -588,7 +656,7 @@ component Desplegable inherits Rectangle {
     in property <int> actual;
     callback elegido(int);
     height: 36px;
-    border-radius: 6px;
+    border-radius: Tono.redondo(6px, 12px);
     border-width: 1px;
     border-color: ta.has-hover ? Tono.acento : Tono.borde;
     background: Tono.campo;
@@ -614,7 +682,7 @@ component Desplegable inherits Rectangle {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Tono.opaco;
-            border-radius: 6px;
+            border-radius: Tono.redondo(6px, 12px);
             border-width: 1px;
             border-color: Tono.acento;
             VerticalLayout {
@@ -726,12 +794,14 @@ component Pestana inherits Rectangle {
     in property <bool> elegida;
     callback clicked;
     height: 42px;
-    border-radius: 6px;
+    border-radius: Tono.redondo(6px, self.height / 2);
+    border-width: root.elegida && Tono.vidrio ? 1px : 0px;
+    border-color: Tono.borde;
     background: elegida ? Tono.elegida : tp.has-hover ? Tono.hover : transparent;
     accessible-role: tab;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
-    if root.elegida: Rectangle { x: 0; width: 3px; height: root.height - 16px; border-radius: 1.5px; background: Tono.acento; }
+    if root.elegida && !Tono.vidrio: Rectangle { x: 0; width: 3px; height: root.height - 16px; border-radius: 1.5px; background: Tono.acento; }
     Image { x: 14px; width: 18px; height: 18px; source: root.icono; colorize: root.elegida ? Tono.rotulo : Tono.suave; }
     Text { x: 42px; height: parent.height; text: root.text; color: root.elegida ? Tono.texto : Tono.suave; font-size: 13px; vertical-alignment: center; }
     tp := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -795,7 +865,9 @@ component Recortador inherits Rectangle {
 
     preferred-height: 220px;
     min-height: 160px;
-    border-radius: 6px;
+    border-radius: Tono.redondo(6px, 18px);
+    border-width: Tono.vidrio ? 1px : 0px;
+    border-color: Tono.borde;
     background: Tono.tarjeta;
     clip: true;
     Image { x: ox; y: oy; width: dw; height: dh; source: root.vista; image-fit: fill; }
@@ -915,7 +987,9 @@ component PagStats inherits VerticalLayout {
     property <int> destino: clamp(round(arrastrada + dy / paso), 0, Datos.stats.length - 1);
     Seccion { text: @tr("4 · Estadísticas"); }
     Rectangle {
-        border-radius: 6px;
+        border-radius: Tono.redondo(6px, 18px);
+        border-width: Tono.vidrio ? 1px : 0px;
+        border-color: Tono.borde;
         background: Tono.tarjeta;
         HorizontalLayout {
             padding: 10px;
@@ -954,7 +1028,7 @@ component PagStats inherits VerticalLayout {
                 spacing: 8px;
                 if Datos.editar-stats: Rectangle {
                     width: 34px;
-                    border-radius: 6px;
+                    border-radius: Tono.redondo(6px, 12px);
                     border-width: 1px;
                     border-color: root.arrastrada == n || asa.has-hover ? Tono.acento : Tono.borde;
                     background: root.arrastrada == n ? Tono.elegida : Tono.tarjeta;
@@ -1057,7 +1131,7 @@ component PagPersonajes inherits VerticalLayout {
     Ayuda { text: @tr("«Compartir enlace» sube el personaje abierto y copia un enlace que dura 3 días. «Abrir enlace copiado» importa el que te pasaron, si tocarlo no abre la app."); }
     for p in Datos.personajes: Rectangle {
         height: 60px;
-        border-radius: 8px;
+        border-radius: Tono.redondo(8px, 18px);
         border-width: p.actual ? 1.5px : 1px;
         border-color: p.actual ? Tono.acento : Tono.borde;
         background: tf.has-hover ? Tono.hover : Tono.tarjeta;
@@ -1135,7 +1209,9 @@ component PagConfiguracion inherits VerticalLayout {
     Seccion { text: @tr("Contacto"); }
     Ayuda { text: @tr("Para dudas o para conversar, escríbeme por Discord o entra al servidor."); }
     Rectangle {
-        border-radius: 6px;
+        border-radius: Tono.redondo(6px, 18px);
+        border-width: Tono.vidrio ? 1px : 0px;
+        border-color: Tono.borde;
         background: Tono.tarjeta;
         HorizontalLayout {
             padding: 10px;
@@ -1189,7 +1265,9 @@ component PagHistoria inherits VerticalLayout {
     Ayuda { text: @tr("No sale en la imagen ni en el PDF. Se divide sola en mensajes de hasta 2000 caracteres para pegarlos en orden en un hilo de Discord."); }
     for p[n] in Datos.partes-historia: Rectangle {
         height: 46px;
-        border-radius: 6px;
+        border-radius: Tono.redondo(6px, 18px);
+        border-width: Tono.vidrio ? 1px : 0px;
+        border-color: Tono.borde;
         background: Tono.tarjeta;
         HorizontalLayout {
             padding: 6px;
@@ -1279,7 +1357,9 @@ component PagImagenes inherits VerticalLayout {
             : @tr("«Abrir emojis» abre el panel de emojis de Windows: el que elijas se agrega como sticker. En los textos también puedes abrirlo con Win + punto.");
     }
     if Datos.elegido >= 0: Rectangle {
-        border-radius: 6px;
+        border-radius: Tono.redondo(6px, 18px);
+        border-width: Tono.vidrio ? 1px : 0px;
+        border-color: Tono.borde;
         background: Tono.tarjeta;
         VerticalLayout {
             padding: 12px;
@@ -1449,7 +1529,7 @@ component Lienzo inherits Rectangle {
     if Datos.familia.length == 0: Text {
         width: parent.width - 60px;
         text: @tr("Agrega gatos desde la pestaña «Árbol genealógico» y arrástralos para armar la familia.");
-        color: Tono.suave;
+        color: Datos.arbol-texto;
         font-size: 14px;
         wrap: word-wrap;
         horizontal-alignment: center;
@@ -1461,9 +1541,9 @@ component Lienzo inherits Rectangle {
         width: self.preferred-width;
         height: self.preferred-height;
         spacing: 6px;
-        Boton { text: "−"; min-width: 38px; activo: root.zoom > 0.11; clicked => { root.acercar(root.zoom / 1.25, root.width / 2, root.height / 2); } }
-        Boton { text: "+"; min-width: 38px; activo: root.zoom < 5.99; clicked => { root.acercar(root.zoom * 1.25, root.width / 2, root.height / 2); } }
-        Boton { text: @tr("Encuadrar"); clicked => { root.encuadrar(); } }
+        Boton { text: "−"; solido: true; min-width: 38px; activo: root.zoom > 0.11; clicked => { root.acercar(root.zoom / 1.25, root.width / 2, root.height / 2); } }
+        Boton { text: "+"; solido: true; min-width: 38px; activo: root.zoom < 5.99; clicked => { root.acercar(root.zoom * 1.25, root.width / 2, root.height / 2); } }
+        Boton { text: @tr("Encuadrar"); solido: true; clicked => { root.encuadrar(); } }
     }
 }
 
@@ -1539,7 +1619,7 @@ component PagArbol inherits VerticalLayout {
     if Datos.movil: Boton { text: @tr("Mover recuadros…"); principal: true; clicked => { Datos.acomodando = true; } }
     for g[n] in Datos.familia: Rectangle {
         height: 48px;
-        border-radius: 8px;
+        border-radius: Tono.redondo(8px, 18px);
         border-width: Datos.familiar == n ? 1.5px : 1px;
         border-color: Datos.familiar == n ? Tono.acento : Tono.borde;
         background: Datos.familiar == n ? Tono.elegida : tf.has-hover ? Tono.hover : Tono.tarjeta;
@@ -1565,7 +1645,9 @@ component PagArbol inherits VerticalLayout {
         }
     }
     if Datos.familiar >= 0: Rectangle {
-        border-radius: 6px;
+        border-radius: Tono.redondo(6px, 18px);
+        border-width: Tono.vidrio ? 1px : 0px;
+        border-color: Tono.borde;
         background: Tono.tarjeta;
         VerticalLayout {
             padding: 12px;
@@ -1649,7 +1731,9 @@ component PagLinea inherits VerticalLayout {
                 if !ultimo: Rectangle { x: 15px; width: 3px; background: Tono.acento; }
             }
             Rectangle {
-                border-radius: 6px;
+                border-radius: Tono.redondo(6px, 18px);
+                border-width: Tono.vidrio ? 1px : 0px;
+                border-color: Tono.borde;
                 background: Tono.tarjeta;
                 VerticalLayout {
                     padding: 12px;
@@ -1727,7 +1811,9 @@ component GrillaBanners inherits Rectangle {
 }
 
 component SelectorColor inherits Rectangle {
-    border-radius: 6px;
+    border-radius: Tono.redondo(6px, 18px);
+    border-width: Tono.vidrio ? 1px : 0px;
+    border-color: Tono.borde;
     background: Tono.tarjeta;
     VerticalLayout {
         padding: 12px;
@@ -1942,9 +2028,9 @@ component Dialogo inherits Rectangle {
         width: min(root.ancho, root.width - 24px);
         height: min(root.alto, root.libre - (root.abajo > 0px ? 16px : 48px));
         y: root.arriba + (root.libre - self.height) / 2;
-        border-radius: 10px;
+        border-radius: Tono.redondo(10px, 22px);
         border-width: 1px;
-        border-color: Tono.acento;
+        border-color: Tono.vidrio ? Tono.borde : Tono.acento;
         background: Tono.opaco;
         @children
     }
@@ -1974,10 +2060,14 @@ component PagInicio inherits Rectangle {
             if root.resumen: Text { text: @tr("¡Hola de nuevo!"); color: Tono.rotulo; font-family: Tono.titulo; font-size: 31px; }
             if root.resumen && Datos.continua: Rectangle {
                 height: root.ancha ? 220px : 170px;
-                border-radius: 12px;
+                border-radius: Tono.redondo(12px, 18px);
                 border-width: 1px;
-                border-color: Tono.acento;
+                border-color: Tono.vidrio ? Tono.borde : Tono.acento;
                 background: Tono.tarjeta;
+                drop-shadow-blur: 14px;
+                drop-shadow-offset-y: 4px;
+                drop-shadow-color: Tono.sombra;
+                if Tono.vidrio: Reflejo { }
                 HorizontalLayout {
                     padding: 12px;
                     spacing: 16px;
@@ -2024,7 +2114,7 @@ component PagInicio inherits Rectangle {
                         y: floor(n / grilla.columnas) * 74px;
                         width: grilla.w;
                         height: 64px;
-                        border-radius: 8px;
+                        border-radius: Tono.redondo(8px, 18px);
                         border-width: 1px;
                         border-color: tr.has-hover ? Tono.acento : Tono.borde;
                         background: tr.has-hover ? Tono.hover : Tono.tarjeta;
@@ -2056,8 +2146,14 @@ component PagInicio inherits Rectangle {
                 spacing: 8px;
                 Seccion { text: @tr("Crear un personaje"); }
                 Rectangle {
-                    border-radius: 10px;
+                    border-radius: Tono.redondo(10px, 18px);
+                    border-width: Tono.vidrio ? 1px : 0px;
+                    border-color: Tono.borde;
                     background: Tono.tarjeta;
+                    drop-shadow-blur: 14px;
+                    drop-shadow-offset-y: 4px;
+                    drop-shadow-color: Tono.sombra;
+                    if Tono.vidrio: Reflejo { }
                     VerticalLayout {
                         padding: 14px;
                         spacing: 10px;
@@ -2122,6 +2218,7 @@ component Asistente inherits Rectangle {
         fs.focus();
     }
     background: Datos.movil ? Tono.fondo : #000000b0;
+    if Datos.movil && Tono.vidrio: Paisaje { }
     TouchArea { }
     fs := FocusScope {
         init => { self.focus(); }
@@ -2137,7 +2234,7 @@ component Asistente inherits Rectangle {
             width: Datos.movil ? parent.width - 2 * root.lados : min(660px, parent.width - 48px);
             height: Datos.movil ? parent.height - root.arriba - root.abajo : min(640px, parent.height - 48px);
             y: Datos.movil ? root.arriba : (parent.height - self.height) / 2;
-            border-radius: Datos.movil ? 0px : 12px;
+            border-radius: Datos.movil ? 0px : Tono.redondo(12px, 24px);
             border-width: Datos.movil ? 0px : 1px;
             border-color: Tono.acento;
             background: Datos.movil ? transparent : Tono.opaco;
@@ -2187,7 +2284,7 @@ component Asistente inherits Rectangle {
                                     y: floor(n / 2) * 42px;
                                     width: clanes.w;
                                     height: 36px;
-                                    border-radius: 6px;
+                                    border-radius: Tono.redondo(6px, 12px);
                                     border-width: 1px;
                                     border-color: Datos.afiliacion == t || tc.has-hover ? Tono.acento : Tono.borde;
                                     background: Datos.afiliacion == t ? Tono.elegida : tc.has-hover ? Tono.hover : Tono.tarjeta;
@@ -2363,14 +2460,16 @@ component PestanaMovil inherits Rectangle {
     in property <bool> elegida;
     callback clicked;
     width: max(84px, rotulo.preferred-width + 16px);
-    border-radius: 6px;
+    border-radius: Tono.redondo(6px, 22px);
+    border-width: root.elegida && Tono.vidrio ? 1px : 0px;
+    border-color: Tono.borde;
     background: elegida ? Tono.elegida : transparent;
     accessible-role: tab;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
     Image { y: 8px; width: 22px; height: 22px; source: root.icono; colorize: root.elegida ? Tono.rotulo : Tono.suave; }
     rotulo := Text { y: 33px; width: parent.width - 4px; text: root.text; color: root.elegida ? Tono.texto : Tono.suave; font-size: 11px; horizontal-alignment: center; overflow: elide; }
-    if root.elegida: Rectangle { y: parent.height - 3px; x: 14px; width: parent.width - 28px; height: 3px; border-radius: 1.5px; background: Tono.acento; }
+    if root.elegida && !Tono.vidrio: Rectangle { y: parent.height - 3px; x: 14px; width: parent.width - 28px; height: 3px; border-radius: 1.5px; background: Tono.acento; }
     TouchArea { clicked => { root.clicked(); } }
 }
 
@@ -2445,10 +2544,13 @@ export component App inherits Window {
     function esquema() { Palette.color-scheme = Tono.claro ? ColorScheme.light : ColorScheme.dark; }
     property <bool> claro: Tono.claro;
     changed claro => { self.esquema(); }
-    init => { self.esquema(); }
+    init => { self.esquema(); Tono.pintar-paisaje(); }
+    changed width => { Tono.pintar-paisaje(); }
+    changed height => { Tono.pintar-paisaje(); }
 
     // Fondo de la ventana; en el acabado cristal es un degradado que se ve a través de los paneles.
     Rectangle { background: @linear-gradient(135deg, Tono.brillo-a 0%, Tono.fondo 55%, Tono.brillo-b 100%); }
+    if Tono.vidrio: Paisaje { }
     teclas := FocusScope {
         key-pressed(e) => {
             if (e.modifiers.control && !e.modifiers.alt) {
@@ -2488,9 +2590,9 @@ export component App inherits Window {
             padding-bottom: root.safe-area-insets.bottom + root.teclado;
 
             // ───── Escritorio: pestañas a la izquierda, formulario y ficha lado a lado ─────
-            if !Datos.movil: Rectangle {
-                height: 56px;
-                background: Tono.panel;
+            if !Datos.movil: Franja {
+                alto: 56px;
+                fondo: Tono.panel;
                 HorizontalLayout {
                     padding: 11px;
                     spacing: 7px;
@@ -2513,23 +2615,36 @@ export component App inherits Window {
             }
             if !Datos.movil: HorizontalLayout {
                 vertical-stretch: 1;
-                lat := Rectangle {
-                    width: 196px;
-                    background: Tono.lateral;
-                    // Emblema del tema en marca de agua.
-                    if parent.height > 660px: Image { property <length> lado: min(110px, parent.height - 600px); y: parent.height - self.lado - 8px; width: self.lado; height: self.lado; source: Tono.emblemas[Tono.elegido]; opacity: 0.35; TouchArea { clicked => { Datos.tocar-logo(); } } }
-                    VerticalLayout {
-                        x: 0;
-                        y: 0;
-                        width: 100%;
-                        padding: 8px;
-                        spacing: 2px;
-                        alignment: start;
-                        // Con la ventana baja se achican, para que se vean todas.
-                        property <length> alto: clamp((lat.height - 40px) / 13, 30px, 42px);
-                        Pestana { height: parent.alto; icono: Tono.iconos[12]; text: @tr("Inicio"); elegida: root.pagina == 12; clicked => { root.pagina = 12; } }
-                        for t[n] in Datos.paginas:
-                            Pestana { height: parent.alto; icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
+                Rectangle {
+                    width: Tono.vidrio ? 212px : 196px;
+                    lat := Rectangle {
+                        x: Tono.vidrio ? 8px : 0px;
+                        y: self.x;
+                        width: 196px;
+                        height: parent.height - self.y;
+                        border-radius: Tono.redondo(0px, 24px);
+                        border-width: Tono.vidrio ? 1px : 0px;
+                        border-color: Tono.borde;
+                        background: Tono.lateral;
+                        drop-shadow-blur: 14px;
+                        drop-shadow-offset-y: 4px;
+                        drop-shadow-color: Tono.sombra;
+                        if Tono.vidrio: Reflejo { }
+                        // El logo de la app en marca de agua, siempre el mismo.
+                        if parent.height > 660px: Image { property <length> lado: min(110px, parent.height - 600px); y: parent.height - self.lado - 8px; width: self.lado; height: self.lado; source: Tono.emblema; opacity: 0.35; TouchArea { clicked => { Datos.tocar-logo(); } } }
+                        VerticalLayout {
+                            x: 0;
+                            y: 0;
+                            width: 100%;
+                            padding: 8px;
+                            spacing: 2px;
+                            alignment: start;
+                            // Con la ventana baja se achican, para que se vean todas.
+                            property <length> alto: clamp((lat.height - 40px) / 13, 30px, 42px);
+                            Pestana { height: parent.alto; icono: Tono.iconos[12]; text: @tr("Inicio"); elegida: root.pagina == 12; clicked => { root.pagina = 12; } }
+                            for t[n] in Datos.paginas:
+                                Pestana { height: parent.alto; icono: Tono.iconos[n]; text: t; elegida: root.pagina == n; clicked => { root.pagina = n; } }
+                        }
                     }
                 }
                 if root.pagina == 12: PagInicio { horizontal-stretch: 1; ir(n) => { root.pagina = n; } }
@@ -2571,9 +2686,9 @@ export component App inherits Window {
             }
 
             // ───── Celular: pestañas arriba, y el formulario o la ficha a pantalla completa ─────
-            if Datos.movil: Rectangle {
-                height: 52px;
-                background: Tono.panel;
+            if Datos.movil: Franja {
+                alto: 52px;
+                fondo: Tono.panel;
                 HorizontalLayout {
                     padding: 8px;
                     padding-left: 10px;
@@ -2584,9 +2699,9 @@ export component App inherits Window {
                     Boton { text: @tr("Menú"); clicked => { root.ver-menu = true; } }
                 }
             }
-            if Datos.movil && !root.ver-ficha: Rectangle {
-                height: 56px;
-                background: Tono.lateral;
+            if Datos.movil && !root.ver-ficha: Franja {
+                alto: 56px;
+                fondo: Tono.lateral;
                 Flickable {
                     content-width: tira.preferred-width;
                     tira := HorizontalLayout {
@@ -2633,9 +2748,9 @@ export component App inherits Window {
                 BarraLateral { x: parent.width - self.width; y: 6px; height: parent.height - 12px; contenido: formam.content-height; a-la-vista: formam.visible-height; posicion <=> formam.content-y; }
             }
             if Datos.movil && root.ver-ficha: Visor { vertical-stretch: 1; margen: 8px; tocado => { teclas.focus(); } }
-            if Datos.movil && root.teclado == 0 && (root.pagina != 12 || root.ver-ficha): Rectangle {
-                height: 52px;
-                background: Tono.panel;
+            if Datos.movil && root.teclado == 0 && (root.pagina != 12 || root.ver-ficha): Franja {
+                alto: 52px;
+                fondo: Tono.panel;
                 HorizontalLayout {
                     padding: 8px;
                     spacing: 8px;
@@ -2644,9 +2759,9 @@ export component App inherits Window {
                 }
             }
 
-            if Datos.version-nueva != "": Rectangle {
-                height: 40px;
-                background: Tono.elegida;
+            if Datos.version-nueva != "": Franja {
+                alto: Tono.vidrio ? 46px : 40px;
+                fondo: Tono.elegida;
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 8px;
@@ -2659,7 +2774,7 @@ export component App inherits Window {
             }
             Rectangle {
                 height: Datos.movil ? 30px : 26px;
-                background: Tono.panel;
+                background: Tono.vidrio ? transparent : Tono.panel;
                 Text { x: 12px; width: parent.width - 24px; height: parent.height; text: Datos.aviso; color: Datos.aviso-error ? Tono.error : Tono.suave; font-size: 12px; vertical-alignment: center; overflow: elide; }
             }
         }
@@ -2752,7 +2867,7 @@ export component App inherits Window {
             y: root.safe-area-insets.top + 48px;
             width: min(260px, parent.width - 16px);
             height: menu.preferred-height;
-            border-radius: 10px;
+            border-radius: Tono.redondo(10px, 20px);
             border-width: 1px;
             border-color: Tono.borde;
             background: Tono.opaco;
