@@ -32,7 +32,7 @@ use std::{
     cell::{Cell, RefCell},
     path::PathBuf,
     rc::Rc,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 use texto::Fuentes;
@@ -1306,18 +1306,23 @@ impl Ctx {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Busqueda {
-    AlAbrir,
-    AlVolver,
-    AMano,
-}
-
-/// Cuándo se consultó por última vez, en segundos. Con la hora del sistema: el reloj de
-/// `Instant` se detiene mientras el celular duerme.
+// Horas en segundos y del sistema: el reloj de `Instant` se detiene mientras el celular duerme.
+/// Cuándo se consultó por última vez.
 static CONSULTADO: AtomicU64 = AtomicU64::new(0);
-/// GitHub admite 60 consultas por hora y por conexión.
-const ESPERA_CONSULTA: u64 = 30 * 60;
+/// Hay una consulta en marcha.
+static CONSULTANDO: AtomicBool = AtomicBool::new(false);
+/// Consultas seguidas sin respuesta.
+static FALLOS: AtomicU32 = AtomicU32::new(0);
+/// Cuándo se abrió la app o se volvió a ella después de un rato.
+static ENTRADA: AtomicU64 = AtomicU64::new(0);
+/// Desde cuándo está en segundo plano; 0 si está a la vista.
+static FUERA: AtomicU64 = AtomicU64::new(0);
+/// Entre consulta y consulta. GitHub admite 60 por hora y por conexión.
+const ESPERA_CONSULTA: u64 = 5 * 60;
+/// Sin respuesta se reintenta pronto, cada vez más espaciado: 20 s, 40 s, 80 s…
+const ESPERA_FALLO: u64 = 20;
+/// Lo que dura una «entrada»: recién ahí se interrumpe con la pregunta; después, sólo el aviso.
+const RECIEN: u64 = 2 * 60;
 
 /// Miniatura de una imagen de «Mis stickers».
 fn mini_sticker(ruta: &std::path::Path) -> slint::Image {
@@ -1330,20 +1335,26 @@ fn ahora() -> u64 {
 }
 
 /// ¿Ya pasó el tiempo de espera? Si el reloj se atrasó, también se consulta.
-fn toca_consultar(ultima: u64, ahora: u64) -> bool {
-    ahora < ultima || ahora - ultima >= ESPERA_CONSULTA
+fn toca_consultar(ultima: u64, ahora: u64, fallos: u32) -> bool {
+    let espera = if fallos == 0 { ESPERA_CONSULTA } else { (ESPERA_FALLO << (fallos - 1).min(8)).min(ESPERA_CONSULTA) };
+    ahora < ultima || ahora - ultima >= espera
+}
+
+fn recien_entrada() -> bool {
+    ahora().saturating_sub(ENTRADA.load(Ordering::Relaxed)) <= RECIEN
 }
 
 thread_local! {
     /// La última versión que se avisó: «Más tarde» vale hasta que salga otra o se reabra la app.
     static AVISADA: RefCell<String> = const { RefCell::new(String::new()) };
+    /// La última versión por la que se preguntó si se instala.
+    static PREGUNTADA: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// Consulta la última versión en segundo plano. Al abrir (`a_mano` falso) sólo avisa si hay
-/// una nueva; con el botón también dice si ya está al día o si no se pudo consultar.
-/// Al volver a la app sólo muestra el aviso de abajo, sin interrumpir, y una vez por versión.
-fn buscar_version(app: &App, cuando: Busqueda) {
-    let a_mano = cuando == Busqueda::AMano;
+/// Consulta la última versión en segundo plano. Con el botón (`a_mano`) también dice si ya está
+/// al día o si no se pudo consultar. Sola, avisa una vez por versión: recién abierta o al volver
+/// a la app pregunta si se instala; si no, sólo muestra el aviso de abajo, sin interrumpir.
+fn buscar_version(app: &App, a_mano: bool) {
     if PRUEBA {
         let d = app.global::<Datos>();
         d.set_aviso_error(false);
@@ -1355,30 +1366,30 @@ fn buscar_version(app: &App, cuando: Busqueda) {
         d.set_aviso_error(false);
         d.set_aviso(tr!("Buscando actualizaciones…").into());
     }
-    // Se anota antes de consultar: al abrirse, Android también avisa que se volvió a la app.
-    CONSULTADO.store(ahora(), Ordering::Relaxed);
+    CONSULTANDO.store(true, Ordering::Relaxed);
     std::thread::spawn(move || {
         let ultima = actualizar::ultima().map(|v| v.numero);
-        // Sin respuesta no cuenta: se vuelve a intentar la próxima vez.
-        if ultima.is_none() {
-            CONSULTADO.store(0, Ordering::Relaxed);
+        CONSULTADO.store(ahora(), Ordering::Relaxed);
+        if ultima.is_some() {
+            FALLOS.store(0, Ordering::Relaxed);
+        } else {
+            FALLOS.fetch_add(1, Ordering::Relaxed);
         }
+        CONSULTANDO.store(false, Ordering::Relaxed);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(app) = w.upgrade() else { return };
             let d = app.global::<Datos>();
             match ultima {
                 Some(v) if actualizar::es_mas_nueva(&v, actualizar::ACTUAL) => {
                     let repetida = AVISADA.replace(v.clone()) == v;
-                    if cuando == Busqueda::AlVolver && (repetida || d.get_actualizando()) {
-                        return;
-                    }
-                    d.set_version_nueva(v.into());
                     if a_mano {
                         d.set_aviso("".into());
+                    } else if d.get_actualizando() || (repetida && d.get_version_nueva().is_empty()) {
+                        return; // ya se está bajando, o se eligió «Más tarde»
                     }
-                    // Al abrir, se pregunta si se quiere bajar e instalar (también queda el aviso
-                    // de arriba, para hacerlo más tarde).
-                    if cuando == Busqueda::AlAbrir && !d.get_actualizando() {
+                    d.set_version_nueva(v.as_str().into());
+                    // También queda el aviso de abajo, para hacerlo más tarde.
+                    if !a_mano && recien_entrada() && PREGUNTADA.with_borrow(|p| *p != v) {
                         d.invoke_ofrecer_version();
                     }
                 }
@@ -2254,7 +2265,8 @@ fn conectar(c: &C) {
         let app = c.app();
         let d = app.global::<Datos>();
         // Si hay otra pregunta abierta, no se la pisa: queda el aviso de arriba.
-        if d.get_ver_confirmar() {
+        // Durante la bienvenida espera: se pregunta después de elegir el idioma.
+        if d.get_ver_confirmar() || d.get_elegir_idioma() {
             return;
         }
         let texto = tr!(
@@ -2262,6 +2274,7 @@ fn conectar(c: &C) {
             d.get_version_nueva(),
             actualizar::ACTUAL
         );
+        PREGUNTADA.set(d.get_version_nueva().into());
         c.pedir_confirmacion(Pendiente::Actualizar, &tr!("Versión nueva"), &texto);
     });
     al!(d, c, on_actualizar, move || {
@@ -2310,7 +2323,7 @@ fn conectar(c: &C) {
             }
         }
     });
-    al!(d, c, on_buscar_version, move || buscar_version(&c.app(), Busqueda::AMano));
+    al!(d, c, on_buscar_version, move || buscar_version(&c.app(), true));
     al!(d, c, on_reporte_adjuntar, move || c.adjuntar_captura());
     al!(d, c, on_reporte_quitar, move |i| {
         let c = c.clone();
@@ -2347,6 +2360,7 @@ fn conectar(c: &C) {
         {
             let mut e = c.e.borrow_mut();
             e.ajustes.idioma = codigo.to_string();
+            e.ajustes.elegir_idioma = false;
             e.almacen.guardar_ajustes(&e.ajustes);
         }
         let app = c.app();
@@ -2356,6 +2370,19 @@ fn conectar(c: &C) {
         c.mostrar_tema();
         c.mostrar_banners();
         c.redibujar();
+        let d = app.global::<Datos>();
+        if d.get_elegir_idioma() {
+            d.set_elegir_idioma(false);
+            // La ficha en blanco nació en castellano: se rehace con los textos del idioma elegido.
+            let vacia = !c.esta_guardado() && !c.e.borrow().sucia;
+            if vacia {
+                c.abrir(almacen::nuevo_id(), Ficha::default(), false);
+            }
+            c.mostrar_inicio();
+            if !d.get_version_nueva().is_empty() {
+                d.invoke_ofrecer_version();
+            }
+        }
     });
     al!(d, c, on_exportar_png, move || c.exportar("png", exportar::png));
     al!(d, c, on_exportar_pdf, move || c.exportar("pdf", exportar::pdf));
@@ -2552,6 +2579,8 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     {
         let c = c.clone();
         plataforma::al_pausar(move || {
+            // Android avisa varias veces al salir: vale la primera.
+            let _ = FUERA.compare_exchange(0, ahora(), Ordering::Relaxed, Ordering::Relaxed);
             c.leer();
             c.guardar();
         });
@@ -2564,21 +2593,40 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     app.set_pagina(if sucia { PAG_IDENTIDAD } else { PAG_INICIO });
     d.set_version(actualizar::ACTUAL.into());
     d.set_buscar_versiones(c.e.borrow().ajustes.buscar_versiones);
-    if c.e.borrow().ajustes.buscar_versiones && !PRUEBA {
-        buscar_version(&app, Busqueda::AlAbrir);
-    }
-    {
+    // Busca versiones nuevas al abrir, al volver a la app y, mientras se usa, cada tanto.
+    ENTRADA.store(ahora(), Ordering::Relaxed);
+    let buscar = {
         let c = c.clone();
-        plataforma::al_volver(move || {
+        Rc::new(move || {
             let activa = c.e.try_borrow().is_ok_and(|e| e.ajustes.buscar_versiones) && !PRUEBA;
-            if activa && toca_consultar(CONSULTADO.load(Ordering::Relaxed), ahora()) {
-                buscar_version(&c.app(), Busqueda::AlVolver);
+            let libre = FUERA.load(Ordering::Relaxed) == 0 && !CONSULTANDO.load(Ordering::Relaxed);
+            if activa && libre && toca_consultar(CONSULTADO.load(Ordering::Relaxed), ahora(), FALLOS.load(Ordering::Relaxed)) {
+                buscar_version(&c.app(), false);
             }
-        });
+        })
+    };
+    buscar();
+    let reloj_version = Timer::default();
+    {
+        let buscar = buscar.clone();
+        reloj_version.start(TimerMode::Repeated, Duration::from_secs(ESPERA_FALLO), move || buscar());
     }
+    plataforma::al_volver(move || {
+        let desde = FUERA.swap(0, Ordering::Relaxed);
+        if desde != 0 && ahora().saturating_sub(desde) >= RECIEN {
+            ENTRADA.store(ahora(), Ordering::Relaxed);
+            CONSULTADO.store(0, Ordering::Relaxed); // tras un rato afuera se consulta ya
+        }
+        buscar();
+    });
     {
         // Una vez por versión. A quien recién instala la app no hay nada que contarle.
         let mut e = c.e.borrow_mut();
+        // La primera vez se elige el idioma; si se cierra sin elegir, se vuelve a preguntar.
+        if !ya_usaba && e.ajustes.novedades.is_empty() {
+            e.ajustes.elegir_idioma = true;
+        }
+        d.set_elegir_idioma(e.ajustes.elegir_idioma);
         if e.ajustes.novedades != actualizar::ACTUAL {
             let nuevas = novedades::desde(&e.ajustes.novedades);
             if ya_usaba && !nuevas.is_empty() {
@@ -2607,9 +2655,13 @@ mod pruebas_busqueda {
 
     #[test]
     fn espera_entre_consultas() {
-        assert!(toca_consultar(0, 1_800_000_000)); // nunca se consultó
-        assert!(!toca_consultar(1000, 1000 + ESPERA_CONSULTA - 1));
-        assert!(toca_consultar(1000, 1000 + ESPERA_CONSULTA));
-        assert!(toca_consultar(1000, 900)); // el reloj se atrasó
+        assert!(toca_consultar(0, 1_800_000_000, 0)); // nunca se consultó
+        assert!(!toca_consultar(1000, 1000 + ESPERA_CONSULTA - 1, 0));
+        assert!(toca_consultar(1000, 1000 + ESPERA_CONSULTA, 0));
+        assert!(toca_consultar(1000, 900, 0)); // el reloj se atrasó
+        // Sin respuesta, cada vez más espaciado y nunca más que la espera normal.
+        assert!(!toca_consultar(1000, 1019, 1) && toca_consultar(1000, 1020, 1));
+        assert!(!toca_consultar(1000, 1039, 2) && toca_consultar(1000, 1040, 2));
+        assert!(toca_consultar(1000, 1000 + ESPERA_CONSULTA, u32::MAX));
     }
 }

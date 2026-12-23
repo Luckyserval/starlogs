@@ -6,6 +6,13 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.8.5",
+        &[
+            "Al abrir la app por primera vez, una bienvenida en español e inglés te deja elegir el idioma. Después se cambia en Configuración.",
+            "La búsqueda automática de versiones nuevas es más confiable: si no hay señal vuelve a intentarlo, y busca más seguido mientras usas la app o al volver a ella.",
+        ],
+    ),
+    (
         "0.8.4",
         &[
             "Exportar todos: guarda todos tus personajes y stickers en un solo archivo, para recuperarlos si reinstalas la app o cambias de dispositivo.",

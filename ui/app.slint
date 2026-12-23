@@ -136,6 +136,8 @@ export global Datos {
     // Idioma de la app: "es" o "en".
     in-out property <string> idioma: "es";
     callback cambiar-idioma(string);
+    // La primera vez que se abre la app: bienvenida para elegir el idioma.
+    in-out property <bool> elegir-idioma;
     in property <bool> aviso-error;
 
     in-out property <int> elegido: -1;
@@ -3213,6 +3215,43 @@ export component App inherits Window {
                 alignment: end;
                 Boton { text: @tr("Cancelar"); clicked => { Datos.confirmar(false); } }
                 Boton { text: Datos.confirmar-boton; principal: true; clicked => { Datos.confirmar(true); } }
+            }
+        }
+    }
+    // Va en los dos idiomas a la vez, sin traducir: todavía no se sabe cuál entiende quien la lee.
+    if Datos.elegir-idioma: di := Dialogo {
+        arriba: root.safe-area-insets.top;
+        ancho: 460px;
+        alto: self.width < 420px ? 480px : 430px;
+        FocusScope {
+            // No se puede saltar; «Atrás» sale de la app y Tab pasa de un botón al otro.
+            key-pressed(e) => {
+                if (e.text == Key.Back || e.text == Key.Tab || e.text == Key.Backtab) { return reject; }
+                accept
+            }
+            init => { self.focus(); }
+            VerticalLayout {
+                padding: 18px;
+                spacing: 8px;
+                alignment: space-between;
+                // Con el celular acostado no hay lugar para el logo.
+                if di.libre > 440px: HorizontalLayout {
+                    alignment: center;
+                    Image { width: 76px; height: 76px; source: @image-url("../assets/logo.svg"); }
+                }
+                for t in [
+                    { titulo: "¡Te damos la bienvenida a Starlogs!", texto: "Elige el idioma en el que quieres usar la app. Después podrás cambiarlo en Configuración." },
+                    { titulo: "Welcome to Starlogs!", texto: "Choose the language you want to use the app in. You can change it later in Settings." },
+                ]: VerticalLayout {
+                    spacing: 4px;
+                    Text { text: t.titulo; font-family: Tono.marca; font-size: 20px; color: Tono.rotulo; horizontal-alignment: center; wrap: word-wrap; }
+                    Text { text: t.texto; font-size: 14px; color: Tono.texto; horizontal-alignment: center; wrap: word-wrap; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Boton { height: 44px; horizontal-stretch: 1; text: "Español"; principal: true; clicked => { Datos.cambiar-idioma("es"); } }
+                    Boton { height: 44px; horizontal-stretch: 1; text: "English"; principal: true; clicked => { Datos.cambiar-idioma("en"); } }
+                }
             }
         }
     }

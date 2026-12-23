@@ -1622,3 +1622,9 @@ msgstr "Saving all characters…"
 
 msgid "Personajes guardados: {}. Están en {}"
 msgstr "Characters saved: {}. They are in {}"
+
+msgid "Al abrir la app por primera vez, una bienvenida en español e inglés te deja elegir el idioma. Después se cambia en Configuración."
+msgstr "The first time you open the app, a welcome screen in Spanish and English lets you choose the language. You can change it later in Settings."
+
+msgid "La búsqueda automática de versiones nuevas es más confiable: si no hay señal vuelve a intentarlo, y busca más seguido mientras usas la app o al volver a ella."
+msgstr "Automatic checks for new versions are more reliable: they retry when there is no signal, and run more often while you use the app or when you return to it."

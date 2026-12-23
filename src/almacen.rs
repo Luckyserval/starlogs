@@ -29,6 +29,8 @@ pub struct Ajustes {
     pub buscar_versiones: bool,
     /// Idioma de la app: "es" o "en".
     pub idioma: String,
+    /// Recién instalada: falta elegir el idioma en la bienvenida.
+    pub elegir_idioma: bool,
     /// Última versión cuyas novedades se mostraron.
     pub novedades: String,
     /// En Inicio, mostrar los últimos personajes y dónde se quedó cada uno.
@@ -39,7 +41,7 @@ pub struct Ajustes {
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { claro: false, tema: "starlogs".into(), acabado: "mate".into(), ultimo: String::new(), buscar_versiones: true, idioma: "es".into(), novedades: String::new(), inicio_recientes: true, paginas: BTreeMap::new() }
+        Self { claro: false, tema: "starlogs".into(), acabado: "mate".into(), ultimo: String::new(), buscar_versiones: true, idioma: "es".into(), elegir_idioma: false, novedades: String::new(), inicio_recientes: true, paginas: BTreeMap::new() }
     }
 }
 

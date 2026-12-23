@@ -1,3 +1,11 @@
+<div align="center">
+
+**¿Qué idioma prefieres? · Which language do you prefer?**
+
+<a href="README.md"><img src="docs/idioma-es.svg" alt="Español" height="40"></a>&nbsp;&nbsp;<a href="README.en.md"><img src="docs/idioma-en.svg" alt="English" height="40"></a>
+
+</div>
+
 # Starlogs - tu bitácora de rol
 
 La app que te acompaña en el rol de *Warrior Cats*, para Windows y Android. Crea las fichas de tus gatos
@@ -56,7 +64,8 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
 - **Importar sticker** agrega imágenes a la ficha y las recuerda en «Mis stickers».
 - **Estilo** cambia el banner (un paisaje por afiliación o una imagen propia, que puedes recortar y ajustar), las tipografías,
   el papel claro u oscuro y los colores de la ficha con una rueda de color; «Volver todos a los del clan» deshace los cambios.
-- **Configuración** cambia el idioma (español o inglés), el color de la app (Starlogs, Bosque, Océano, Arena,
+- **Español o inglés**: la primera vez que abres la app, una bienvenida te deja elegir el idioma.
+- **Configuración** cambia el idioma, el color de la app (Starlogs, Bosque, Océano, Arena,
   Ciruela, Medianoche o Pizarra), el acabado de la ventana (mate, cristal, neutro o contraste alto), el modo claro u oscuro,
   si la app busca versiones nuevas sola, y tiene un apartado de **Contacto** con mi usuario de Discord y el servidor.
 - **Errores y sugerencias**: desde Configuración puedes contarme qué falló o qué te gustaría, con hasta 3 capturas.

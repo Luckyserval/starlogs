@@ -20,12 +20,8 @@ const SIN_VENTANA: u32 = 0x0800_0000;
 /// En Windows se guarda al cerrar la ventana; no hace falta avisar de nada más.
 pub fn al_pausar(_f: impl Fn() + 'static) {}
 
-/// En la computadora la app puede quedar abierta días: se repite cada tanto.
-pub fn al_volver(f: impl Fn() + 'static) {
-    let t = slint::Timer::default();
-    t.start(slint::TimerMode::Repeated, std::time::Duration::from_secs(31 * 60), f);
-    std::mem::forget(t); // dura lo que dura la app
-}
+/// En Windows no se «vuelve» a la app: la búsqueda periódica alcanza.
+pub fn al_volver(_f: impl Fn() + 'static) {}
 
 /// Abre el panel de emojis de Windows (Win + punto) sobre el campo que tiene el foco.
 pub fn panel_emojis() {
