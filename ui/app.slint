@@ -196,6 +196,9 @@ export global Datos {
     callback confirmar(bool);
     callback importar-ficha();
     callback exportar-ficha();
+    /// Todos los personajes en un archivo; mientras se guarda o se lee, `copia-ocupada`.
+    callback exportar-todos();
+    in property <bool> copia-ocupada;
     callback compartir-enlace();
     callback abrir-enlace();
     callback guardar();
@@ -1139,6 +1142,11 @@ component PagPersonajes inherits VerticalLayout {
         Boton { text: @tr("Exportar personaje…"); clicked => { Datos.exportar-ficha(); } }
     }
     Ayuda { text: @tr("Todo se guarda solo mientras escribes. «Exportar personaje» crea un archivo .warriors para compartir o respaldar, y «Importar personaje» lo abre en cualquier dispositivo."); }
+    HorizontalLayout {
+        alignment: start;
+        Boton { text: @tr("Exportar todos…"); activo: !Datos.copia-ocupada && Datos.personajes.length > 0; clicked => { Datos.exportar-todos(); } }
+    }
+    Ayuda { text: @tr("«Exportar todos» guarda tus personajes y stickers en un solo archivo. Hazlo antes de desinstalar la app o cambiar de dispositivo: al abrirlo con «Importar personaje» vuelven todos."); }
     HorizontalLayout {
         spacing: 8px;
         alignment: start;

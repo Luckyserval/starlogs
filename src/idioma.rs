@@ -90,6 +90,7 @@ mod pruebas {
             include_str!("../ui/app.slint"),
             include_str!("lib.rs"),
             include_str!("actualizar.rs"),
+            include_str!("copia.rs"),
             include_str!("dibujo.rs"),
             include_str!("enlaces.rs"),
             include_str!("exportar.rs"),

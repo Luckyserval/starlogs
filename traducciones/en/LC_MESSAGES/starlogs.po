@@ -1580,3 +1580,45 @@ msgstr "Background color"
 
 msgid "Color de la ficha"
 msgstr "Sheet's color"
+
+msgid "Exportar todos…"
+msgstr "Export all…"
+
+msgid "«Exportar todos» guarda tus personajes y stickers en un solo archivo. Hazlo antes de desinstalar la app o cambiar de dispositivo: al abrirlo con «Importar personaje» vuelven todos."
+msgstr "“Export all” saves your characters and stickers in a single file. Do it before uninstalling the app or switching devices: open it with “Import character” and they all come back."
+
+msgid "Exportar todos: guarda todos tus personajes y stickers en un solo archivo, para recuperarlos si reinstalas la app o cambias de dispositivo."
+msgstr "Export all: save all your characters and stickers in a single file, to get them back if you reinstall the app or switch devices."
+
+msgid "La copia es de una versión más nueva de Starlogs. Actualiza la app y prueba de nuevo."
+msgstr "The backup is from a newer version of Starlogs. Update the app and try again."
+
+msgid "El archivo es demasiado grande."
+msgstr "The file is too large."
+
+msgid "No se pudo leer el archivo."
+msgstr "The file could not be read."
+
+msgid "Leyendo el archivo…"
+msgstr "Reading the file…"
+
+msgid "La copia está dañada o incompleta. Personajes recuperados: {}. No se pudieron leer: {}"
+msgstr "The backup is damaged or incomplete. Characters restored: {}. Could not be read: {}"
+
+msgid "Personajes recuperados: {}. Ya los tenías: {}"
+msgstr "Characters restored: {}. You already had: {}"
+
+msgid "Personajes recuperados: {}"
+msgstr "Characters restored: {}"
+
+msgid "Todavía no tienes personajes guardados."
+msgstr "You have no saved characters yet."
+
+msgid "Starlogs - todos mis personajes"
+msgstr "Starlogs - all my characters"
+
+msgid "Guardando todos los personajes…"
+msgstr "Saving all characters…"
+
+msgid "Personajes guardados: {}. Están en {}"
+msgstr "Characters saved: {}. They are in {}"

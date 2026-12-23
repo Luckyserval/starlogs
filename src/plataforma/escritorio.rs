@@ -89,7 +89,6 @@ pub fn elegir(app: &App, p: Pedido, listo: impl FnOnce(Vec<Archivo>) + 'static) 
     let nombre = match p {
         Pedido::Imagen | Pedido::Imagenes => tr!("Imágenes"),
         Pedido::Fuente => tr!("Tipografías"),
-        Pedido::Ficha => tr!("Personaje"),
     };
     let d = dialogo(app).add_filter(nombre, p.extensiones());
     let rutas = if p == Pedido::Imagenes { d.pick_files().unwrap_or_default() } else { d.pick_file().into_iter().collect() };
@@ -104,6 +103,28 @@ pub fn elegir(app: &App, p: Pedido, listo: impl FnOnce(Vec<Archivo>) + 'static) 
         })
         .collect();
     listo(archivos);
+}
+
+/// Pide un personaje suelto o una copia con todos; `listo` no se llama si el usuario cancela.
+pub fn elegir_ficha(app: &App, listo: impl FnOnce(Result<PathBuf, String>) + 'static) {
+    let d = dialogo(app).add_filter(tr!("Personaje"), &["warriors", crate::copia::EXTENSION, "ficha"]);
+    if let Some(r) = d.pick_file() {
+        listo(Ok(r));
+    }
+}
+
+/// El archivo elegido es del usuario: no hay nada que limpiar.
+pub fn soltar_ficha(_ruta: &Path) {}
+
+/// Dónde guardar la copia de seguridad, o `None` si el usuario cancela.
+pub fn destino_copia(app: &App, nombre: &str) -> Option<Result<PathBuf, String>> {
+    let ext = crate::copia::EXTENSION;
+    dialogo(app).add_filter(ext.to_uppercase(), &[ext]).set_file_name(nombre).save_file().map(Ok)
+}
+
+/// Pone la copia ya terminada en su lugar; hasta aquí no se tocó la que hubiera antes.
+pub fn entregar_copia(hecha: &Path, destino: &Path) -> Result<String, String> {
+    std::fs::rename(hecha, destino).map(|_| destino.display().to_string()).map_err(|e| e.to_string())
 }
 
 /// Pide dónde guardar y guarda lo que da `datos` (se genera recién después de elegir).

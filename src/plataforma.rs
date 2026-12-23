@@ -22,7 +22,6 @@ pub enum Pedido {
     /// Una o varias imágenes para usar como stickers.
     Imagenes,
     Fuente,
-    Ficha,
 }
 
 impl Pedido {
@@ -31,7 +30,6 @@ impl Pedido {
         match self {
             Pedido::Imagen | Pedido::Imagenes => &["png", "jpg", "jpeg", "webp", "gif", "bmp"],
             Pedido::Fuente => &["ttf", "otf"],
-            Pedido::Ficha => &["warriors", "ficha"],
         }
     }
 }

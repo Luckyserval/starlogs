@@ -146,6 +146,15 @@ impl Almacen {
         v.into_iter().map(|(_, r)| r).collect()
     }
 
+    /// El archivo de un personaje tal como está guardado.
+    pub fn leer(&self, id: &str) -> io::Result<Vec<u8>> {
+        fs::read(self.personaje(id)?)
+    }
+
+    pub fn existe(&self, id: &str) -> bool {
+        self.personaje(id).is_ok_and(|r| r.exists())
+    }
+
     pub fn cargar(&self, id: &str) -> Result<Ficha, String> {
         let ruta = self.personaje(id).map_err(|e| e.to_string())?;
         Ficha::desde_json(&fs::read(ruta).map_err(|e| e.to_string())?)

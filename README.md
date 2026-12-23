@@ -37,6 +37,8 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
 
 - **Personajes** guarda a todos tus personajes solo, mientras escribes. «Exportar personaje» crea un archivo `.warriors`
   con todo adentro, incluidas las imágenes, para compartir o respaldar.
+- **Exportar todos** guarda todos los personajes y stickers en un solo archivo `.starlogs`. «Importar personaje» los
+  recupera si reinstalas la app o cambias de dispositivo, sin tocar los que ya tengas.
 - **Compartir enlace** sube el personaje a [Litterbox](https://litterbox.catbox.moe) y copia un enlace que dura 3 días.
   Al tocarlo se abre una página con el nombre y el retrato, y su botón abre la app para importarlo como personaje nuevo.
   Si tocarlo no abre la app, «Abrir enlace copiado» lo importa desde el portapapeles. Lo subido es público mientras dura.

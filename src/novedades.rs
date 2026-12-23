@@ -6,6 +6,12 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.8.4",
+        &[
+            "Exportar todos: guarda todos tus personajes y stickers en un solo archivo, para recuperarlos si reinstalas la app o cambias de dispositivo.",
+        ],
+    ),
+    (
         "0.8.3",
         &[
             "El fondo del árbol genealógico se decora: elige su color y un patrón de estrellas, hojas, ramas, flores, lunas, plumas o copos de nieve.",

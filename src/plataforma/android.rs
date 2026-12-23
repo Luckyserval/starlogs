@@ -185,6 +185,64 @@ pub extern "system" fn Java_com_luckyserval_wcsheetmaker_Principal_alElegir<'l>(
     });
 }
 
+type EsperaFicha = Box<dyn FnOnce(Result<PathBuf, String>)>;
+
+thread_local! {
+    /// Qué hacer con el personaje o la copia que se elija.
+    static ESPERA_FICHA: std::cell::Cell<Option<EsperaFicha>> = const { std::cell::Cell::new(None) };
+}
+
+/// Pide un personaje suelto o una copia con todos. Una copia puede ser grande: Java la pasa a un
+/// archivo temporal en vez de cargarla en memoria.
+pub fn elegir_ficha(_app: &App, listo: impl FnOnce(Result<PathBuf, String>) + 'static) {
+    ESPERA_FICHA.set(Some(Box::new(listo)));
+    if java(|env, act| env.call_method(act, "elegirFicha", "()V", &[]).map(|_| ())).is_err() {
+        ESPERA_FICHA.set(None);
+    }
+}
+
+/// Respuesta del selector (desde un hilo de Java): la ruta, `null` si se canceló, o «!» si falló.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_luckyserval_wcsheetmaker_Principal_alElegirFicha<'l>(
+    mut env: JNIEnv<'l>,
+    _actividad: JObject<'l>,
+    ruta: JObject<'l>,
+) {
+    let ruta = texto(&mut env, ruta).ok().flatten();
+    let _ = slint::invoke_from_event_loop(move || {
+        let (Some(listo), Some(r)) = (ESPERA_FICHA.take(), ruta) else { return };
+        listo(match r.strip_prefix('!') {
+            Some(_) => Err(tr!("No se pudo leer el archivo.").into()),
+            None => Ok(PathBuf::from(r)),
+        });
+    });
+}
+
+/// Borra el temporal de `elegir_ficha`.
+pub fn soltar_ficha(ruta: &Path) {
+    let _ = std::fs::remove_file(ruta);
+}
+
+/// La copia se arma en la carpeta temporal y después pasa a Descargas.
+pub fn destino_copia(_app: &App, nombre: &str) -> Option<Result<PathBuf, String>> {
+    Some(carpeta_compartir().map(|c| c.with_file_name(nombre)))
+}
+
+/// Pasa la copia ya terminada a Descargas/Starlogs, donde sigue aunque se desinstale la app.
+pub fn entregar_copia(hecha: &Path, destino: &Path) -> Result<String, String> {
+    let nombre = destino.file_name().unwrap_or_default().to_string_lossy();
+    let r = llamar_texto(
+        "guardarArchivo",
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+        &[&nombre, mime(crate::copia::EXTENSION), &hecha.to_string_lossy()],
+    )?;
+    match r {
+        Some(s) if s.starts_with('!') => Err(s[1..].to_string()),
+        Some(s) => Ok(s),
+        None => Err(tr!("No se pudo guardar").into()),
+    }
+}
+
 /// Guarda en Descargas/Starlogs. Devuelve el aviso para mostrar.
 pub fn guardar(
     _app: &App,

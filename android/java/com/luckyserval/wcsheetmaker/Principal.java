@@ -17,6 +17,7 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -39,11 +40,15 @@ public class Principal extends NativeActivity {
     }
 
     private static final int ELEGIR = 4127;
+    private static final int ELEGIR_FICHA = 4128;
     /** Tope por archivo elegido, para no quedarse sin memoria. */
     private static final int MAXIMO = 64 * 1024 * 1024;
 
     /** Respuesta del selector, implementada en Rust. Vacía si el usuario canceló. */
     private native void alElegir(byte[][] datos, String[] nombres);
+
+    /** El personaje o la copia elegida, ya en un temporal. Null si se canceló, «!» si falló. */
+    private native void alElegirFicha(String ruta);
 
     // ───────────── Enlaces de personajes ─────────────
 
@@ -105,9 +110,58 @@ public class Principal extends NativeActivity {
         });
     }
 
+    /** Elige un personaje o una copia con todos. */
+    public void elegirFicha() {
+        runOnUiThread(new Runnable() {
+            public void run() {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            try {
+                startActivityForResult(i, ELEGIR_FICHA);
+            } catch (Exception e) {
+                alElegirFicha("!");
+            }
+            }
+        });
+    }
+
+    /** La copia puede ser grande: va a un archivo temporal, no a la memoria. */
+    private void traerFicha(final Uri u) {
+        new Thread(new Runnable() {
+            public void run() {
+            File f = new File(getCacheDir(), "importar.tmp");
+            try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(f)) {
+                pasar(in, o);
+            } catch (Exception e) {
+                f.delete();
+                alElegirFicha("!");
+                return;
+            }
+            alElegirFicha(f.getAbsolutePath());
+            }
+        }).start();
+    }
+
+    private static void pasar(InputStream in, OutputStream o) throws Exception {
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            o.write(buf, 0, n);
+        }
+    }
+
     @Override
     protected void onActivityResult(int pedido, int resultado, Intent datos) {
         super.onActivityResult(pedido, resultado, datos);
+        if (pedido == ELEGIR_FICHA) {
+            if (resultado == RESULT_OK && datos != null && datos.getData() != null) {
+                traerFicha(datos.getData());
+            } else {
+                alElegirFicha(null);
+            }
+            return;
+        }
         if (pedido != ELEGIR) {
             return;
         }
@@ -172,14 +226,28 @@ public class Principal extends NativeActivity {
 
     /** Guarda en Descargas/Starlogs. Devuelve dónde quedó, o «!» y el motivo si falló. */
     public String guardarDescarga(String nombre, String mime, byte[] datos) {
+        return aDescargas(nombre, mime, new ByteArrayInputStream(datos));
+    }
+
+    /** Lo mismo con un archivo que ya está escrito, sin cargarlo en memoria. */
+    public String guardarArchivo(String nombre, String mime, String ruta) {
+        try (InputStream in = new FileInputStream(ruta)) {
+            return aDescargas(nombre, mime, in);
+        } catch (Exception e) {
+            return "!" + e.getMessage();
+        }
+    }
+
+    private String aDescargas(String nombre, String mime, InputStream datos) {
+        ContentResolver r = getContentResolver();
+        Uri u = null;
         try {
-            ContentResolver r = getContentResolver();
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, nombre);
             v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
             v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Starlogs");
             v.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            Uri u = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            u = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
             if (u == null) {
                 return "!No se pudo crear el archivo en Descargas";
             }
@@ -187,7 +255,7 @@ public class Principal extends NativeActivity {
                 if (o == null) {
                     return "!No se pudo escribir en Descargas";
                 }
-                o.write(datos);
+                pasar(datos, o);
             }
             v.clear();
             v.put(MediaStore.MediaColumns.IS_PENDING, 0);
@@ -201,6 +269,10 @@ public class Principal extends NativeActivity {
             }
             return "Descargas/Starlogs/" + real;
         } catch (Exception e) {
+            // Sin espacio, por ejemplo: que no quede un archivo a medias.
+            if (u != null) {
+                r.delete(u, null, null);
+            }
             return "!" + e.getMessage();
         }
     }

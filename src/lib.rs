@@ -10,6 +10,7 @@ mod almacen;
 mod avisos;
 mod dibujo;
 mod enlaces;
+mod copia;
 mod exportar;
 mod modelo;
 mod novedades;
@@ -210,6 +211,7 @@ fn fila_personaje(r: &Resumen, actual: &str) -> PersonajeFila {
 }
 
 /// Páginas de la ventana que edita Rust. De `IDENTIDAD` a `ESTILO` son las del personaje.
+const PAG_PERSONAJES: i32 = 0;
 const PAG_IDENTIDAD: i32 = 1;
 const PAG_INICIO: i32 = 12;
 /// Cuántos personajes muestra Inicio, sin contar el abierto.
@@ -1008,13 +1010,120 @@ impl Ctx {
     }
 
     fn importar_ficha(self: &C) {
+        if self.app().global::<Datos>().get_copia_ocupada() {
+            return;
+        }
         let c = self.clone();
-        plataforma::elegir(&self.app(), Pedido::Ficha, move |archivos| {
-            let Some(a) = archivos.into_iter().next() else { return };
-            match Ficha::desde_json(&a.datos) {
-                Ok(f) => c.abrir(almacen::nuevo_id(), f, true),
-                Err(e) => c.aviso(Err(tr!("No se pudo importar: {}", e))),
+        plataforma::elegir_ficha(&self.app(), move |ruta| {
+            let ruta = match ruta {
+                Ok(r) => r,
+                Err(e) => return c.aviso(Err(tr!("No se pudo importar: {}", e))),
+            };
+            // Lo que se esté escribiendo se guarda antes, para comparar con la copia.
+            c.leer();
+            if !c.guardar() {
+                return plataforma::soltar_ficha(&ruta);
             }
+            c.app().global::<Datos>().set_copia_ocupada(true);
+            c.aviso(Ok(tr!("Leyendo el archivo…").into()));
+            let almacen = c.e.borrow().almacen.clone();
+            std::thread::spawn(move || {
+                let r = copia::abrir(&almacen, &ruta);
+                plataforma::soltar_ficha(&ruta);
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(c) = CTX.with_borrow(|c| c.upgrade()) else { return };
+                    c.app().global::<Datos>().set_copia_ocupada(false);
+                    match r {
+                        Ok(copia::Contenido::Personaje(d)) => match Ficha::desde_json(&d) {
+                            Ok(f) => {
+                                c.aviso(Ok(String::new()));
+                                c.abrir(almacen::nuevo_id(), f, true);
+                            }
+                            Err(e) => c.aviso(Err(tr!("No se pudo importar: {}", e))),
+                        },
+                        Ok(copia::Contenido::Copia(r)) => c.recuperado(r),
+                        Err(e) => {
+                            // Pudo cortarse a la mitad: se muestra lo que sí entró.
+                            c.releer();
+                            c.aviso(Err(tr!("No se pudo importar: {}", e)));
+                        }
+                    }
+                });
+            });
+        });
+    }
+
+    /// Vuelve a leer del disco la lista de personajes y «Mis stickers».
+    fn releer(&self) {
+        let mut e = self.e.borrow_mut();
+        let guardados = e.almacen.personajes();
+        e.recientes = guardados.iter().map(|r| r.id.clone()).collect();
+        e.mis_stickers = e.almacen.stickers();
+        let filas: Vec<_> = guardados.iter().map(|r| fila_personaje(r, &e.id)).collect();
+        let minis: Vec<_> = e.mis_stickers.iter().map(|r| mini_sticker(r)).collect();
+        let (personajes, miniaturas) = (e.personajes.clone(), e.miniaturas.clone());
+        drop(e);
+        personajes.set_vec(filas);
+        miniaturas.set_vec(minis);
+    }
+
+    /// Muestra lo que se recuperó de una copia de seguridad.
+    fn recuperado(&self, r: copia::Recuperado) {
+        self.releer();
+        // Recién instalada, la app tiene abierta una ficha vacía: se abre el último personaje.
+        let primero = self.e.borrow().personajes.row_data(0);
+        let vacia = !self.esta_guardado() && !self.e.borrow().sucia;
+        if vacia && let Some(p) = primero {
+            self.abrir_guardado(&p.id);
+        }
+        self.mostrar_inicio();
+        self.app().set_pagina(PAG_PERSONAJES);
+        self.aviso(if r.perdidos > 0 {
+            Err(tr!("La copia está dañada o incompleta. Personajes recuperados: {}. No se pudieron leer: {}", r.nuevos, r.perdidos))
+        } else if r.repetidos > 0 {
+            Ok(tr!("Personajes recuperados: {}. Ya los tenías: {}", r.nuevos, r.repetidos))
+        } else {
+            Ok(tr!("Personajes recuperados: {}", r.nuevos))
+        });
+    }
+
+    /// Guarda todos los personajes y «Mis stickers» en un solo archivo.
+    fn exportar_todos(&self) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        if d.get_copia_ocupada() {
+            return;
+        }
+        self.leer();
+        if !self.guardar() {
+            return;
+        }
+        if self.e.borrow().personajes.row_count() == 0 {
+            return self.aviso(Err(tr!("Todavía no tienes personajes guardados.").into()));
+        }
+        let nombre = format!("{}.{}", tr!("Starlogs - todos mis personajes"), copia::EXTENSION);
+        let destino = match plataforma::destino_copia(&app, &nombre) {
+            None => return,
+            Some(Ok(r)) => r,
+            Some(Err(e)) => return self.aviso(Err(tr!("No se pudo exportar: {}", e))),
+        };
+        d.set_copia_ocupada(true);
+        self.aviso(Ok(tr!("Guardando todos los personajes…").into()));
+        let almacen = self.e.borrow().almacen.clone();
+        std::thread::spawn(move || {
+            let mut hecha = destino.clone().into_os_string();
+            hecha.push(".tmp");
+            let hecha = PathBuf::from(hecha);
+            let r = copia::crear(&almacen, &hecha).and_then(|n| Ok((n, plataforma::entregar_copia(&hecha, &destino)?)));
+            let _ = std::fs::remove_file(&hecha);
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(c) = CTX.with_borrow(|c| c.upgrade()) else { return };
+                c.app().global::<Datos>().set_copia_ocupada(false);
+                c.aviso(match r {
+                    Ok((n, donde)) => Ok(tr!("Personajes guardados: {}. Están en {}", n, donde)),
+                    Err(e) => Err(tr!("No se pudo exportar: {}", e)),
+                });
+            });
         });
     }
 
@@ -1209,6 +1318,12 @@ enum Busqueda {
 static CONSULTADO: AtomicU64 = AtomicU64::new(0);
 /// GitHub admite 60 consultas por hora y por conexión.
 const ESPERA_CONSULTA: u64 = 30 * 60;
+
+/// Miniatura de una imagen de «Mis stickers».
+fn mini_sticker(ruta: &std::path::Path) -> slint::Image {
+    let i = std::fs::read(ruta).ok().and_then(|d| Imagen::desde_bytes(&d).ok()?.miniatura(96));
+    i.map(|m| a_slint(&m.pix)).unwrap_or_default()
+}
 
 fn ahora() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -2117,6 +2232,7 @@ fn conectar(c: &C) {
     al!(d, c, on_compartir_enlace, move || c.compartir_enlace());
     al!(d, c, on_abrir_enlace, move || c.abrir_enlace(&plataforma::leer_texto().unwrap_or_default()));
     al!(d, c, on_exportar_ficha, move || c.exportar("warriors", |f, _| f.a_json()));
+    al!(d, c, on_exportar_todos, move || c.exportar_todos());
     al!(d, c, on_guardar, move || {
         c.guardar();
     });
@@ -2347,10 +2463,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     let miniaturas = Rc::new(VecModel::from(
         mis_stickers
             .iter()
-            .map(|r| {
-                let i = std::fs::read(r).ok().and_then(|d| Imagen::desde_bytes(&d).ok()?.miniatura(96));
-                i.map(|m| a_slint(&m.pix)).unwrap_or_default()
-            })
+            .map(|r| mini_sticker(r))
             .collect::<Vec<_>>(),
     ));
     let t = app.global::<Tono>();
