@@ -1,6 +1,8 @@
 //! Aspecto de la ventana: un tema (los colores), un acabado y el modo claro u oscuro.
 
 use crate::almacen::Ajustes;
+use crate::dibujo::paisaje::{self, Tonos};
+use crate::fiestas;
 use crate::tema::{self, contraste, legible, mezcla};
 use crate::{App, Tono};
 use slint::{Color, ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode};
@@ -8,7 +10,8 @@ use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 /// Temas de la ventana: el clan del que toma los colores (es lo que se guarda) y su nombre.
-/// El primero, el de la app, tiene colores propios y es el que se usa si no hay otro elegido.
+/// El primero, el de la app, es el que se usa si no hay otro elegido; él y los de las fiestas tienen
+/// colores propios. Los de las fiestas se muestran según `fiestas`.
 pub const TEMAS: &[(&str, &str)] = &[
     ("starlogs", "Starlogs"),
     ("trueno", "Bosque"),
@@ -17,6 +20,8 @@ pub const TEMAS: &[(&str, &str)] = &[
     ("sombra", "Ciruela"),
     ("estelar", "Medianoche"),
     ("tribu", "Pizarra"),
+    ("navidad", "Navidad"),
+    ("anionuevo", "Año nuevo"),
 ];
 
 /// Acabados de la ventana.
@@ -24,14 +29,47 @@ pub const ACABADOS: &[(&str, &str)] = &[("mate", "Mate"), ("cristal", "Cristal")
 
 /// Los colores del logo: cielo de noche, la órbita índigo y el azul de la estrella.
 const STARLOGS: (u32, u32, u32) = (0x141a3a, 0x5c5ccf, 0x45b4f2);
+/// Cielo de noche, verde pino y dorado.
+const NAVIDAD: (u32, u32, u32) = (0x0e1a36, 0x2f7d68, 0xf2c04a);
+/// Medianoche, vino y champaña.
+const ANIO_NUEVO: (u32, u32, u32) = (0x10102e, 0x7d3a66, 0xf3cf7a);
 
 /// Fondo oscuro, tinte y acento de un tema de la ventana.
 pub fn colores(id: &str) -> (u32, u32, u32) {
-    if id == "starlogs" {
-        return STARLOGS;
+    match id {
+        "starlogs" => STARLOGS,
+        "navidad" => NAVIDAD,
+        "anionuevo" => ANIO_NUEVO,
+        _ => {
+            let t = tema::buscar(id);
+            (t.oscuro, t.medio, t.acento)
+        }
     }
-    let t = tema::buscar(id);
-    (t.oscuro, t.medio, t.acento)
+}
+
+/// Los temas que se pueden elegir, en orden.
+fn disponibles() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    TEMAS.iter().filter(|(id, _)| fiestas::disponible(id))
+}
+
+/// El tema de esa posición en la lista de Configuración.
+pub fn tema(posicion: i32) -> &'static str {
+    disponibles().nth(posicion.max(0) as usize).unwrap_or(&TEMAS[0]).0
+}
+
+/// La posición de un tema en la lista de Configuración.
+pub fn elegido(id: &str) -> i32 {
+    disponibles().position(|(i, _)| *i == id).unwrap_or(0) as i32
+}
+
+pub fn nombres_de_temas() -> Vec<String> {
+    disponibles().map(|(id, n)| if *id == "anionuevo" { format!("{} {}", tr!(*n), fiestas::ANIO) } else { tr!(*n).to_string() }).collect()
+}
+
+/// Posición y nombre del tema que ofrecen las novedades de esa versión.
+pub fn de_novedades(version: &str) -> Option<(i32, String)> {
+    let p = elegido(fiestas::de_novedades(version)?);
+    Some((p, nombres_de_temas().swap_remove(p as usize)))
 }
 
 pub fn indice(lista: &[(&str, &str)], id: &str) -> usize {
@@ -61,15 +99,30 @@ fn sobrio(tinte: u32, oscuro: u32, acento: u32, claro: bool) -> (u32, u32, u32) 
 /// Dónde va cada mancha del fondo de vidrio (de 0 a 1) y cuánto se extiende.
 const LUGARES: [(f32, f32, f32); 4] = [(0.10, 0.06, 0.36), (0.92, 0.20, 0.38), (0.72, 0.98, 0.36), (0.14, 0.94, 0.32)];
 
-/// Fondo del acabado cristal: el color de base y el de cada mancha, sacados del tema.
+/// Fondo de la ventana: el color de base, el de cada mancha y el dibujo del tema encima.
 #[derive(Clone, Copy, PartialEq)]
-struct Paisaje {
+struct Fondo {
     base: u32,
+    /// En los acabados sin manchas son iguales a la base.
     manchas: [u32; 4],
+    dibujo: Option<Dibujo>,
 }
 
-impl Paisaje {
-    fn new((oscuro, medio, acento): (u32, u32, u32), claro: bool) -> Self {
+/// El dibujo de un tema: sus colores y cuánto se nota, de 0 a 1.
+#[derive(Clone, Copy, PartialEq)]
+struct Dibujo {
+    id: &'static str,
+    tonos: Tonos,
+    fuerza: f32,
+}
+
+impl Fondo {
+    fn liso(base: u32) -> Self {
+        Self { base, manchas: [base; 4], dibujo: None }
+    }
+
+    /// El del acabado cristal, con manchas sacadas de los colores del tema.
+    fn cristal((oscuro, medio, acento): (u32, u32, u32), claro: bool) -> Self {
         let girar = |c: u32, cuanto: f32| {
             let [h, s, v] = tema::a_hsv(c);
             tema::de_hsv([(h + cuanto).rem_euclid(1.0), s, v])
@@ -81,12 +134,34 @@ impl Paisaje {
             // De noche ninguna mancha brilla tanto como para quitarle color a los títulos.
             (0..20).map(|i| mezcla(m, base, i as f32 / 20.0)).find(|&m| claro || tema::luz(m) <= 0.032).unwrap_or(base)
         });
-        Self { base, manchas }
+        Self { base, manchas, dibujo: None }
     }
 
-    /// El fondo con las manchas ya difuminadas. Se calcula en una grilla gruesa y se suaviza,
+    /// Todos los colores que puede haber detrás de un texto, con el dibujo a la fuerza dada.
+    fn detras(&self, tonos: &[u32], fuerza: f32) -> Vec<u32> {
+        let lisos = self.manchas.into_iter().chain([self.base]);
+        lisos.flat_map(|f| tonos.iter().map(move |t| mezcla(f, *t, fuerza)).chain([f])).collect()
+    }
+
+    /// El fondo con las manchas ya difuminadas y el dibujo encima. `esc`: píxeles por unidad.
+    fn pintar(&self, w: u32, h: u32, esc: f32) -> SharedPixelBuffer<Rgb8Pixel> {
+        let mut buf = self.pintar_manchas(w, h);
+        let dibujo = self.dibujo.and_then(|d| Some((paisaje::pintar(d.id, &d.tonos, w, h, esc)?, d.fuerza)));
+        if let Some((pm, fuerza)) = dibujo {
+            // En 256 avos; el dibujo ya viene multiplicado por su transparencia.
+            let f = (fuerza * 256.0) as u32;
+            for (p, d) in buf.make_mut_slice().iter_mut().zip(pm.pixels()).filter(|(_, d)| d.alpha() > 0) {
+                let resto = 255 * 256 - d.alpha() as u32 * f;
+                let v = |p: u8, d: u8| ((p as u32 * resto / 255 + d as u32 * f) >> 8).min(255) as u8;
+                *p = Rgb8Pixel { r: v(p.r, d.red()), g: v(p.g, d.green()), b: v(p.b, d.blue()) };
+            }
+        }
+        buf
+    }
+
+    /// Las manchas solas. Se calcula en una grilla gruesa y se suaviza,
     /// con un poco de ruido para que no se noten escalones entre los colores.
-    fn pintar(&self, w: u32, h: u32) -> SharedPixelBuffer<Rgb8Pixel> {
+    fn pintar_manchas(&self, w: u32, h: u32) -> SharedPixelBuffer<Rgb8Pixel> {
         const PASO: u32 = 16;
         let canales = |c: u32| [16, 8, 0].map(|s| (c >> s & 255) as f32);
         let (gw, gh) = (w.div_ceil(PASO) + 1, h.div_ceil(PASO) + 1);
@@ -127,13 +202,13 @@ impl Paisaje {
 }
 
 thread_local! {
-    /// El fondo elegido, si el acabado es cristal, y el que ya está pintado.
-    static PAISAJE: Cell<Option<Paisaje>> = const { Cell::new(None) };
-    static PINTADO: Cell<Option<(Paisaje, u32, u32)>> = const { Cell::new(None) };
+    /// El fondo elegido, si no es de un solo color, y el que ya está pintado.
+    static PAISAJE: Cell<Option<Fondo>> = const { Cell::new(None) };
+    static PINTADO: Cell<Option<(Fondo, u32, u32)>> = const { Cell::new(None) };
     static ESPERA: RefCell<Timer> = RefCell::new(Timer::default());
 }
 
-/// Pinta el fondo del acabado cristal al tamaño de la ventana, o lo suelta si no se usa.
+/// Pinta el fondo al tamaño de la ventana, o lo suelta si es de un solo color.
 fn pintar_paisaje(app: &App) {
     let tam = app.window().size();
     let Some(p) = PAISAJE.get() else {
@@ -147,7 +222,7 @@ fn pintar_paisaje(app: &App) {
         return;
     }
     PINTADO.set(Some(nuevo));
-    app.global::<Tono>().set_paisaje(Image::from_rgb8(p.pintar(tam.width, tam.height)));
+    app.global::<Tono>().set_paisaje(Image::from_rgb8(p.pintar(tam.width, tam.height, app.window().scale_factor())));
 }
 
 /// Vuelve a pintar el fondo cuando la ventana termina de cambiar de tamaño.
@@ -165,34 +240,52 @@ pub fn conectar(app: &App) {
     });
 }
 
-/// Blanco sobre `fondo` con transparencia `alfa`: cómo se ve un vidrio encima.
-fn sobre(fondo: u32, alfa: u32) -> u32 {
-    mezcla(fondo, 0xffffff, alfa as f32 / 255.0)
-}
+/// Un color con su transparencia, de 0 a 255.
+type Velo = (u32, u32);
 
-/// Texto principal, texto suave y rótulo que se leen en todo el fondo, con vidrio encima o sin él.
-fn textos_vidrio(p: &Paisaje, texto: u32, acento: u32, claro: bool) -> [u32; 3] {
-    let todos = p.manchas.into_iter().chain([p.base]);
-    // El peor lugar: el más oscuro en el modo claro; en el oscuro, el más claro bajo el vidrio.
-    let peor = if claro {
-        todos.min_by(|a, b| tema::luz(*a).total_cmp(&tema::luz(*b)))
+/// Vidrio teñido del color del tema: el de los paneles y el de la pestaña elegida.
+fn vidrios(p: &Fondo, (_, medio, acento): (u32, u32, u32), claro: bool) -> (Velo, Velo) {
+    if claro {
+        ((mezcla(0xffffff, medio, 0.10), 0x78), (mezcla(0xffffff, medio, 0.38), 0xa5))
     } else {
-        todos.map(|c| sobre(c, VIDRIO_A)).max_by(|a, b| tema::luz(*a).total_cmp(&tema::luz(*b)))
+        ((mezcla(p.base, medio, 0.62), 0x60), (mezcla(medio, acento, 0.18), 0x52))
     }
-    .unwrap_or(p.base);
-    [legible(texto, peor, 7.0), legible(mezcla(texto, peor, 0.30), peor, 4.5), legible(acento, peor, 4.5)]
 }
 
-/// Transparencia del vidrio en el modo oscuro, arriba y abajo de cada tarjeta.
-const VIDRIO_A: u32 = 0x20;
-const VIDRIO_B: u32 = 0x10;
+/// Texto principal, texto suave y rótulo que se leen en todo el fondo, con lo que haya encima, y
+/// la fuerza con la que se puede ver el dibujo.
+fn textos(p: &Fondo, tonos: Option<&Tonos>, encima: &[Velo], [texto, suave, rotulo]: [u32; 3], claro: bool) -> ([u32; 3], f32) {
+    // El peor lugar: el más oscuro en el modo claro y el más claro en el oscuro.
+    let peor = |fuerza: f32| {
+        let solos = p.detras(tonos.map_or(&[][..], |t| t), fuerza);
+        let vidrio = solos.iter().map(|c| encima.iter().fold(*c, |c, v| mezcla(c, v.0, v.1 as f32 / 255.0)));
+        let todos = vidrio.collect::<Vec<_>>().into_iter().chain(solos);
+        let orden = |a: &u32, b: &u32| tema::luz(*a).total_cmp(&tema::luz(*b));
+        if claro { todos.min_by(orden) } else { todos.max_by(orden) }.unwrap_or(p.base)
+    };
+    let minimo = if encima.is_empty() { 6.0 } else { 5.2 };
+    let mut fuerza = if tonos.is_none() { 0.0 } else if claro { 0.36 } else { 0.34 };
+    while fuerza > 0.12 && contraste(texto, peor(fuerza)) < minimo {
+        fuerza -= 0.01;
+    }
+    let peor = peor(fuerza);
+    ([legible(texto, peor, minimo), legible(suave, peor, 4.5), legible(rotulo, peor, 4.5)], fuerza)
+}
 
 pub fn aplicar(app: &App, a: &Ajustes) {
     let t = app.global::<Tono>();
-    let (oscuro, medio, acento) = colores(TEMAS[indice(TEMAS, &a.tema)].0);
+    let id = tema(elegido(&a.tema));
+    let (oscuro, medio, acento) = colores(id);
+    let mut tonos = Some(paisaje::tonos(id, (oscuro, medio, acento)));
     let acabado = ACABADOS[indice(ACABADOS, &a.acabado)].0;
     // Neutro: superficies grises, sólo el acento lleva el color del tema.
     let (tinte, oscuro) = if acabado == "neutro" { (0x6f7074, 0x101113) } else { (medio, oscuro) };
+    match acabado {
+        "neutro" => tonos = tonos.map(|t| t.map(|c| apagar(c, 0.9))),
+        // Nada detrás de los textos.
+        "contraste" => tonos = None,
+        _ => {}
+    }
     // Mate: los mismos colores, apagados, para que descansen la vista.
     let mate = acabado == "mate";
     let (tinte, oscuro, acento) = if mate { sobrio(tinte, oscuro, acento, a.claro) } else { (tinte, oscuro, acento) };
@@ -242,57 +335,55 @@ pub fn aplicar(app: &App, a: &Ajustes) {
         (false, false) => 0xff9a86,
     }));
 
+    t.set_guirnalda(match id {
+        "navidad" => 1,
+        "anionuevo" => 2,
+        _ => 0,
+    });
     let cristal = acabado == "cristal";
     t.set_vidrio(cristal);
-    let nada = velado(0, 0);
-    if cristal {
-        let p = Paisaje::new((oscuro, medio, acento), a.claro);
-        PAISAJE.set(Some(p));
-        let [texto, suave, rotulo] = textos_vidrio(&p, texto, acento, a.claro);
+    let colores = (oscuro, medio, acento);
+    let mut p = if cristal { Fondo::cristal(colores, a.claro) } else { Fondo::liso(fondo) };
+    let (panel_v, elegida_v) = vidrios(&p, colores, a.claro);
+    let encima: &[Velo] = if cristal { &[panel_v, elegida_v] } else { &[] };
+    if cristal || tonos.is_some() {
+        let deseados = if cristal { [texto, mezcla(texto, p.base, 0.36), acento] } else { [texto, suave, rotulo] };
+        let ([texto, suave, rotulo], fuerza) = textos(&p, tonos.as_ref(), encima, deseados, a.claro);
         t.set_texto(color(texto));
         t.set_suave(color(suave));
         t.set_rotulo(color(rotulo));
-        // Hasta que esté pintado el fondo, un degradado con los mismos colores.
-        t.set_fondo(color(p.base));
-        t.set_brillo_a(color(p.manchas[0]));
-        t.set_brillo_b(color(p.manchas[2]));
-        // Lo que se abre encima no es transparente, para que se lea.
-        t.set_opaco(color(if a.claro { mezcla(p.base, 0xffffff, 0.6) } else { mezcla(p.base, p.manchas[0], 0.35) }));
-        let blanco = |oscuro: u32, claro: u32| velado(0xffffff, if a.claro { claro } else { oscuro });
-        t.set_panel_a(blanco(VIDRIO_A, 0xa8));
-        t.set_panel_b(blanco(VIDRIO_B, 0x68));
-        t.set_lateral_a(blanco(VIDRIO_A, 0xa8));
-        t.set_tarjeta_a(blanco(VIDRIO_A, 0xb8));
-        t.set_tarjeta_b(blanco(VIDRIO_B, 0x70));
-        t.set_elegida_a(blanco(0x3c, 0xf0));
-        t.set_elegida_b(blanco(0x1c, 0xb0));
-        t.set_hover(blanco(0x30, 0xd8));
-        t.set_campo(if a.claro { velado(0xffffff, 0xb0) } else { velado(0x000000, 0x4c) });
-        t.set_visor(nada);
-        t.set_borde(if a.claro { velado(mezcla(p.base, texto, 0.55), 0x58) } else { velado(0xffffff, 0x3a) });
-        t.set_reflejo(blanco(0x78, 0xff));
-        t.set_sombra(velado(if a.claro { mezcla(texto, medio, 0.3) } else { 0 }, if a.claro { 0x22 } else { 0x40 }));
-        // El botón principal brilla hacia el lado que no le quita contraste a su texto.
-        let oscuro_encima = contraste(acento, 0x17130a) >= contraste(acento, 0xffffff);
-        t.set_principal_a(color(if oscuro_encima { mezcla(acento, 0xffffff, 0.42) } else { acento }));
-        t.set_principal_b(color(if oscuro_encima { acento } else { mezcla(acento, 0, 0.22) }));
+        p.dibujo = tonos.map(|tonos| Dibujo { id, tonos, fuerza });
+        PAISAJE.set(Some(p));
     } else {
         PAISAJE.set(None);
-        t.set_brillo_a(color(fondo));
-        t.set_brillo_b(color(fondo));
-        t.set_panel_a(color(panel));
-        t.set_panel_b(color(panel));
-        t.set_lateral_a(color(lateral));
-        t.set_visor(color(visor));
+    }
+    t.set_con_paisaje(cristal || tonos.is_some());
+    t.set_brillo_a(color(p.manchas[0]));
+    t.set_brillo_b(color(p.manchas[2]));
+    if cristal {
+        // Hasta que esté pintado el fondo, un degradado con los mismos colores.
+        t.set_fondo(color(p.base));
+        // Lo que se abre encima no es transparente, para que se lea.
+        t.set_opaco(color(if a.claro { mezcla(p.base, 0xffffff, 0.6) } else { mezcla(p.base, medio, 0.22) }));
+        let vidrio = |(c, alfa): Velo| velado(c, alfa);
+        t.set_panel(velado(panel_v.0, if a.claro { 0x96 } else { 0x80 }));
+        t.set_lateral(vidrio(panel_v));
+        t.set_tarjeta(if a.claro { velado(0xffffff, 0x96) } else { velado(medio, 0x48) });
+        t.set_hover(if a.claro { velado(0xffffff, 0xd0) } else { velado(medio, 0x70) });
+        t.set_elegida(vidrio(elegida_v));
+        t.set_campo(if a.claro { velado(0xffffff, 0x96) } else { velado(mezcla(0, oscuro, 0.5), 0x78) });
+        t.set_visor(velado(0, 0));
+        t.set_borde(if a.claro { velado(medio, 0x6e) } else { velado(mezcla(medio, 0xffffff, 0.18), 0x87) });
+    } else {
+        t.set_panel(color(panel));
+        // Con dibujo detrás, el costado lo deja entrever.
+        t.set_lateral(velado(lateral, if tonos.is_some() { 0xb8 } else { 0xff }));
+        t.set_visor(if tonos.is_some() { velado(0, 0) } else { color(visor) });
         t.set_campo(color(campo));
-        t.set_tarjeta_a(color(tarjeta));
-        t.set_tarjeta_b(color(tarjeta));
+        t.set_tarjeta(color(tarjeta));
         t.set_hover(color(hover));
-        t.set_elegida_a(color(elegida));
-        t.set_elegida_b(color(elegida));
+        t.set_elegida(color(elegida));
         t.set_borde(color(borde));
-        t.set_reflejo(nada);
-        t.set_sombra(nada);
     }
     pintar_paisaje(app);
 }
@@ -309,33 +400,48 @@ mod pruebas {
                 assert!(contraste(legible(acento, f, 4.5), f) >= 4.5);
             }
         }
-        // Salvo el de la app, cada tema es el de un clan que existe.
-        assert!(TEMAS[1..].iter().all(|(id, _)| tema::buscar(id).id == *id));
+        // Salvo el de la app y los de las fiestas, cada tema es el de un clan que existe.
+        assert!(TEMAS[1..].iter().all(|(id, _)| ["navidad", "anionuevo"].contains(id) || tema::buscar(id).id == *id));
         assert_eq!(indice(TEMAS, &Ajustes::default().tema), 0);
     }
 
     #[test]
-    fn el_vidrio_se_lee_en_todos_los_temas() {
+    fn los_textos_se_leen_sobre_el_dibujo() {
         for (id, _) in TEMAS {
             for claro in [false, true] {
                 let c = colores(id);
-                let p = Paisaje::new(c, claro);
-                let [texto, suave, rotulo] = textos_vidrio(&p, if claro { 0x1b1916 } else { 0xf3eddf }, c.2, claro);
-                let alfas = if claro { [0, 0x70, 0xb8] } else { [0, VIDRIO_B, VIDRIO_A] };
-                for f in p.manchas.into_iter().chain([p.base]).flat_map(|m| alfas.map(|a| sobre(m, a))) {
-                    assert!(contraste(texto, f) >= 6.9, "{id} {claro}: texto");
-                    assert!(contraste(suave, f) >= 4.4 && contraste(rotulo, f) >= 4.4, "{id} {claro}: suave o rótulo");
+                let tonos = paisaje::tonos(id, c);
+                let texto = if claro { 0x1b1916 } else { 0xe6e2d9 };
+                for cristal in [false, true] {
+                    let p = if cristal { Fondo::cristal(c, claro) } else { Fondo::liso(if claro { 0xf2f0ec } else { 0x191c1f }) };
+                    let (panel, elegida) = vidrios(&p, c, claro);
+                    let encima = if cristal { vec![panel, elegida] } else { vec![] };
+                    let ([texto, suave, rotulo], fuerza) = textos(&p, Some(&tonos), &encima, [texto, mezcla(texto, p.base, 0.36), c.2], claro);
+                    assert!(fuerza >= 0.11, "{id} {claro}: el dibujo no se ve");
+                    for f in p.detras(&tonos, fuerza) {
+                        let v = encima.iter().fold(f, |f, v| mezcla(f, v.0, v.1 as f32 / 255.0));
+                        for f in [f, v] {
+                            assert!(contraste(texto, f) >= 5.1, "{id} {claro} {cristal}: texto");
+                            assert!(contraste(suave, f) >= 4.4 && contraste(rotulo, f) >= 4.4, "{id} {claro} {cristal}: suave o rótulo");
+                        }
+                    }
                 }
             }
         }
     }
 
     #[test]
-    fn el_fondo_de_vidrio_cubre_la_ventana() {
-        let p = Paisaje::new(colores("starlogs"), false);
+    fn el_fondo_cubre_la_ventana() {
+        let mut p = Fondo::cristal(colores("starlogs"), false);
         for (w, h) in [(1, 1), (16, 33), (1257, 821)] {
-            let b = p.pintar(w, h);
+            let b = p.pintar(w, h, 1.0);
             assert_eq!((b.width(), b.height()), (w, h));
         }
+        // De un solo color, sin ruido; el dibujo a toda fuerza tapa con su color.
+        p = Fondo::liso(0x102030);
+        assert!(p.pintar(40, 40, 1.0).as_slice().iter().all(|p| (p.r, p.g, p.b) == (0x10, 0x20, 0x30)));
+        p.dibujo = Some(Dibujo { id: "viento", tonos: [0xffffff; 8], fuerza: 1.0 });
+        let b = p.pintar(1240, 820, 1.0);
+        assert!(b.as_slice().last().is_some_and(|p| p.r >= 0xfd && p.g >= 0xfd && p.b >= 0xfd));
     }
 }

@@ -66,7 +66,7 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
   el papel claro u oscuro y los colores de la ficha con una rueda de color; «Volver todos a los del clan» deshace los cambios.
 - **Español o inglés**: la primera vez que abres la app, una bienvenida te deja elegir el idioma.
 - **Configuración** cambia el idioma, el color de la app (Starlogs, Bosque, Océano, Arena,
-  Ciruela, Medianoche o Pizarra), el acabado de la ventana (mate, cristal, neutro o contraste alto), el modo claro u oscuro,
+  Ciruela, Medianoche, Pizarra o Navidad), cada uno con su dibujo de fondo, el acabado de la ventana (mate, cristal, neutro o contraste alto), el modo claro u oscuro,
   si la app busca versiones nuevas sola, y tiene un apartado de **Contacto** con mi usuario de Discord y el servidor.
 - **Errores y sugerencias**: desde Configuración puedes contarme qué falló o qué te gustaría, con hasta 3 capturas.
   Me llega directamente, sin salir de la app ni crear cuentas. Tus personajes no se envían.

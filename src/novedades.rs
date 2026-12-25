@@ -6,6 +6,15 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.9.0",
+        &[
+            "Tema Navidad: un bosque nevado bajo las estrellas y una guirnalda de luces de colores. Puedes ponerlo aquí mismo o en Configuración.",
+            "Animación navideña al abrir la app: un cometa enciende un árbol de estrellas bajo la nieve.",
+            "Cada tema de la ventana tiene su dibujo de fondo: constelaciones, ramas y hojas, un arrecife de coral, dunas y cactus, ciruelas, una noche de luna llena o montañas de tiza.",
+            "El acabado Cristal es más sobrio: esquinas rectas como las de Mate y vidrio teñido con el color del tema.",
+        ],
+    ),
+    (
         "0.8.5",
         &[
             "Al abrir la app por primera vez, una bienvenida en español e inglés te deja elegir el idioma. Después se cambia en Configuración.",

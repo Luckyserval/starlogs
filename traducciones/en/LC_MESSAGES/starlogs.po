@@ -1628,3 +1628,36 @@ msgstr "The first time you open the app, a welcome screen in Spanish and English
 
 msgid "La búsqueda automática de versiones nuevas es más confiable: si no hay señal vuelve a intentarlo, y busca más seguido mientras usas la app o al volver a ella."
 msgstr "Automatic checks for new versions are more reliable: they retry when there is no signal, and run more often while you use the app or when you return to it."
+
+msgid "Animación navideña al abrir la app: un cometa enciende un árbol de estrellas bajo la nieve."
+msgstr "Christmas animation when the app opens: a comet lights up a tree of stars in the snow."
+
+msgid "Tema Navidad: un bosque nevado bajo las estrellas y una guirnalda de luces de colores. Puedes ponerlo aquí mismo o en Configuración."
+msgstr "Christmas theme: a snowy forest under the stars and a string of colorful lights. You can turn it on right here or in Settings."
+
+msgid "Cada tema de la ventana tiene su dibujo de fondo: constelaciones, ramas y hojas, un arrecife de coral, dunas y cactus, ciruelas, una noche de luna llena o montañas de tiza."
+msgstr "Each window theme has its own background drawing: constellations, branches and leaves, a coral reef, dunes and cacti, plums, a full-moon night or chalk mountains."
+
+msgid "El acabado Cristal es más sobrio: esquinas rectas como las de Mate y vidrio teñido con el color del tema."
+msgstr "The Glass finish is more understated: straight corners like Matte and glass tinted with the theme's color."
+
+msgid "Navidad"
+msgstr "Christmas"
+
+msgid "Felices fiestas"
+msgstr "Happy holidays"
+
+msgid "Año nuevo"
+msgstr "New Year"
+
+msgid "¡Feliz año nuevo!"
+msgstr "Happy New Year!"
+
+msgid "Usar el tema de {}"
+msgstr "Use the {} theme"
+
+msgid "Tema de {} puesto"
+msgstr "{} theme is on"
+
+msgid "Volver a mi tema"
+msgstr "Go back to my theme"

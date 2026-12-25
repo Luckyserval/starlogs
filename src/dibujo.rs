@@ -3,6 +3,7 @@
 
 pub mod arbol;
 mod escena;
+pub mod paisaje;
 pub mod patron;
 
 pub use escena::NOMBRES as ESCENAS;

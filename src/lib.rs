@@ -12,6 +12,7 @@ mod dibujo;
 mod enlaces;
 mod copia;
 mod exportar;
+mod fiestas;
 mod modelo;
 mod novedades;
 mod plataforma;
@@ -2254,7 +2255,7 @@ fn conectar(c: &C) {
         {
             let a = &mut c.e.borrow_mut().ajustes;
             a.claro = t.get_modo_claro();
-            a.tema = ventana::TEMAS[t.get_elegido().clamp(0, ventana::TEMAS.len() as i32 - 1) as usize].0.into();
+            a.tema = ventana::tema(t.get_elegido()).into();
             a.acabado = ventana::ACABADOS[t.get_acabado().clamp(0, ventana::ACABADOS.len() as i32 - 1) as usize].0.into();
             ventana::aplicar(&app, a);
         }
@@ -2419,9 +2420,14 @@ fn lista(v: impl Iterator<Item = &'static str>) -> ModelRc<SharedString> {
 
 /// Abre la ventana con los cambios de esas versiones.
 fn mostrar_novedades(app: &App, versiones: &[(&'static str, &'static [&'static str])], recien_actualizada: bool) {
-    let filas = versiones.iter().map(|(version, cambios)| NovedadFila {
-        version: (*version).into(),
-        cambios: ModelRc::new(VecModel::from(cambios.iter().map(|t| tr!(*t).into()).collect::<Vec<SharedString>>())),
+    let filas = versiones.iter().map(|(version, cambios)| {
+        let (tema, tema_nombre) = ventana::de_novedades(version).unwrap_or((-1, String::new()));
+        NovedadFila {
+            version: (*version).into(),
+            cambios: ModelRc::new(VecModel::from(cambios.iter().map(|t| tr!(*t).into()).collect::<Vec<SharedString>>())),
+            tema,
+            tema_nombre: tema_nombre.into(),
+        }
     });
     let d = app.global::<Datos>();
     d.set_novedades(ModelRc::new(VecModel::from(filas.collect::<Vec<_>>())));
@@ -2445,7 +2451,7 @@ fn listas(app: &App) {
     d.set_razas(lista(razas));
     d.set_separador_razas(tema::RAZAS.len() as i32);
     let t = app.global::<Tono>();
-    t.set_temas(lista(ventana::TEMAS.iter().map(|(_, n)| tr!(*n))));
+    t.set_temas(ModelRc::new(VecModel::from(ventana::nombres_de_temas().into_iter().map(SharedString::from).collect::<Vec<_>>())));
     t.set_acabados(lista(ventana::ACABADOS.iter().map(|(_, n)| tr!(*n))));
 }
 
@@ -2495,14 +2501,42 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     ));
     let t = app.global::<Tono>();
     t.set_modo_claro(ajustes.claro);
-    t.set_elegido(ventana::indice(ventana::TEMAS, &ajustes.tema) as i32);
+    t.set_elegido(ventana::elegido(&ajustes.tema));
     t.set_acabado(ventana::indice(ventana::ACABADOS, &ajustes.acabado) as i32);
     t.set_emblema(Imagen::desde_bytes(include_bytes!("../assets/emblema-starlogs.png")).map(|i| a_slint(&i.pix)).unwrap_or_default());
     t.set_iconos(ModelRc::new(VecModel::from(dibujo::iconos(40).iter().map(a_slint).collect::<Vec<_>>())));
+    let (luces, tramos) = dibujo::paisaje::arbol_de_estrellas();
+    let luces = luces.into_iter().map(|l| LuzFila {
+        x: l.x,
+        y: l.y,
+        adelante: l.frente > 0.0,
+        lado: l.frente,
+        turno: l.turno,
+        luz: l.color.is_some(),
+        tinta: slint::Color::from_argb_encoded(0xff00_0000 | l.color.unwrap_or(0)),
+    });
+    t.set_luces(ModelRc::new(VecModel::from(luces.collect::<Vec<_>>())));
+    let tramos = tramos.into_iter().map(|l| TramoFila {
+        trazo: l.trazo.into(),
+        x: l.caja.x(),
+        y: l.caja.y(),
+        ancho: l.caja.width(),
+        alto: l.caja.height(),
+        turno: l.turno,
+        adelante: l.adelante,
+    });
+    t.set_tramos(ModelRc::new(VecModel::from(tramos.collect::<Vec<_>>())));
+    let chispas = |v: Vec<dibujo::paisaje::Chispa>| {
+        let filas = v.into_iter().map(|c| ChispaFila { x: c.x, y: c.y, tinta: slint::Color::from_argb_encoded(0xff00_0000 | c.color), brilla: c.brilla });
+        ModelRc::new(VecModel::from(filas.collect::<Vec<_>>()))
+    };
+    t.set_anio(chispas(dibujo::paisaje::cifras(fiestas::ANIO)));
+    t.set_logo_chispas(chispas(dibujo::paisaje::logo_de_chispas()));
     ventana::conectar(&app);
     ventana::aplicar(&app, &ajustes);
 
     let d = app.global::<Datos>();
+    d.set_apertura(fiestas::animacion(&ajustes.tema) as i32);
     d.set_personajes(personajes.clone().into());
     d.set_mis_stickers(miniaturas.clone().into());
     let capturas_mini = Rc::new(VecModel::default());

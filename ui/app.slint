@@ -13,7 +13,15 @@ export struct PersonajeFila { id: string, nombre: string, detalle: string, image
 // Centro del recuadro en unidades del lienzo del árbol.
 export struct FamiliarFila { x: float, y: float, nombre: string, macho: bool, imagen: image }
 export struct SucesoFila { cuando: string, titulo: string }
-export struct NovedadFila { version: string, cambios: [string] }
+/// Una luz del árbol navideño: `x` desde el centro e `y` desde la punta, con el alto como unidad.
+export struct LuzFila { x: float, y: float, adelante: bool, lado: float, turno: float, luz: bool, tinta: color }
+/// Una chispa de una figura de fuegos artificiales: su lugar desde el centro, con el alto como
+/// unidad, y si es una estrella o un punto.
+export struct ChispaFila { x: float, y: float, tinta: color, brilla: bool }
+/// Una línea entre luces, en milésimas del alto, y su recuadro, con las medidas de las luces.
+export struct TramoFila { trazo: string, x: float, y: float, ancho: float, alto: float, turno: float, adelante: bool }
+/// `tema`: el que se puede poner desde acá, por su lugar en la lista de temas, o -1.
+export struct NovedadFila { version: string, cambios: [string], tema: int, tema-nombre: string }
 
 export struct ColorFila { nombre: string, valor: color, propio: bool }
 export struct BannerFila { nombre: string, vista: image, elegido: bool, del-clan: bool }
@@ -301,6 +309,10 @@ export global Datos {
     callback terminar-asistente(bool);
     // Animación al abrir.
     in-out property <bool> arrancando: true;
+    // Mientras la animación tapa toda la ventana, lo de atrás no se dibuja: así va fluida.
+    in-out property <bool> tapado: true;
+    // La animación al abrir: 0, la de siempre; 1, Navidad; 2, Año nuevo. Se elige en fiestas.rs.
+    in property <int> apertura;
 
     // Línea temporal: sucesos en orden; el abierto se edita con estos campos.
     in property <[SucesoFila]> sucesos;
@@ -318,16 +330,13 @@ export global Datos {
 export global Tono {
     in property <bool> claro;
     in property <color> fondo;
-    in property <color> panel-a;
-    in property <color> panel-b;
-    in property <color> lateral-a;
+    in property <color> panel;
+    in property <color> lateral;
     in property <color> visor;
     in property <color> campo;
-    in property <color> tarjeta-a;
-    in property <color> tarjeta-b;
+    in property <color> tarjeta;
     in property <color> hover;
-    in property <color> elegida-a;
-    in property <color> elegida-b;
+    in property <color> elegida;
     in property <color> borde;
     in property <color> texto;
     in property <color> suave;
@@ -337,23 +346,22 @@ export global Tono {
     in property <color> error;
     // Superficie sin transparencia, para lo que se abre encima (diálogos, menús, listas).
     in property <color> opaco;
-    // Degradado del fondo de la ventana: igual a `fondo` salvo en el acabado cristal.
+    // Degradado mientras se pinta el fondo: igual a `fondo` salvo en el acabado cristal.
     in property <color> brillo-a;
     in property <color> brillo-b;
-    // Acabado cristal: superficies de vidrio sobre un fondo de manchas de color difuminadas.
+    // Acabado cristal: superficies de vidrio teñido sobre manchas de color difuminadas.
     in property <bool> vidrio;
+    // El fondo ya pintado, con el dibujo del tema.
+    in property <bool> con-paisaje;
     in property <image> paisaje;
-    in property <color> reflejo;
-    in property <color> sombra;
-    in property <color> principal-a;
-    in property <color> principal-b;
-    out property <brush> panel: vidrio ? @linear-gradient(170deg, panel-a 0%, panel-b 100%) : panel-a;
-    out property <brush> lateral: vidrio ? @linear-gradient(170deg, panel-a 0%, panel-b 100%) : lateral-a;
-    out property <brush> tarjeta: vidrio ? @linear-gradient(170deg, tarjeta-a 0%, tarjeta-b 100%) : tarjeta-a;
-    out property <brush> elegida: vidrio ? @linear-gradient(180deg, elegida-a 0%, elegida-b 100%) : elegida-a;
-    out property <brush> principal: vidrio ? @linear-gradient(180deg, principal-a 0%, principal-b 100%) : acento;
-    // Esquinas: `r` en los demás acabados, `v` en el de vidrio.
-    public pure function redondo(r: length, v: length) -> length { return root.vidrio ? v : r; }
+    // Los temas de las fiestas llevan una guirnalda de luces: 1, la de Navidad; 2, la de Año nuevo.
+    in property <int> guirnalda;
+    // El año y el logo hechos de fuegos artificiales, para la animación al abrir.
+    in property <[ChispaFila]> anio;
+    in property <[ChispaFila]> logo-chispas;
+    // El árbol de estrellas de la animación al abrir.
+    in property <[LuzFila]> luces;
+    in property <[TramoFila]> tramos;
     // La ventana cambió de tamaño: hay que volver a pintar el fondo.
     callback pintar-paisaje();
     // Almendra sin sus uniones «st» y «ct», para que se lea mejor.
@@ -372,18 +380,7 @@ export global Tono {
     callback cambio();
 }
 
-/// Línea de luz en el borde de arriba de un vidrio.
-component Reflejo inherits Rectangle {
-    Rectangle {
-        x: 14px;
-        y: 1px;
-        width: parent.width - 28px;
-        height: 1px;
-        background: @linear-gradient(90deg, transparent 0%, Tono.reflejo 25%, Tono.reflejo 60%, transparent 100%);
-    }
-}
-
-/// El fondo del acabado cristal, a todo el tamaño de la ventana.
+/// El fondo de la ventana con el dibujo del tema, a todo su tamaño.
 component Paisaje inherits Rectangle {
     Image {
         width: 100%;
@@ -393,27 +390,54 @@ component Paisaje inherits Rectangle {
     }
 }
 
-/// Barra de lado a lado; en el acabado cristal flota como una cápsula de vidrio.
+/// Barra de lado a lado.
 component Franja inherits Rectangle {
     in property <length> alto;
     in property <brush> fondo;
-    property <length> margen: Tono.vidrio ? 8px : 0px;
-    height: root.alto + root.margen;
-    Rectangle {
-        x: root.margen;
-        y: root.margen;
-        width: root.width - 2 * root.margen;
-        height: root.alto;
-        border-radius: Tono.vidrio ? min(self.height / 2, 26px) : 0px;
-        border-width: Tono.vidrio ? 1px : 0px;
-        border-color: Tono.borde;
-        background: root.fondo;
-        drop-shadow-blur: 14px;
-        drop-shadow-offset-y: 4px;
-        drop-shadow-color: Tono.sombra;
-        clip: Tono.vidrio;
-        if Tono.vidrio: Reflejo { }
-        @children
+    height: root.alto;
+    background: root.fondo;
+}
+
+/// Estrella de cuatro puntas, como la del logo.
+component Destello inherits Path {
+    in property <brush> tinta;
+    viewbox-width: 20;
+    viewbox-height: 20;
+    commands: "M10 0 Q11.6 8.4 20 10 Q11.6 11.6 10 20 Q8.4 11.6 0 10 Q8.4 8.4 10 0 Z";
+    fill: tinta;
+}
+
+/// Luces de las fiestas colgadas de lado a lado.
+component Guirnalda inherits Rectangle {
+    property <int> arcos: max(3, round(self.width / 124px));
+    property <length> paso: self.width / self.arcos;
+    property <[color]> tintas: Tono.guirnalda == 2 ? [#f3cf7a, #f08fb4, #f3cf7a, #86c5f2, #f5f1e6] : [#e2544f, #f2c04a, #4fbf83, #58b7f0, #f5f1e6];
+    // Titilan despacio y de a tercios; en el celular quedan fijas, para cuidar la batería.
+    property <int> latido;
+    height: 20px;
+    Timer { interval: 2600ms; running: !Datos.movil && !Datos.arrancando; triggered => { root.latido = mod(root.latido + 1, 3); } }
+    for a in root.arcos: Path {
+        x: a * root.paso;
+        y: 1px;
+        width: root.paso;
+        height: 10px;
+        // Slint achica el dibujo para que entre el grosor del trazo: así queda a escala 1.
+        viewbox-width: (self.width - self.stroke-width) / 1px;
+        viewbox-height: (self.height - self.stroke-width) / 1px;
+        stroke: Tono.borde;
+        stroke-width: 1.3px;
+        MoveTo { x: 0; y: 0; }
+        QuadraticTo { control-x: root.paso / 2px; control-y: 18; x: root.paso / 1px; y: 0; }
+    }
+    for i in root.arcos * 4: Destello {
+        property <float> t: (mod(i, 4) + 0.5) / 4;
+        x: (floor(i / 4) + self.t) * root.paso - 6px;
+        y: 1px + 36px * self.t * (1 - self.t) - 1px;
+        width: 12px;
+        height: 12px;
+        tinta: Tono.claro && mod(i, 5) == 4 ? #d9c48a : root.tintas[mod(i, 5)];
+        opacity: !Datos.movil && mod(i, 3) == root.latido ? 0.45 : 1;
+        animate opacity { duration: 900ms; easing: ease-in-out; }
     }
 }
 
@@ -427,14 +451,14 @@ component Boton inherits Rectangle {
     height: 34px;
     min-width: 34px;
     horizontal-stretch: 0;
-    border-radius: Tono.redondo(6px, self.height / 2);
+    border-radius: 6px;
     border-width: 1px;
     opacity: activo ? 1 : 0.4;
     accessible-role: button;
     accessible-label: text;
     accessible-action-default => { if (root.activo) { root.clicked(); } }
-    border-color: principal && Tono.vidrio && !f.has-focus ? Tono.reflejo : t.has-hover || f.has-focus || principal ? Tono.acento : Tono.borde;
-    background: principal ? (t.pressed ? Tono.acento.darker(20%) : t.has-hover ? Tono.acento.brighter(12%) : Tono.principal)
+    border-color: t.has-hover || f.has-focus || principal ? Tono.acento : Tono.borde;
+    background: principal ? (t.pressed ? Tono.acento.darker(20%) : t.has-hover ? Tono.acento.brighter(12%) : Tono.acento)
         : solido && Tono.vidrio ? Tono.opaco : (t.pressed ? Tono.campo : t.has-hover ? Tono.hover : Tono.tarjeta);
     HorizontalLayout {
         padding-left: 12px;
@@ -490,7 +514,7 @@ component Campo inherits Rectangle {
     in property <string> pista;
     callback editado();
     height: 36px;
-    border-radius: Tono.redondo(6px, 12px);
+    border-radius: 6px;
     border-width: 1px;
     border-color: i.has-focus ? Tono.acento : Tono.borde;
     background: Tono.campo;
@@ -530,7 +554,7 @@ component Area inherits Rectangle {
     callback editado();
     // Tamaño fijo: si el texto no cabe, se desliza dentro del recuadro y sigue al cursor.
     height: minimo;
-    border-radius: Tono.redondo(6px, 14px);
+    border-radius: 6px;
     border-width: 1px;
     border-color: i.has-focus ? Tono.acento : Tono.borde;
     background: Tono.campo;
@@ -606,7 +630,7 @@ component Lista inherits Rectangle {
         y: 1px;
         width: 33px;
         height: parent.height - 2px;
-        border-radius: Tono.redondo(6px, 11px);
+        border-radius: 6px;
         background: ta.has-hover ? Tono.hover : Tono.campo;
         // Dibujada: el carácter ▾ no está en todas las fuentes (en Android no).
         Path { width: 10px; height: 6px; commands: "M 0 0 L 10 0 L 5 6 Z"; fill: Tono.acento; stroke-width: 0; }
@@ -627,7 +651,7 @@ component Lista inherits Rectangle {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Tono.opaco;
-            border-radius: Tono.redondo(6px, 12px);
+            border-radius: 6px;
             border-width: 1px;
             border-color: Tono.acento;
             ScrollView {
@@ -676,7 +700,7 @@ component Desplegable inherits Rectangle {
     in property <int> actual;
     callback elegido(int);
     height: 36px;
-    border-radius: Tono.redondo(6px, 12px);
+    border-radius: 6px;
     border-width: 1px;
     border-color: ta.has-hover ? Tono.acento : Tono.borde;
     background: Tono.campo;
@@ -704,7 +728,7 @@ component Desplegable inherits Rectangle {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Tono.opaco;
-            border-radius: Tono.redondo(6px, 12px);
+            border-radius: 6px;
             border-width: 1px;
             border-color: Tono.acento;
             VerticalLayout {
@@ -816,14 +840,12 @@ component Pestana inherits Rectangle {
     in property <bool> elegida;
     callback clicked;
     height: 42px;
-    border-radius: Tono.redondo(6px, self.height / 2);
-    border-width: root.elegida && Tono.vidrio ? 1px : 0px;
-    border-color: Tono.borde;
+    border-radius: 6px;
     background: elegida ? Tono.elegida : tp.has-hover ? Tono.hover : transparent;
     accessible-role: tab;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
-    if root.elegida && !Tono.vidrio: Rectangle { x: 0; width: 3px; height: root.height - 16px; border-radius: 1.5px; background: Tono.acento; }
+    if root.elegida: Rectangle { x: 0; width: 3px; height: root.height - 16px; border-radius: 1.5px; background: Tono.acento; }
     Image { x: 14px; width: 18px; height: 18px; source: root.icono; colorize: root.elegida ? Tono.rotulo : Tono.suave; }
     Text { x: 42px; height: parent.height; text: root.text; color: root.elegida ? Tono.texto : Tono.suave; font-size: 13px; vertical-alignment: center; }
     tp := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -887,7 +909,7 @@ component Recortador inherits Rectangle {
 
     preferred-height: 220px;
     min-height: 160px;
-    border-radius: Tono.redondo(6px, 18px);
+    border-radius: 6px;
     border-width: Tono.vidrio ? 1px : 0px;
     border-color: Tono.borde;
     background: Tono.tarjeta;
@@ -1009,7 +1031,7 @@ component PagStats inherits VerticalLayout {
     property <int> destino: clamp(round(arrastrada + dy / paso), 0, Datos.stats.length - 1);
     Seccion { text: @tr("4 · Estadísticas"); }
     Rectangle {
-        border-radius: Tono.redondo(6px, 18px);
+        border-radius: 6px;
         border-width: Tono.vidrio ? 1px : 0px;
         border-color: Tono.borde;
         background: Tono.tarjeta;
@@ -1050,7 +1072,7 @@ component PagStats inherits VerticalLayout {
                 spacing: 8px;
                 if Datos.editar-stats: Rectangle {
                     width: 34px;
-                    border-radius: Tono.redondo(6px, 12px);
+                    border-radius: 6px;
                     border-width: 1px;
                     border-color: root.arrastrada == n || asa.has-hover ? Tono.acento : Tono.borde;
                     background: root.arrastrada == n ? Tono.elegida : Tono.tarjeta;
@@ -1158,7 +1180,7 @@ component PagPersonajes inherits VerticalLayout {
     Ayuda { text: @tr("«Compartir enlace» sube el personaje abierto y copia un enlace que dura 3 días. «Abrir enlace copiado» importa el que te pasaron, si tocarlo no abre la app."); }
     for p in Datos.personajes: Rectangle {
         height: 60px;
-        border-radius: Tono.redondo(8px, 18px);
+        border-radius: 8px;
         border-width: p.actual ? 1.5px : 1px;
         border-color: p.actual ? Tono.acento : Tono.borde;
         background: tf.has-hover ? Tono.hover : Tono.tarjeta;
@@ -1236,7 +1258,7 @@ component PagConfiguracion inherits VerticalLayout {
     Seccion { text: @tr("Contacto"); }
     Ayuda { text: @tr("Para dudas o para conversar, escríbeme por Discord o entra al servidor."); }
     Rectangle {
-        border-radius: Tono.redondo(6px, 18px);
+        border-radius: 6px;
         border-width: Tono.vidrio ? 1px : 0px;
         border-color: Tono.borde;
         background: Tono.tarjeta;
@@ -1292,7 +1314,7 @@ component PagHistoria inherits VerticalLayout {
     Ayuda { text: @tr("No sale en la imagen ni en el PDF. Se divide sola en mensajes de hasta 2000 caracteres para pegarlos en orden en un hilo de Discord."); }
     for p[n] in Datos.partes-historia: Rectangle {
         height: 46px;
-        border-radius: Tono.redondo(6px, 18px);
+        border-radius: 6px;
         border-width: Tono.vidrio ? 1px : 0px;
         border-color: Tono.borde;
         background: Tono.tarjeta;
@@ -1384,7 +1406,7 @@ component PagImagenes inherits VerticalLayout {
             : @tr("«Abrir emojis» abre el panel de emojis de Windows: el que elijas se agrega como sticker. En los textos también puedes abrirlo con Win + punto.");
     }
     if Datos.elegido >= 0: Rectangle {
-        border-radius: Tono.redondo(6px, 18px);
+        border-radius: 6px;
         border-width: Tono.vidrio ? 1px : 0px;
         border-color: Tono.borde;
         background: Tono.tarjeta;
@@ -1753,7 +1775,7 @@ component PagArbol inherits VerticalLayout {
     }
     if Datos.movil: Boton { text: @tr("Mover recuadros…"); principal: true; clicked => { Datos.acomodando = true; } }
     if root.fondo: Rectangle {
-        border-radius: Tono.redondo(6px, 18px);
+        border-radius: 6px;
         border-width: Tono.vidrio ? 1px : 0px;
         border-color: Tono.borde;
         background: Tono.tarjeta;
@@ -1768,7 +1790,7 @@ component PagArbol inherits VerticalLayout {
     }
     for g[n] in Datos.familia: Rectangle {
         height: 48px;
-        border-radius: Tono.redondo(8px, 18px);
+        border-radius: 8px;
         border-width: Datos.familiar == n ? 1.5px : 1px;
         border-color: Datos.familiar == n ? Tono.acento : Tono.borde;
         background: Datos.familiar == n ? Tono.elegida : tf.has-hover ? Tono.hover : Tono.tarjeta;
@@ -1794,7 +1816,7 @@ component PagArbol inherits VerticalLayout {
         }
     }
     if Datos.familiar >= 0: Rectangle {
-        border-radius: Tono.redondo(6px, 18px);
+        border-radius: 6px;
         border-width: Tono.vidrio ? 1px : 0px;
         border-color: Tono.borde;
         background: Tono.tarjeta;
@@ -1888,7 +1910,7 @@ component PagLinea inherits VerticalLayout {
                 if !ultimo: Rectangle { x: 15px; width: 3px; background: Tono.acento; }
             }
             Rectangle {
-                border-radius: Tono.redondo(6px, 18px);
+                border-radius: 6px;
                 border-width: Tono.vidrio ? 1px : 0px;
                 border-color: Tono.borde;
                 background: Tono.tarjeta;
@@ -1917,7 +1939,7 @@ component PagLinea inherits VerticalLayout {
 }
 
 component SelectorColor inherits Rectangle {
-    border-radius: Tono.redondo(6px, 18px);
+    border-radius: 6px;
     border-width: Tono.vidrio ? 1px : 0px;
     border-color: Tono.borde;
     background: Tono.tarjeta;
@@ -2100,9 +2122,9 @@ component Dialogo inherits Rectangle {
         width: min(root.ancho, root.width - 24px);
         height: min(root.alto, root.libre - (root.abajo > 0px ? 16px : 48px));
         y: root.arriba + (root.libre - self.height) / 2;
-        border-radius: Tono.redondo(10px, 22px);
+        border-radius: 10px;
         border-width: 1px;
-        border-color: Tono.vidrio ? Tono.borde : Tono.acento;
+        border-color: Tono.acento;
         background: Tono.opaco;
         @children
     }
@@ -2132,14 +2154,10 @@ component PagInicio inherits Rectangle {
             if root.resumen: Text { text: @tr("¡Hola de nuevo!"); color: Tono.rotulo; font-family: Tono.titulo; font-size: 31px; }
             if root.resumen && Datos.continua: Rectangle {
                 height: root.ancha ? 220px : 170px;
-                border-radius: Tono.redondo(12px, 18px);
+                border-radius: 12px;
                 border-width: 1px;
-                border-color: Tono.vidrio ? Tono.borde : Tono.acento;
+                border-color: Tono.acento;
                 background: Tono.tarjeta;
-                drop-shadow-blur: 14px;
-                drop-shadow-offset-y: 4px;
-                drop-shadow-color: Tono.sombra;
-                if Tono.vidrio: Reflejo { }
                 HorizontalLayout {
                     padding: 12px;
                     spacing: 16px;
@@ -2186,7 +2204,7 @@ component PagInicio inherits Rectangle {
                         y: floor(n / grilla.columnas) * 74px;
                         width: grilla.w;
                         height: 64px;
-                        border-radius: Tono.redondo(8px, 18px);
+                        border-radius: 8px;
                         border-width: 1px;
                         border-color: tr.has-hover ? Tono.acento : Tono.borde;
                         background: tr.has-hover ? Tono.hover : Tono.tarjeta;
@@ -2218,14 +2236,10 @@ component PagInicio inherits Rectangle {
                 spacing: 8px;
                 Seccion { text: @tr("Crear un personaje"); }
                 Rectangle {
-                    border-radius: Tono.redondo(10px, 18px);
+                    border-radius: 10px;
                     border-width: Tono.vidrio ? 1px : 0px;
                     border-color: Tono.borde;
                     background: Tono.tarjeta;
-                    drop-shadow-blur: 14px;
-                    drop-shadow-offset-y: 4px;
-                    drop-shadow-color: Tono.sombra;
-                    if Tono.vidrio: Reflejo { }
                     VerticalLayout {
                         padding: 14px;
                         spacing: 10px;
@@ -2290,7 +2304,7 @@ component Asistente inherits Rectangle {
         fs.focus();
     }
     background: Datos.movil ? Tono.fondo : #000000b0;
-    if Datos.movil && Tono.vidrio: Paisaje { }
+    if Datos.movil && Tono.con-paisaje: Paisaje { }
     TouchArea { }
     fs := FocusScope {
         init => { self.focus(); }
@@ -2306,7 +2320,7 @@ component Asistente inherits Rectangle {
             width: Datos.movil ? parent.width - 2 * root.lados : min(660px, parent.width - 48px);
             height: Datos.movil ? parent.height - root.arriba - root.abajo : min(640px, parent.height - 48px);
             y: Datos.movil ? root.arriba : (parent.height - self.height) / 2;
-            border-radius: Datos.movil ? 0px : Tono.redondo(12px, 24px);
+            border-radius: Datos.movil ? 0px : 12px;
             border-width: Datos.movil ? 0px : 1px;
             border-color: Tono.acento;
             background: Datos.movil ? transparent : Tono.opaco;
@@ -2356,7 +2370,7 @@ component Asistente inherits Rectangle {
                                     y: floor(n / 2) * 42px;
                                     width: clanes.w;
                                     height: 36px;
-                                    border-radius: Tono.redondo(6px, 12px);
+                                    border-radius: 6px;
                                     border-width: 1px;
                                     border-color: Datos.afiliacion == t || tc.has-hover ? Tono.acento : Tono.borde;
                                     background: Datos.afiliacion == t ? Tono.elegida : tc.has-hover ? Tono.hover : Tono.tarjeta;
@@ -2485,11 +2499,11 @@ component Bienvenida inherits Rectangle {
     property <int> fase;
     opacity: fase == 2 ? 0 : 1;
     animate opacity { duration: 300ms; easing: ease-in; }
-    TouchArea { clicked => { root.fase = 2; } }
+    TouchArea { clicked => { Datos.tapado = false; root.fase = 2; } }
     // Espera a que la ventana ya se haya dibujado: si no, la entrada pasaría sin verse.
     property <int> latidos;
     Timer { interval: 30ms; running: root.fase == 0; triggered => { root.latidos += 1; if (root.latidos >= 5) { root.fase = 1; } } }
-    Timer { interval: 1400ms; running: root.fase == 1; triggered => { root.fase = 2; } }
+    Timer { interval: 1400ms; running: root.fase == 1; triggered => { Datos.tapado = false; root.fase = 2; } }
     Timer { interval: 320ms; running: root.fase == 2; triggered => { Datos.arrancando = false; } }
     Rectangle { background: Tono.opaco; }
     for n in 26: Rectangle {
@@ -2525,6 +2539,369 @@ component Bienvenida inherits Rectangle {
     }
 }
 
+/// La de Navidad: nieva, un cometa sube en espiral y deja un árbol de estrellas, y el logo es su
+/// punta. Un toque la salta. Cuándo sale lo decide fiestas.rs.
+component BienvenidaNavidad inherits Rectangle {
+    // 0: antes de empezar; 1: en marcha; 2: yéndose.
+    property <int> fase;
+    // Segundos desde que empezó: todo lo demás sale de acá.
+    property <float> t: root.fase == 0 ? 0 : 3.6;
+    animate t { duration: 3600ms; }
+    property <length> alto: min(300px, root.height * 0.37);
+    property <length> arriba: (root.height - root.alto) / 2 - 30px;
+    // Por dónde va el cometa, de 0 a 1.
+    property <float> subida: (root.t - 0.35) / 1.25;
+    property <float> logo-t: clamp((root.t - 1.55) / 0.5, 0, 1);
+    property <float> texto-t: clamp((root.t - 1.72) / 0.45, 0, 1);
+    property <float> saludo-t: clamp((root.t - 1.9) / 0.45, 0, 1);
+    pure function brillo(turno: float) -> float { return clamp((root.t - 0.35 - turno * 1.25) / 0.22, 0, 1); }
+    clip: true;
+    opacity: fase == 2 ? 0 : 1;
+    animate opacity { duration: 300ms; easing: ease-in; }
+    TouchArea { clicked => { Datos.tapado = false; root.fase = 2; } }
+    property <int> latidos;
+    Timer { interval: 30ms; running: root.fase == 0; triggered => { root.latidos += 1; if (root.latidos >= 5) { root.fase = 1; } } }
+    Timer { interval: 3200ms; running: root.fase == 1; triggered => { Datos.tapado = false; root.fase = 2; } }
+    Timer { interval: 320ms; running: root.fase == 2; triggered => { Datos.arrancando = false; } }
+    Rectangle { background: @linear-gradient(180deg, #0a1428 0%, #14303f 75%, #1b4249 100%); }
+    for n in 46: Rectangle {
+        property <length> lado: 2px + mod(n * 7, 4) * 1px;
+        x: root.width * mod(n * 37 + 11, 100) / 100;
+        y: root.height * 0.86 * mod(n * 61 + 7, 100) / 100;
+        width: self.lado;
+        height: self.lado;
+        border-radius: self.lado / 2;
+        background: #f3f0e4.with-alpha((0.3 + mod(n * 13, 6) / 10) * clamp((root.t - n * 0.012) / 0.35, 0, 1));
+    }
+    // Colinas nevadas con pinos.
+    Path {
+        y: root.height * 0.84;
+        width: 100%;
+        height: root.height - self.y;
+        property <float> kx: self.width / 100px;
+        property <float> ky: self.height / 20px;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        MoveTo { x: 0; y: 5 * parent.ky; }
+        CubicTo { control-1-x: 18 * parent.kx; control-1-y: 0 * parent.ky; control-2-x: 34 * parent.kx; control-2-y: 2 * parent.ky; x: 52 * parent.kx; y: 5 * parent.ky; }
+        CubicTo { control-1-x: 70 * parent.kx; control-1-y: 8 * parent.ky; control-2-x: 84 * parent.kx; control-2-y: 9 * parent.ky; x: 100 * parent.kx; y: 5 * parent.ky; }
+        LineTo { x: 100 * parent.kx; y: 20 * parent.ky; }
+        LineTo { x: 0; y: 20 * parent.ky; }
+        Close { }
+        fill: #46596f;
+    }
+    for a in [{ x: 0.05, h: 120 }, { x: 0.13, h: 78 }, { x: 0.21, h: 54 }, { x: 0.8, h: 60 }, { x: 0.88, h: 92 }, { x: 0.96, h: 130 }]: Rectangle {
+        x: root.width * a.x - self.width / 2;
+        y: root.height * 0.92 - self.height;
+        width: a.h * 0.6px;
+        height: a.h * 1px;
+        Path { width: 100%; height: 100%; viewbox-width: 60; viewbox-height: 100; commands: "M30 0 L45 46 L15 46 Z M30 24 L52 70 L8 70 Z M30 48 L60 100 L0 100 Z"; fill: #1c4149; }
+        Destello { x: (parent.width - 12px) / 2; y: -9px; width: 12px; height: 12px; tinta: #f2c04a.with-alpha(clamp((root.t - 0.2) / 0.5, 0, 1)); }
+    }
+    Path {
+        y: root.height * 0.89;
+        width: 100%;
+        height: root.height - self.y;
+        property <float> kx: self.width / 100px;
+        property <float> ky: self.height / 20px;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        MoveTo { x: 0; y: 5 * parent.ky; }
+        CubicTo { control-1-x: 22 * parent.kx; control-1-y: 9 * parent.ky; control-2-x: 40 * parent.kx; control-2-y: 3 * parent.ky; x: 60 * parent.kx; y: 4 * parent.ky; }
+        CubicTo { control-1-x: 80 * parent.kx; control-1-y: 5 * parent.ky; control-2-x: 88 * parent.kx; control-2-y: 8 * parent.ky; x: 100 * parent.kx; y: 3 * parent.ky; }
+        LineTo { x: 100 * parent.kx; y: 20 * parent.ky; }
+        LineTo { x: 0; y: 20 * parent.ky; }
+        Close { }
+        fill: #8795a8;
+    }
+    // Nieve
+    for n in 44: Rectangle {
+        property <length> lado: 2.4px + mod(n, 3) * 1.4px;
+        x: root.width * mod(n * 53 + 19, 100) / 100 + 9px * sin(root.t * 75deg + n * 57deg);
+        y: mod(root.height / 1px * mod(n * 71, 100) / 100 + root.t * (26 + mod(n, 5) * 13), max(1, root.height / 1px)) * 1px;
+        width: self.lado;
+        height: self.lado;
+        border-radius: self.lado / 2;
+        background: white.with-alpha(clamp(root.t / 0.5, 0, 1) * (0.35 + mod(n, 4) * 0.12));
+    }
+    // El árbol
+    for l in Tono.tramos: Path {
+        // Cada tramo ocupa solo su lugar: dibujar cuesta según el tamaño del recuadro.
+        x: root.width / 2 + l.x * root.alto;
+        y: root.arriba + l.y * root.alto;
+        width: l.ancho * root.alto;
+        height: l.alto * root.alto;
+        viewbox-width: (self.width - self.stroke-width) / root.alto * 1000;
+        viewbox-height: (self.height - self.stroke-width) / root.alto * 1000;
+        commands: l.trazo;
+        visible: root.brillo(l.turno) > 0;
+        stroke: #8ebdb2.with-alpha(root.brillo(l.turno) * (l.adelante ? 0.6 : 0.2));
+        stroke-width: 1.4px;
+    }
+    for l in Tono.luces: Rectangle {
+        property <float> a: root.brillo(l.turno);
+        x: root.width / 2 + l.x * root.alto;
+        y: root.arriba + l.y * root.alto;
+        width: 0px;
+        height: 0px;
+        property <float> ve: self.a * (l.adelante ? 1 : 0.5);
+        visible: self.a > 0;
+        if l.luz: Rectangle { x: -self.width / 2; y: -self.height / 2; width: 16px + 6px * l.lado; height: self.width; border-radius: self.width / 2; background: l.tinta.with-alpha(0.16 * parent.ve); }
+        if l.luz: Destello { x: -self.width / 2; y: -self.height / 2; width: (14px + 6px * l.lado) * (2 - parent.a); height: self.width; tinta: l.tinta.with-alpha(parent.ve); }
+        if !l.luz: Rectangle { x: -self.width / 2; y: -self.height / 2; width: 4px + 1.2px * l.lado; height: self.width; border-radius: self.width / 2; background: #fff6dc.with-alpha(parent.ve); }
+    }
+    // El cometa y su cola, sobre la misma espiral que dibuja Rust.
+    if root.subida > 0 && root.subida < 1: Rectangle {
+        for k in 22: Rectangle {
+            property <float> u: max(0, root.subida - (21 - k) * 0.009);
+            property <angle> giro: self.u * 1980deg - 0.4rad;
+            property <float> radio: pow(1 - self.u, 0.92) * 0.47 + 0.01;
+            property <length> lado: 1.5px + 8px * k / 21;
+            x: root.width / 2 + self.radio * cos(self.giro) * root.alto - self.lado / 2;
+            y: root.arriba + (1 - self.u * 0.9 + self.radio * 0.2 * sin(self.giro)) * root.alto - self.lado / 2;
+            width: self.lado;
+            height: self.lado;
+            border-radius: self.lado / 2;
+            background: #f8d98c.with-alpha(k / 26);
+            if k == 21: Destello { x: (parent.width - 30px) / 2; y: (parent.height - 30px) / 2; width: 30px; height: 30px; tinta: #fffdf2; }
+        }
+    }
+    // El logo, tal cual es, en la punta.
+    if root.logo-t > 0 && root.logo-t < 1: Rectangle {
+        y: root.arriba - 24px - self.height / 2;
+        width: 60px + 220px * root.logo-t;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: #f2c04a;
+        opacity: (1 - root.logo-t) * 0.7;
+    }
+    Image {
+        // Se pasa un poco del tamaño y vuelve.
+        property <float> q: root.logo-t - 1;
+        property <length> lado: 132px * (0.4 + 0.6 * (1 + 2.7 * self.q * self.q * self.q + 1.7 * self.q * self.q));
+        y: root.arriba - 24px - self.lado / 2;
+        width: self.lado;
+        height: self.lado;
+        source: @image-url("../assets/logo.svg");
+        opacity: clamp(root.logo-t * 2.5, 0, 1);
+    }
+    Text {
+        y: root.arriba + root.alto + 26px + 14px * pow(1 - root.texto-t, 3);
+        text: "Starlogs";
+        color: #f5cf78;
+        font-family: Tono.marca;
+        font-size: 38px;
+        opacity: root.texto-t;
+    }
+    Text {
+        y: root.arriba + root.alto + 80px + 10px * pow(1 - root.saludo-t, 3);
+        text: @tr("Felices fiestas");
+        color: #eef1f8;
+        font-family: Tono.titulo;
+        font-size: 21px;
+        opacity: root.saludo-t;
+    }
+}
+
+/// Pone un tema con un toque y, si no gusta, vuelve al que había.
+component BotonTema inherits HorizontalLayout {
+    in property <int> tema;
+    in property <string> nombre;
+    // El que había antes de tocarlo, o -1.
+    property <int> antes: -1;
+    property <bool> puesto: Tono.elegido == root.tema;
+    padding-left: 14px;
+    padding-bottom: 4px;
+    alignment: start;
+    Boton {
+        height: Datos.movil ? 40px : 34px;
+        text: !root.puesto ? @tr("Usar el tema de {}", root.nombre) : root.antes >= 0 ? @tr("Volver a mi tema") : @tr("Tema de {} puesto", root.nombre);
+        principal: !root.puesto;
+        activo: !root.puesto || root.antes >= 0;
+        clicked => {
+            if (root.puesto) {
+                Tono.elegido = root.antes;
+            } else {
+                root.antes = Tono.elegido;
+                Tono.elegido = root.tema;
+            }
+            Tono.cambio();
+        }
+    }
+}
+
+/// Un fuego artificial: sube desde la ciudad, estalla y sus chispas caen y se apagan.
+component Fuego inherits Rectangle {
+    // Segundos desde que estalla; antes es negativo.
+    in property <float> t;
+    in property <length> radio;
+    in property <length> suelo;
+    in property <color> tinta;
+    // De dónde sale el cohete, hacia un lado.
+    in property <float> lado: 0.2;
+    property <float> u: clamp(root.t / 1.4, 0, 1);
+    property <float> abre: 1 - pow(1 - root.u, 3);
+    width: 0px;
+    height: 0px;
+    // La estela del cohete.
+    if root.t > -0.5 && root.t < 0.12: Rectangle {
+        for k in 10: Rectangle {
+            property <float> s: clamp((root.t + 0.5 - k * 0.018) / 0.5, 0, 1);
+            property <float> falta: pow(1 - self.s, 1.7);
+            property <length> d: 4.5px - k * 0.35px;
+            x: root.radio * root.lado * self.falta - self.d / 2;
+            y: root.suelo * self.falta - self.d / 2;
+            width: self.d;
+            height: self.d;
+            border-radius: self.d / 2;
+            background: #fff3dc.with-alpha((1 - k / 10) * clamp(1 - root.t / 0.12, 0, 1));
+        }
+    }
+    if root.t > 0 && root.u < 1: Rectangle {
+        // El destello del estallido.
+        Rectangle {
+            x: -self.width / 2;
+            y: -self.height / 2;
+            width: root.radio * (0.3 + 1.1 * root.abre);
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.tinta.with-alpha(0.22 * pow(1 - root.u, 4));
+        }
+        // 18 rayos de seis chispas, que dejan ver su estela, y, adentro, 12 más.
+        for n in 120: Rectangle {
+            property <bool> dentro: n >= 108;
+            property <int> cola: self.dentro ? 0 : mod(n, 6);
+            property <int> rayo: floor(n / 6);
+            property <angle> giro: self.dentro ? (n - 108) * 30deg + 11deg : self.rayo * 20deg + mod(self.rayo * 7, 5) * 2deg;
+            property <float> largo: (self.dentro ? 0.5 : 0.86 + mod(self.rayo * 5, 4) * 0.05) * (1 - self.cola * 0.085);
+            property <length> d: (self.dentro ? 4px : 6.5px - self.cola * 0.8px) * (1 - 0.4 * root.u);
+            x: cos(self.giro) * self.largo * root.abre * root.radio - self.d / 2;
+            y: (sin(self.giro) * self.largo * root.abre + 0.3 * root.u * root.u) * root.radio - self.d / 2;
+            width: self.d;
+            height: self.d;
+            border-radius: self.d / 2;
+            background: (self.dentro || self.cola == 0 ? root.tinta.mix(white, 0.5) : root.tinta).with-alpha((1 - pow(root.u, 3)) * (1 - self.cola * 0.14));
+        }
+    }
+}
+
+/// Una figura hecha de chispas: salen del centro, se pasan un poco y se acomodan.
+component Figura inherits Rectangle {
+    in property <[ChispaFila]> puntos;
+    // Segundos desde el estallido.
+    in property <float> t;
+    in property <length> alto;
+    // Tamaño de cada punto.
+    in property <length> punto;
+    width: 0px;
+    height: 0px;
+    for c[n] in root.puntos: Rectangle {
+        property <float> u: clamp((root.t - mod(n * 7, 10) * 0.018) / 0.85, 0, 1);
+        property <float> q: self.u - 1;
+        property <float> va: 1 + 2.4 * self.q * self.q * self.q + 1.4 * self.q * self.q;
+        visible: self.u > 0;
+        x: c.x * root.alto * self.va;
+        y: c.y * root.alto * self.va + 34px * sin(self.u * 180deg) * (1 - self.u);
+        width: 0px;
+        height: 0px;
+        Rectangle { x: -self.width / 2; y: -self.height / 2; width: root.punto * 2.4; height: self.width; border-radius: self.width / 2; background: c.tinta.with-alpha(0.2 * parent.u); }
+        if c.brilla: Destello { x: -self.width / 2; y: -self.height / 2; width: root.punto * (2.8 + 0.6 * sin(root.t * 260deg + n * 70deg)); height: self.width; tinta: c.tinta; }
+        if !c.brilla: Rectangle { x: -self.width / 2; y: -self.height / 2; width: root.punto; height: self.width; border-radius: self.width / 2; background: c.tinta; }
+    }
+}
+
+/// La de Año nuevo: suben fuegos artificiales sobre la ciudad y sus chispas forman el logo y el
+/// año. Un toque la salta. Cuándo sale lo decide fiestas.rs.
+component BienvenidaAnioNuevo inherits Rectangle {
+    // 0: antes de empezar; 1: en marcha; 2: yéndose.
+    property <int> fase;
+    // Segundos desde que empezó: todo lo demás sale de acá.
+    property <float> t: root.fase == 0 ? 0 : 4.2;
+    animate t { duration: 4200ms; }
+    // Alto del número, para que entre también en un celular.
+    property <length> alto: min(130px, root.width * 0.24, root.height * 0.17);
+    property <length> arriba: root.height * 0.45 - root.alto / 2;
+    property <length> medio: root.arriba + root.alto / 2;
+    property <length> radio: min(190px, root.width * 0.36, root.height * 0.24);
+    property <length> suelo: root.height * 0.9;
+    property <length> logo-alto: min(190px, root.height * 0.22);
+    property <length> logo-y: root.arriba - 22px - self.logo-alto / 2;
+    property <float> texto-t: clamp((root.t - 2.1) / 0.45, 0, 1);
+    property <float> saludo-t: clamp((root.t - 2.3) / 0.45, 0, 1);
+    clip: true;
+    opacity: fase == 2 ? 0 : 1;
+    animate opacity { duration: 300ms; easing: ease-in; }
+    TouchArea { clicked => { Datos.tapado = false; root.fase = 2; } }
+    property <int> latidos;
+    Timer { interval: 30ms; running: root.fase == 0; triggered => { root.latidos += 1; if (root.latidos >= 5) { root.fase = 1; } } }
+    Timer { interval: 3800ms; running: root.fase == 1; triggered => { Datos.tapado = false; root.fase = 2; } }
+    Timer { interval: 320ms; running: root.fase == 2; triggered => { Datos.arrancando = false; } }
+    Rectangle { background: @linear-gradient(180deg, #080818 0%, #1a1438 62%, #4a2450 100%); }
+    for n in 40: Rectangle {
+        property <length> d: 1.6px + mod(n * 7, 3) * 0.8px;
+        x: root.width * mod(n * 37 + 11, 100) / 100;
+        y: root.height * 0.8 * mod(n * 61 + 7, 100) / 100;
+        width: self.d;
+        height: self.d;
+        border-radius: self.d / 2;
+        background: #fff3dc.with-alpha((0.2 + mod(n * 13, 6) / 12) * clamp((root.t - n * 0.01) / 0.3, 0, 1));
+    }
+    for f in [
+        { x: 0.2, y: 0.3, r: 0.75, t: 0.6, c: #f08fb4 },
+        { x: 0.5, y: -1, r: 1.0, t: 1.0, c: #f3cf7a },
+        { x: 0.82, y: 0.24, r: 0.8, t: 1.35, c: #86c5f2 },
+        { x: 0.5, y: -2, r: 0.9, t: 1.65, c: #5cc4ff },
+        { x: 0.14, y: 0.6, r: 0.6, t: 1.75, c: #f3cf7a },
+        { x: 0.88, y: 0.58, r: 0.65, t: 2.1, c: #f08fb4 },
+        { x: 0.26, y: 0.16, r: 0.6, t: 2.5, c: #86c5f2 },
+        { x: 0.74, y: 0.13, r: 0.6, t: 2.75, c: #f3cf7a },
+    ]: Fuego {
+        x: root.width * f.x;
+        y: f.y == -2 ? root.logo-y : f.y == -1 ? root.medio : root.height * f.y;
+        t: root.t - f.t;
+        radio: root.radio * f.r;
+        suelo: root.suelo - self.y;
+        lado: f.x < 0.5 ? 0.35 : -0.35;
+        tinta: f.c;
+    }
+    // La ciudad.
+    for n in 18: Rectangle {
+        x: root.width * n / 18 - 1px;
+        y: root.height - self.height;
+        width: root.width / 18 + 2px;
+        height: root.height * (0.07 + mod(n * 7 + 3, 9) * 0.011);
+        background: #1d1433;
+        for v in 6: Rectangle {
+            visible: mod(n * 5 + v * 3, 4) < 2;
+            x: parent.width * (0.2 + mod(v, 2) * 0.38);
+            y: 10px + floor(v / 2) * 15px;
+            width: 5px;
+            height: 6px;
+            background: #f3cf7a.with-alpha(0.75);
+        }
+    }
+    // El logo y el año salen cada uno de su estallido.
+    Figura { x: root.width / 2; y: root.logo-y; puntos: Tono.logo-chispas; t: root.t - 1.65; alto: root.logo-alto; punto: root.logo-alto * 0.021; }
+    Figura { x: root.width / 2; y: root.medio; puntos: Tono.anio; t: root.t - 1.0; alto: root.alto; punto: root.alto * 0.055; }
+    Text {
+        y: root.arriba + root.alto + 24px + 14px * pow(1 - root.texto-t, 3);
+        text: "Starlogs";
+        color: #f5d68c;
+        font-family: Tono.marca;
+        font-size: 38px;
+        opacity: root.texto-t;
+    }
+    Text {
+        y: root.arriba + root.alto + 78px + 10px * pow(1 - root.saludo-t, 3);
+        text: @tr("¡Feliz año nuevo!");
+        color: #f6eef5;
+        font-family: Tono.titulo;
+        font-size: 21px;
+        opacity: root.saludo-t;
+    }
+}
+
 /// Botón de pestaña para el celular: icono arriba y nombre abajo.
 component PestanaMovil inherits Rectangle {
     in property <string> text;
@@ -2532,16 +2909,14 @@ component PestanaMovil inherits Rectangle {
     in property <bool> elegida;
     callback clicked;
     width: max(84px, rotulo.preferred-width + 16px);
-    border-radius: Tono.redondo(6px, 22px);
-    border-width: root.elegida && Tono.vidrio ? 1px : 0px;
-    border-color: Tono.borde;
+    border-radius: 6px;
     background: elegida ? Tono.elegida : transparent;
     accessible-role: tab;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
     Image { y: 8px; width: 22px; height: 22px; source: root.icono; colorize: root.elegida ? Tono.rotulo : Tono.suave; }
     rotulo := Text { y: 33px; width: parent.width - 4px; text: root.text; color: root.elegida ? Tono.texto : Tono.suave; font-size: 11px; horizontal-alignment: center; overflow: elide; }
-    if root.elegida && !Tono.vidrio: Rectangle { y: parent.height - 3px; x: 14px; width: parent.width - 28px; height: 3px; border-radius: 1.5px; background: Tono.acento; }
+    if root.elegida: Rectangle { y: parent.height - 3px; x: 14px; width: parent.width - 28px; height: 3px; border-radius: 1.5px; background: Tono.acento; }
     TouchArea { clicked => { root.clicked(); } }
 }
 
@@ -2620,9 +2995,9 @@ export component App inherits Window {
     changed width => { Tono.pintar-paisaje(); }
     changed height => { Tono.pintar-paisaje(); }
 
-    // Fondo de la ventana; en el acabado cristal es un degradado que se ve a través de los paneles.
+    // Fondo de la ventana: el degradado es lo que se ve hasta que el otro está pintado.
     Rectangle { background: @linear-gradient(135deg, Tono.brillo-a 0%, Tono.fondo 55%, Tono.brillo-b 100%); }
-    if Tono.vidrio: Paisaje { }
+    if Tono.con-paisaje && !Datos.tapado: Paisaje { }
     teclas := FocusScope {
         key-pressed(e) => {
             if (e.modifiers.control && !e.modifiers.alt) {
@@ -2656,6 +3031,7 @@ export component App inherits Window {
             reject
         }
         VerticalLayout {
+            visible: !Datos.tapado;
             padding-top: root.safe-area-insets.top;
             padding-left: root.safe-area-insets.left;
             padding-right: root.safe-area-insets.right;
@@ -2685,23 +3061,15 @@ export component App inherits Window {
                     Boton { text: @tr("Texto Discord"); principal: true; clicked => { Datos.discord(); } }
                 }
             }
+            if !Datos.movil && Tono.guirnalda > 0: Guirnalda { }
             if !Datos.movil: HorizontalLayout {
                 vertical-stretch: 1;
                 Rectangle {
-                    width: Tono.vidrio ? 212px : 196px;
+                    width: 196px;
                     lat := Rectangle {
-                        x: Tono.vidrio ? 8px : 0px;
-                        y: self.x;
                         width: 196px;
-                        height: parent.height - self.y;
-                        border-radius: Tono.redondo(0px, 24px);
-                        border-width: Tono.vidrio ? 1px : 0px;
-                        border-color: Tono.borde;
+                        height: parent.height;
                         background: Tono.lateral;
-                        drop-shadow-blur: 14px;
-                        drop-shadow-offset-y: 4px;
-                        drop-shadow-color: Tono.sombra;
-                        if Tono.vidrio: Reflejo { }
                         // El logo de la app en marca de agua, siempre el mismo.
                         if parent.height > 660px: Image { property <length> lado: min(110px, parent.height - 600px); y: parent.height - self.lado - 8px; width: self.lado; height: self.lado; source: Tono.emblema; opacity: 0.35; TouchArea { clicked => { Datos.tocar-logo(); } } }
                         VerticalLayout {
@@ -2771,6 +3139,7 @@ export component App inherits Window {
                     Boton { text: @tr("Menú"); clicked => { root.ver-menu = true; } }
                 }
             }
+            if Datos.movil && Tono.guirnalda > 0: Guirnalda { }
             if Datos.movil && !root.ver-ficha: Franja {
                 alto: 56px;
                 fondo: Tono.lateral;
@@ -2832,7 +3201,7 @@ export component App inherits Window {
             }
 
             if Datos.version-nueva != "": Franja {
-                alto: Tono.vidrio ? 46px : 40px;
+                alto: 40px;
                 fondo: Tono.elegida;
                 HorizontalLayout {
                     padding-left: 12px;
@@ -2846,7 +3215,8 @@ export component App inherits Window {
             }
             Rectangle {
                 height: Datos.movil ? 30px : 26px;
-                background: Tono.vidrio ? transparent : Tono.panel;
+                // En el celular, sin aviso, deja ver el dibujo del fondo entero.
+                background: Datos.movil && Datos.aviso == "" ? transparent : Tono.panel;
                 Text { x: 12px; width: parent.width - 24px; height: parent.height; text: Datos.aviso; color: Datos.aviso-error ? Tono.error : Tono.suave; font-size: 12px; vertical-alignment: center; overflow: elide; }
             }
         }
@@ -2954,7 +3324,7 @@ export component App inherits Window {
             y: root.safe-area-insets.top + 48px;
             width: min(260px, parent.width - 16px);
             height: menu.preferred-height;
-            border-radius: Tono.redondo(10px, 20px);
+            border-radius: 10px;
             border-width: 1px;
             border-color: Tono.borde;
             background: Tono.opaco;
@@ -3038,10 +3408,14 @@ export component App inherits Window {
                             padding-top: n == 0 ? 0px : 10px;
                             spacing: 6px;
                             Text { text: @tr("Versión {}", v.version); color: Tono.acento; font-size: 15px; font-weight: 700; }
-                            for c in v.cambios: HorizontalLayout {
+                            for c[i] in v.cambios: VerticalLayout {
                                 spacing: 8px;
-                                Text { text: "•"; color: Tono.suave; font-size: 14px; horizontal-stretch: 0; }
-                                Text { text: c; color: Tono.texto; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { text: "•"; color: Tono.suave; font-size: 14px; horizontal-stretch: 0; }
+                                    Text { text: c; color: Tono.texto; font-size: 14px; wrap: word-wrap; horizontal-stretch: 1; }
+                                }
+                                if i == 0 && v.tema >= 0: BotonTema { tema: v.tema; nombre: v.tema-nombre; }
                             }
                         }
                     }
@@ -3255,5 +3629,7 @@ export component App inherits Window {
             }
         }
     }
-    if Datos.arrancando: Bienvenida { }
+    if Datos.arrancando && Datos.apertura == 0: Bienvenida { }
+    if Datos.arrancando && Datos.apertura == 1: BienvenidaNavidad { }
+    if Datos.arrancando && Datos.apertura == 2: BienvenidaAnioNuevo { }
 }

@@ -67,7 +67,7 @@ new version when you open it, and Android asks you to confirm the installation. 
 - **Style** changes the banner (a landscape for each affiliation or your own image, which you can crop and adjust), the fonts,
   light or dark paper, and the sheet's colors with a color wheel; “Reset all to the clan's” undoes the color changes.
 - **English or Spanish**: the first time you open the app, a welcome screen lets you choose the language.
-- **Settings** changes the language, the app's color (Starlogs, Forest, Ocean, Sand, Plum, Midnight or Slate),
+- **Settings** changes the language, the app's color (Starlogs, Forest, Ocean, Sand, Plum, Midnight, Slate or Christmas), each with its own background drawing,
   the window finish (matte, glass, neutral or high contrast), light or dark mode and whether the app looks for new versions
   by itself, and has a **Contact** section with my Discord username and the server.
 - **Bug reports and suggestions**: from Settings you can tell me what went wrong or what you would like, with up to 3 screenshots.
