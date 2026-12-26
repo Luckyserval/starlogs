@@ -2674,10 +2674,19 @@ impl WindowInner {
         let Some(window_item) = ItemRef::downcast_pin::<crate::items::WindowItem>(root_item) else {
             return;
         };
+        let opening = size.height > window_item.virtual_keyboard_size().height;
         window_item.virtual_keyboard_position.set(origin);
         window_item.virtual_keyboard_size.set(size);
         if let Some(focus_item) = self.focus_item.borrow().upgrade() {
-            focus_item.try_scroll_into_visible(crate::items::ScrollBehavior::Smooth);
+            // Starlogs: a long text doesn't fit; what has to be seen is its cursor, and only when
+            // the keyboard takes room away.
+            if let Some(text) = focus_item.downcast::<crate::items::TextInput>() {
+                if opening {
+                    text.as_pin_ref().reveal_cursor(&self.window_adapter(), &focus_item);
+                }
+            } else {
+                focus_item.try_scroll_into_visible(crate::items::ScrollBehavior::Smooth);
+            }
         }
     }
 

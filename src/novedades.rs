@@ -6,6 +6,13 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.9.1",
+        &[
+            "Frase icónica: escribe la frase que define a tu gato y aparece en la ficha, debajo del rango y el clan. Está en Identidad.",
+            "En el celular, los textos largos se deslizan bien también después de pegarlos.",
+        ],
+    ),
+    (
         "0.9.0",
         &[
             "Tema Navidad: un bosque nevado bajo las estrellas y una guirnalda de luces de colores. Puedes ponerlo aquí mismo o en Configuración.",

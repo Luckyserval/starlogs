@@ -26,6 +26,21 @@ msgstr "Rank"
 msgid "Guerrera, aprendiz, líder…"
 msgstr "Warrior, apprentice, leader…"
 
+msgid "Frase icónica (opcional)"
+msgstr "Iconic quote (optional)"
+
+msgid "El bosque recuerda a quien lo escucha."
+msgstr "The forest remembers those who listen."
+
+msgid "Va en la ficha debajo del rango y el clan, con el guion y las comillas puestos."
+msgstr "It goes on the sheet below the rank and clan, with the dash and quotation marks added for you."
+
+msgid "Frase icónica: escribe la frase que define a tu gato y aparece en la ficha, debajo del rango y el clan. Está en Identidad."
+msgstr "Iconic quote: write the line that defines your cat and it shows on the sheet, below the rank and clan. It's in Identity."
+
+msgid "En el celular, los textos largos se deslizan bien también después de pegarlos."
+msgstr "On phones, long texts scroll properly, even right after pasting them."
+
 msgid "3 · Raza"
 msgstr "3 · Breed"
 

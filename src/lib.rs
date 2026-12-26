@@ -255,6 +255,7 @@ impl Ctx {
         f.nombre = d.get_nombre().into();
         f.afiliacion = d.get_afiliacion().into();
         f.rango = d.get_rango().into();
+        f.frase = d.get_frase().into();
         f.raza = d.get_raza().into();
         f.habilidades = d.get_habilidades().into();
         f.debilidades = d.get_debilidades().into();
@@ -298,6 +299,7 @@ impl Ctx {
             d.set_nombre((&f.nombre).into());
             d.set_afiliacion((&f.afiliacion).into());
             d.set_rango((&f.rango).into());
+            d.set_frase((&f.frase).into());
             d.set_raza((&f.raza).into());
             d.set_habilidades((&f.habilidades).into());
             d.set_debilidades((&f.debilidades).into());
@@ -768,7 +770,17 @@ impl Ctx {
                 copiada: false,
             })
             .collect();
-        e.partes.set_vec(filas);
+        // Fila por fila: vaciar la lista achica la página un instante y la hace saltar.
+        for (n, fila) in filas.iter().enumerate() {
+            if n < e.partes.row_count() {
+                e.partes.set_row_data(n, fila.clone());
+            } else {
+                e.partes.push(fila.clone());
+            }
+        }
+        while e.partes.row_count() > filas.len() {
+            e.partes.remove(e.partes.row_count() - 1);
+        }
     }
 
     fn mostrar_puntos(&self) {

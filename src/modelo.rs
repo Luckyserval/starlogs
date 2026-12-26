@@ -157,6 +157,8 @@ pub const CAJA_ANCHO: f32 = 170.0;
 pub const CAJA_ALTO: f32 = 214.0;
 pub const MAX_FAMILIARES: usize = 60;
 pub const MAX_SUCESOS: usize = 300;
+/// Lo que entra de la frase icónica en la cabecera, en caracteres.
+const MAX_FRASE: usize = 150;
 
 /// Un gato del árbol genealógico. `x` e `y` son el centro de su recuadro.
 #[derive(Clone, Serialize, Deserialize)]
@@ -269,6 +271,8 @@ pub struct Ficha {
     pub nombre: String,
     pub afiliacion: String,
     pub rango: String,
+    /// Frase icónica; opcional (los archivos de antes no la tienen). Ver [`Ficha::cita`].
+    pub frase: String,
     pub raza: String,
     pub stats: Vec<Stat>,
     pub limite: u32,
@@ -328,6 +332,7 @@ impl Default for Ficha {
             nombre: t(),
             afiliacion: tr!("Clan del Trueno").into(),
             rango: t(),
+            frase: t(),
             raza: t(),
             stats: ["Fuerza", "Velocidad", "Agilidad", "Sigilo", "Caza", "Combate", "Resistencia", "Inteligencia"]
                 .map(|n| Stat { nombre: tr!(n).into(), valor: 1 })
@@ -429,6 +434,20 @@ impl Ficha {
         f.sanear_arbol();
         f.sucesos.truncate(MAX_SUCESOS);
         Ok(f)
+    }
+
+    /// La frase icónica como se muestra: con guion y entre comillas, que no se repiten si ya se
+    /// escribieron. `None` si no hay.
+    pub fn cita(&self) -> Option<String> {
+        let t = self.frase.split_whitespace().collect::<Vec<_>>().join(" ");
+        let t = t.trim_start_matches(['-', '–', '—', ' ']);
+        let pares = [('"', '"'), ('“', '”'), ('«', '»')];
+        let t = pares.iter().find_map(|(a, b)| t.strip_prefix(*a)?.strip_suffix(*b)).unwrap_or(t).trim();
+        let mut corta: String = t.chars().take(MAX_FRASE).collect();
+        if corta.len() < t.len() {
+            corta = format!("{}…", corta.trim_end());
+        }
+        (!corta.is_empty()).then(|| format!("- \"{corta}\""))
     }
 
     /// Lo que se escribe en la esquina de las imágenes, si se pidió.

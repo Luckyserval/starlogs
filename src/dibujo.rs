@@ -40,6 +40,7 @@ pub struct Disposicion {
     pub alto: f32,
     nombre: Parrafo,
     subtitulo: Parrafo,
+    frase: Option<Parrafo>,
     paneles: Vec<Panel>,
     retrato: [f32; 4],
     /// (y, valor) de cada fila de estrellas.
@@ -135,6 +136,17 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
     let sub =
         [f.rango.trim(), f.afiliacion.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
     let subtitulo = fu.ajustar(&sub, f_txt, 29.0, 18.0, 590.0);
+    // La frase icónica, en dos renglones como mucho: se achica hasta que entre.
+    let frase = f.cita().map(|t| {
+        let mut tam = 24.0;
+        loop {
+            let par = fu.componer(&[(&t, false)], f_txt, tam, 590.0);
+            if par.lineas.len() <= 2 || tam <= 14.0 {
+                return par;
+            }
+            tam -= 1.0;
+        }
+    });
 
     let util = ANCHO - 2.0 * MARGEN;
     let (izq, der) = (330.0, util - 330.0 - SEP);
@@ -229,7 +241,7 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
     y += p.caja[3];
     paneles.push(p);
 
-    Disposicion { alto: (y + 50.0).ceil(), nombre, subtitulo, paneles, retrato, estrellas, estrellas_x }
+    Disposicion { alto: (y + 50.0).ceil(), nombre, subtitulo, frase, paneles, retrato, estrellas, estrellas_x }
 }
 
 // ───────────────────────── Pincel ─────────────────────────
@@ -500,10 +512,14 @@ pub fn frente(pm: &mut PixmapMut, esc: f32, f: &Ficha, d: &Disposicion, fu: &mut
     p.figura(t.rellenos, t.lineas, (mx, my), 72.0, 0.0, rgb(mezcla(t.acento, t.luna, 0.45)));
 
     // Nombre y subtítulo, con sombra para que se lean sobre la escena.
-    let total = d.nombre.alto() + d.subtitulo.alto();
+    // Sin rango ni clan, la frase sube a su lugar.
+    let sub = if d.subtitulo.lineas.iter().all(|l| l.ancho == 0.0) && d.frase.is_some() { 0.0 } else { d.subtitulo.alto() };
+    let total = d.nombre.alto() + sub + d.frase.as_ref().map_or(0.0, |p| p.alto() + 2.0);
     let ny = (CABECERA - total) / 2.0 - 12.0;
+    let ys = ny + d.nombre.alto() - 2.0;
     let lema = tema::legible(mezcla(t.acento, 0xffffff, 0.55), detras, 3.5);
-    for (par, y, col) in [(&d.nombre, ny, crema), (&d.subtitulo, ny + d.nombre.alto() - 2.0, lema)] {
+    let frase = d.frase.as_ref().map(|p| (p, ys + sub + 2.0, crema));
+    for (par, y, col) in [(&d.nombre, ny, crema), (&d.subtitulo, ys, lema)].into_iter().chain(frase) {
         for (dx, dy) in [(0.0, 3.0), (2.0, 1.5), (-2.0, 1.5)] {
             fu.dibujar(pm, esc, par, 212.0 + dx, y + dy, alfa(contorno, 0.6));
         }

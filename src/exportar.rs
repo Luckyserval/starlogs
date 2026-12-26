@@ -130,6 +130,9 @@ fn armar(f: &Ficha) -> String {
             t += &format!("**{}:** {}\n", tr!(r), v.trim());
         }
     }
+    if let Some(c) = f.cita() {
+        t += &format!("*{c}*\n");
+    }
     if !f.stats.is_empty() {
         t += &format!("## {}\n", tr!("Estadísticas ({}/{})", f.puntos(), f.limite));
         for s in &f.stats {
@@ -219,6 +222,7 @@ mod pruebas {
         let mut f = Ficha {
             nombre: "Garra de Ámbar".into(),
             rango: "Guerrera".into(),
+            frase: "El bosque recuerda a quien lo escucha.".into(),
             raza: "Bosque de Noruega".into(),
             habilidades: "Salto del trueno: cae sobre su presa desde las ramas altas sin hacer ruido.\nRastreo: sigue un olor aun después de la lluvia.\nNado torpe 🐟".into(),
             debilidades: "Agua profunda: entra en pánico.\nOído izquierdo dañado".into(),
@@ -236,6 +240,17 @@ mod pruebas {
             f.poner_stat(i, v);
         }
         f
+    }
+
+    #[test]
+    fn frase_con_guion_y_comillas() {
+        let cita = |t: &str| Ficha { frase: t.into(), ..Default::default() }.cita();
+        for t in ["Soy el bosque.", "- Soy el bosque.", "\"Soy el bosque.\"", "— «Soy el bosque.»", " -\"Soy  el\nbosque.\" "] {
+            assert_eq!(cita(t).as_deref(), Some("- \"Soy el bosque.\""), "{t}");
+        }
+        assert!(["", "  ", "-", "\"\""].into_iter().all(|t| cita(t).is_none()));
+        assert_eq!(cita(&"ñ".repeat(400)).unwrap().chars().count(), 155);
+        assert!(discord(&ejemplo(), false)[0].contains("*- \"El bosque recuerda a quien lo escucha.\"*"));
     }
 
     #[test]

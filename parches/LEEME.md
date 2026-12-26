@@ -25,7 +25,7 @@ Slint sigue componiendo.
 ## i-slint-core
 
 Copia de `i-slint-core` 1.19.1 (de Slint, misma licencia: ver `LICENSES`). Los cambios están
-en `items/flickable.rs`, `items/text.rs` e `item_tree.rs`, marcados con "Starlogs".
+en `items/flickable.rs`, `items/text.rs`, `item_tree.rs` y `window.rs`, marcados con "Starlogs".
 
 Problema: con una zona deslizable dentro de otra (un recuadro de texto dentro de la página), al
 arrastrar con el dedo Slint siempre movía la de fuera, y el texto del recuadro no se podía recorrer.
@@ -35,6 +35,16 @@ en esa dirección. Al llegar al tope sigue la de fuera.
 
 Segundo arreglo: la gota del cursor se esconde cuando el cursor queda fuera de lo que se ve, en vez
 de flotar sobre el resto de la app.
+
+Tercer arreglo, para los textos largos en el celular:
+
+- Al deslizar despacio sobre un texto, Slint movía el cursor en vez de la página. Ahora el dedo
+  siempre desliza, y el cursor se mueve al levantarlo si no hubo deslizamiento, como en Android. Si
+  una pulsación larga ya está seleccionando, el dedo extiende la selección.
+- Cuando el recuadro llega a su tope, la página sigue desde ahí, sin saltar todo lo recorrido.
+- Slint descontaba el teclado del alto de cada zona deslizable, y la app ya se achica sola: contado
+  dos veces, el texto se pasaba de su final y el cursor quedaba fuera de la vista.
+- El renglón del cursor queda a la vista al abrirse el teclado y al pegar.
 
 ## softbuffer
 

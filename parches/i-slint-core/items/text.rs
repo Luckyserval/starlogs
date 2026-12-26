@@ -1144,6 +1144,8 @@ pub struct TextInput {
     preferred_x_pos: Cell<Coord>,
     /// 0 = not pressed, 1 = single press, 2 = double clicked+press , ...
     pressed: Cell<u8>,
+    /// Starlogs: where a finger went down. The cursor only goes there if it lifts without scrolling.
+    touched: Cell<Option<(i32, TextCursorAffinity)>>,
     undo_items: Cell<SharedVector<UndoItem>>,
     redo_items: Cell<SharedVector<UndoItem>>,
     /// Mirror of `text` as of the last internal edit. Used by the change handler installed
@@ -1260,6 +1262,11 @@ impl Item for TextInput {
                 let clicked_offset = clicked_offset as i32;
                 self.as_ref().pressed.set((click_count % 3) + 1);
 
+                if event.is_from_touch() && click_count % 3 == 0 {
+                    self.touched.set(Some((clicked_offset, clicked_affinity)));
+                    return InputEventResult::GrabMouse;
+                }
+
                 if !window_adapter.window().0.context().modifiers().get().shift() {
                     self.as_ref().anchor_position_byte_offset.set(clicked_offset);
                 }
@@ -1289,6 +1296,19 @@ impl Item for TextInput {
             }
             MouseEvent::Released { button: PointerEventButton::Left, .. } => {
                 self.as_ref().pressed.set(0);
+                if let Some((offset, affinity)) = self.touched.take() {
+                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                    self.ensure_focus_and_ime(window_adapter, self_rc);
+                    self.as_ref().anchor_position_byte_offset.set(offset);
+                    self.set_cursor_position_with_affinity(
+                        offset,
+                        affinity,
+                        true,
+                        TextChangeNotify::TriggerCallbacks,
+                        window_adapter,
+                        self_rc,
+                    );
+                }
                 self.copy_clipboard(window_adapter, Clipboard::SelectionClipboard);
                 #[cfg(any(target_os = "android", target_os = "ios"))]
                 self.ensure_focus_and_ime(window_adapter, self_rc);
@@ -1312,18 +1332,18 @@ impl Item for TextInput {
                 );
                 self.paste_clipboard(window_adapter, self_rc, Clipboard::SelectionClipboard);
             }
-            MouseEvent::Exit => self.as_ref().pressed.set(0),
+            MouseEvent::Exit => {
+                self.as_ref().pressed.set(0);
+                self.touched.set(None);
+            }
+            MouseEvent::Moved { .. } if self.touched.get().is_some() => {
+                return InputEventResult::GrabMouse;
+            }
             MouseEvent::Moved { position, .. } => {
                 let pressed = self.as_ref().pressed.get();
                 if pressed > 0 {
                     let (clicked_offset, clicked_affinity) =
                         self.byte_offset_for_position(*position, window_adapter, self_rc);
-                    // Like Android's native text fields, dragging a finger after a single tap moves
-                    // the cursor instead of selecting.
-                    #[cfg(target_os = "android")]
-                    if pressed == 1 && event.is_from_touch() {
-                        self.as_ref().anchor_position_byte_offset.set(clicked_offset as i32);
-                    }
                     self.set_cursor_position_with_affinity(
                         clicked_offset as i32,
                         clicked_affinity,
@@ -2356,6 +2376,10 @@ impl TextInput {
             self_rc,
         );
         Self::FIELD_OFFSETS.edited().apply_pin(self).call(&());
+        // Starlogs: `edited` can move the field, such as when it adds rows above it.
+        if self.has_focus() {
+            self.reveal_cursor(window_adapter, self_rc);
+        }
     }
 
     pub fn cut(self: Pin<&Self>, window_adapter: &Rc<dyn WindowAdapter>, self_rc: &ItemRc) {
@@ -2427,6 +2451,24 @@ impl TextInput {
     /// Selects the word where a long press started; while the press is held, dragging then
     /// extends the selection by words. A held double or triple press keeps its selection, and
     /// nothing is selected at a line break or at the end of the text.
+    /// Starlogs: whether the pointer that is down is selecting text.
+    pub(crate) fn selecting(self: Pin<&Self>) -> bool {
+        self.pressed.get() > 1
+    }
+
+    /// Starlogs: scrolls so that the cursor can be seen.
+    pub(crate) fn reveal_cursor(
+        self: Pin<&Self>,
+        window_adapter: &Rc<dyn WindowAdapter>,
+        self_rc: &ItemRc,
+    ) {
+        let rect = self.cursor_rect(window_adapter, self_rc);
+        self_rc.try_scroll_rect_into_visible(
+            rect.translate(self_rc.geometry().origin.to_vector()),
+            crate::items::ScrollBehavior::Instant,
+        );
+    }
+
     pub fn select_word_on_long_press(
         self: Pin<&Self>,
         window_adapter: &Rc<dyn WindowAdapter>,
@@ -2435,6 +2477,12 @@ impl TextInput {
         let pressed = self.pressed.get();
         if pressed > 1 {
             return;
+        }
+        // Starlogs: the cursor was waiting for the finger to lift.
+        if let Some((offset, affinity)) = self.touched.take() {
+            self.anchor_position_byte_offset.set(offset);
+            self.cursor_position_byte_offset.set(offset);
+            self.cursor_affinity.set(affinity);
         }
         // The anchor is where the press started; moves may have shifted the cursor.
         let text = self.text();

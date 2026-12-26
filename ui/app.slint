@@ -68,6 +68,7 @@ export global Datos {
     in-out property <string> nombre;
     in-out property <string> afiliacion;
     in-out property <string> rango;
+    in-out property <string> frase;
     in-out property <string> raza;
     in-out property <string> habilidades;
     in-out property <string> debilidades;
@@ -995,6 +996,9 @@ component PagIdentidad inherits VerticalLayout {
     Ayuda { text: @tr("Elegir un clan cambia también los colores y el emblema. Puedes escribir encima para inventar el tuyo."); }
     Rotulo { text: @tr("Rango"); }
     Lista { pista: @tr("Guerrera, aprendiz, líder…"); opciones: Datos.rangos; text <=> Datos.rango; editado => { Datos.cambio(); } }
+    Rotulo { text: @tr("Frase icónica (opcional)"); }
+    Campo { pista: @tr("El bosque recuerda a quien lo escucha."); text <=> Datos.frase; editado => { Datos.cambio(); } }
+    Ayuda { text: @tr("Va en la ficha debajo del rango y el clan, con el guion y las comillas puestos."); }
     Rectangle { height: 6px; }
     Seccion { text: @tr("3 · Raza"); }
     Lista { pista: @tr("Bosque de Noruega"); opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
@@ -2389,6 +2393,8 @@ component Asistente inherits Rectangle {
                             Lista { pista: @tr("Guerrera, aprendiz, líder…"); opciones: Datos.rangos; text <=> Datos.rango; editado => { Datos.cambio(); } }
                             Rotulo { text: @tr("Raza"); }
                             Lista { pista: @tr("Bosque de Noruega"); opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
+                            Rotulo { text: @tr("Frase icónica (opcional)"); }
+                            Campo { pista: @tr("El bosque recuerda a quien lo escucha."); text <=> Datos.frase; editado => { Datos.cambio(); } }
                         }
                         if root.paso == 3: Paso {
                             titulo: @tr("Reparte sus estadísticas");

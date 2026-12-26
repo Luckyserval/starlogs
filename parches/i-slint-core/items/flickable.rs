@@ -460,21 +460,9 @@ impl Flickable {
     }
 
     pub(crate) fn geometry_without_virtual_keyboard(self_rc: &ItemRc) -> LogicalRect {
-        let mut geometry = self_rc.geometry();
-
-        // subtract keyboard rect if needed
-        if let Some(keyboard_rect) = self_rc.window_adapter().and_then(|window_adapter| {
-            window_adapter.window().virtual_keyboard(crate::InternalToken)
-        }) {
-            let keyboard_pos = keyboard_rect.0;
-
-            let self_in_window_coordinates = self_rc.map_to_native_window(geometry.origin);
-            if (keyboard_pos.y as Coord) < (self_in_window_coordinates.y + geometry.height()) {
-                // Keyboard is below the flickable and overlapping
-                geometry.size.height = keyboard_pos.y as Coord - self_in_window_coordinates.y;
-            }
-        }
-        geometry
+        // Starlogs: the app already shrinks its content by the area the keyboard covers. Taking it off
+        // again here let a text box scroll past its end and left the cursor out of sight.
+        self_rc.geometry()
     }
 }
 
@@ -1290,21 +1278,35 @@ impl FlickableData {
                 }
             }
             MouseEvent::Moved { position, .. } => {
-                let do_intercept = inner.capture_events.is_some()
-                    || inner.pressed_mouse_state.is_some_and(
-                        |(pressed_time, pressed_mouse_position)| {
-                            let mouse_delta = *position - pressed_mouse_position;
-
+                let mut do_intercept = inner.capture_events.is_some();
+                if !do_intercept
+                    && let Some((pressed_time, pressed_mouse_position)) = inner.pressed_mouse_state
+                {
+                    let mouse_delta = *position - pressed_mouse_position;
+                    // Starlogs: over text, a finger scrolls however slowly it moves, as in Android's
+                    // own text fields, unless a long press is already selecting.
+                    let in_time = match text_under(flick_rc, pressed_mouse_position)
+                        .filter(|_| event.is_from_touch())
+                    {
+                        Some(selecting) => !selecting,
+                        None => {
                             crate::animations::current_tick() - pressed_time <= DURATION_THRESHOLD
-                                && self.should_capture_mouse_direction(mouse_delta, flick, flick_rc)
-                                // Starlogs: let the Flickable under the finger move first.
-                                && !nested_flickable_can_move(
-                                    flick_rc,
-                                    pressed_mouse_position,
-                                    Some(mouse_delta),
-                                )
-                        },
-                    );
+                        }
+                    };
+                    if in_time && self.should_capture_mouse_direction(mouse_delta, flick, flick_rc) {
+                        // Starlogs: let the Flickable under the finger move first. When it reaches
+                        // its end, this one goes on from there instead of jumping the whole way.
+                        if nested_flickable_can_move(
+                            flick_rc,
+                            pressed_mouse_position,
+                            Some(mouse_delta),
+                        ) {
+                            inner.pressed_mouse_state = Some((pressed_time, *position));
+                        } else {
+                            do_intercept = true;
+                        }
+                    }
+                }
                 if do_intercept {
                     InputEventFilterResult::Intercept
                 } else if inner.pressed_mouse_state.is_some() {
@@ -1528,6 +1530,26 @@ impl FlickableData {
         }
         result
     }
+}
+
+/// Starlogs: whether there is a text input under `position` (in `parent`'s coordinates), and if so
+/// whether it is selecting text.
+fn text_under(parent: &ItemRc, position: LogicalPoint) -> Option<bool> {
+    let mut next = parent.first_child();
+    while let Some(child) = next {
+        let geometry = child.geometry();
+        let inside = geometry.contains(position);
+        if inside && let Some(text) = child.downcast::<crate::items::TextInput>() {
+            return Some(text.as_pin_ref().selecting());
+        }
+        if (inside || !child.borrow().as_ref().clips_children())
+            && let Some(found) = text_under(&child, position - geometry.origin.to_vector())
+        {
+            return Some(found);
+        }
+        next = child.next_sibling();
+    }
+    None
 }
 
 /// Starlogs: whether a Flickable inside `parent`, under `position` (in `parent`'s coordinates),
