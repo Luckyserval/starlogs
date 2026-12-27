@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- Página de los enlaces de personajes: muestra quién es y abre la app con wcsheet://p/código.
+<!-- Página de los enlaces de personajes y de reglas de servidor (códigos SL1…, que ya las traen
+     adentro): muestra qué es y abre la app con wcsheet://p/código.
      El código va después de «#», así que no se envía al servidor de la página. -->
 <html lang="es">
 <head>
@@ -8,7 +9,7 @@
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src https://litter.catbox.moe; base-uri 'none'; form-action 'none'">
 <meta property="og:title" content="Starlogs - tu bitácora de rol">
-<meta property="og:description" content="Te compartieron un personaje · Someone shared a character with you">
+<meta property="og:description" content="Te compartieron algo de Starlogs · Someone shared something from Starlogs with you">
 <title>Starlogs</title>
 <style>
   :root { color-scheme: dark; }
@@ -32,6 +33,7 @@
   <h1 id="nombre"></h1>
   <p id="detalle" role="status"></p>
   <a id="abrir" class="boton principal" hidden></a>
+  <a id="copiar" class="boton" href="#" role="button" hidden></a>
   <a id="bajar" class="boton" href="https://github.com/Luckyserval/starlogs/releases/latest" rel="noopener"></a>
   <small id="ayuda"></small>
 </main>
@@ -43,12 +45,18 @@ const T = es ? {
   abrir: "Abrir en la app", bajar: "Descargar la app",
   vencido: "Este enlace venció o no existe", vencidoTexto: "Los enlaces duran 3 días. Pide que te lo manden de nuevo.",
   malo: "Falta el código del personaje", maloTexto: "Revisa que el enlace esté completo.",
+  reglas: "Te compartieron las reglas de un servidor", copiar: "Copiar enlace", copiado: "Enlace copiado",
+  cortado: "El enlace está incompleto",
+  ayudaReglas: "¿No se abre? Copia el enlace y pégalo en la app: Personajes, «Añadir servidor», «Importar reglas de servidor». Necesitas la versión 0.9.6 o más nueva.",
   ayuda: "¿No se abre? Copia el enlace de esta página y usa «Abrir enlace copiado» en la app, en Personajes."
 } : {
   titulo: "Someone shared a character with you", buscando: "Looking for the character…", sin: "Unnamed",
   abrir: "Open in the app", bajar: "Download the app",
   vencido: "This link expired or doesn't exist", vencidoTexto: "Links last 3 days. Ask them to send it again.",
   malo: "The character code is missing", maloTexto: "Check that the link is complete.",
+  reglas: "Someone shared a server's rules with you", copiar: "Copy link", copiado: "Link copied",
+  cortado: "The link is incomplete",
+  ayudaReglas: "Doesn't open? Copy the link and paste it in the app: Characters, “Add server”, “Import server rules”. You need version 0.9.6 or newer.",
   ayuda: "Doesn't open? Copy this page's link and use “Open copied link” in the app, under Characters."
 };
 const $ = id => document.getElementById(id);
@@ -60,13 +68,38 @@ const poner = (titulo, detalle, sirve) => {
 // Hasta 8 MB se baja el personaje para mostrar quién es; más grande, sólo el botón.
 const VISTA = 8 * 1024 * 1024;
 
+// Las reglas vienen en el mismo enlace, comprimidas (ver Servidor::codigo en src/servidor.rs).
+async function nombreServidor(codigo) {
+  const b = atob(codigo.slice(3, -1).replace(/[-+]/g, c => c === "-" ? "+" : "/"));
+  const datos = new Blob([Uint8Array.from(b, c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(datos).text())[2];
+}
+
+async function mostrarReglas(codigo) {
+  if (!/^SL1[A-Za-z0-9+-]+Z$/.test(codigo)) return poner(T.cortado, T.maloTexto, false);
+  $("abrir").href = "wcsheet://p/" + codigo;
+  $("ayuda").textContent = T.ayudaReglas;
+  $("copiar").hidden = false;
+  $("copiar").onclick = async e => {
+    e.preventDefault();
+    await navigator.clipboard.writeText(location.href);
+    $("copiar").textContent = T.copiado;
+  };
+  let nombre = "";
+  try { nombre = String(await nombreServidor(codigo)).trim().slice(0, 80); } catch {} // El botón igual sirve.
+  if (codigo === location.hash.slice(1)) poner(nombre || T.reglas, nombre ? T.reglas : "", true);
+}
+
 async function mostrar() {
   document.documentElement.lang = es ? "es" : "en";
   $("retrato").hidden = true;
   $("abrir").textContent = T.abrir;
   $("bajar").textContent = T.bajar;
   $("ayuda").textContent = T.ayuda;
+  $("copiar").textContent = T.copiar;
+  $("copiar").hidden = true;
   const codigo = location.hash.slice(1);
+  if (codigo.startsWith("SL1")) return mostrarReglas(codigo);
   if (!/^[A-Za-z0-9]{6,32}$/.test(codigo)) return poner(T.malo, T.maloTexto, false);
   $("abrir").href = "wcsheet://p/" + codigo;
   poner(T.titulo, T.buscando, true);
