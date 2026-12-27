@@ -142,9 +142,9 @@ fn armar(f: &Ficha) -> String {
     if !f.stats.is_empty() {
         t += &format!("## {}\n", tr!("Estadísticas ({}/{})", f.puntos(), f.limite));
         for s in &f.stats {
-            let v = s.valor as usize;
+            let (v, total) = (s.valor as usize, f.estrellas.max(s.valor) as usize);
             let nombre = if s.nombre.trim().is_empty() { "—" } else { s.nombre.trim() };
-            t += &format!("{}{} **{nombre}**\n", "★".repeat(v), "☆".repeat(5 - v));
+            t += &format!("{}{} **{nombre}**\n", "★".repeat(v), "☆".repeat(total - v));
         }
     }
     for (r, v) in [("Habilidades", &f.habilidades), ("Debilidades", &f.debilidades), ("Gustos", &f.gustos), ("Disgustos", &f.disgustos)] {

@@ -2,7 +2,10 @@ import { ScrollView, Palette } from "std-widgets.slint";
 import "../assets/fonts/Metamorphous-Regular.ttf";
 import "../assets/fonts/StarlogsTitulos-Regular.ttf";
 
-export struct StatFila { nombre: string, valor: int }
+/// `minimo` y `maximo`: entre qué valores puede ir; `fija`: lo decide una regla del servidor.
+export struct StatFila { nombre: string, valor: int, minimo: int, maximo: int, fija: bool }
+export struct ServidorFila { id: string, nombre: string, detalle: string }
+export struct ReglaFila { clan: string, stat: string, minimo: int, maximo: int }
 // Centro, ancho y alto en unidades de la ficha (1000 de ancho).
 export struct StickerFila { x: float, y: float, ancho: float, alto: float }
 
@@ -93,6 +96,47 @@ export global Datos {
     in-out property <string> dueno;
     in-out property <int> limite: 24;
     in property <int> puntos;
+    // Estrellas por estadística (5 a 10).
+    in property <int> estrellas: 5;
+    callback cambiar-estrellas(int);
+    // Servidores: bases de reglas para crear personajes. El candado cerrado las pone en vigor.
+    in property <[ServidorFila]> servidores;
+    in-out property <bool> servidores-abierto;
+    in property <[string]> servidor-opciones;
+    in-out property <string> servidor-nombre;
+    in property <bool> con-servidor;
+    in property <bool> candado: true;
+    out property <bool> atado: con-servidor && candado;
+    // Máximo de habilidades del servidor, o -1 si no lo limita.
+    in property <int> habilidades-tope: -1;
+    in property <int> habilidades-total;
+    callback elegir-servidor(int);
+    callback cambiar-candado();
+    callback nuevo-servidor();
+    callback editar-servidor(string);
+    callback personaje-de-servidor(string);
+    callback borrar-servidor(string);
+    // Ventana para crear o cambiar un servidor.
+    in-out property <bool> ver-servidor;
+    in property <bool> borrador-nuevo;
+    in-out property <string> borrador-nombre;
+    in property <int> borrador-estrellas: 5;
+    in property <int> borrador-puntos: 24;
+    in-out property <bool> borrador-limitar;
+    in property <int> borrador-habilidades;
+    in-out property <string> borrador-error;
+    in property <[ReglaFila]> reglas;
+    in property <[string]> regla-clanes;
+    in property <[string]> regla-stats;
+    // Cuál (0: estrellas, 1: puntos, 2: habilidades, 3: si se limitan) y su valor nuevo.
+    callback borrador-numero(int, int);
+    callback regla-agregar();
+    callback regla-quitar(int);
+    // Fila, si es el clan (si no, la estadística) y el texto.
+    callback regla-texto(int, bool, string);
+    // Fila, si es el máximo (si no, el mínimo) y el valor.
+    callback regla-numero(int, bool, int);
+    callback guardar-servidor();
     in property <bool> tiene-retrato;
     in property <[StatFila]> stats;
     in property <[StickerFila]> stickers;
@@ -221,6 +265,9 @@ export global Datos {
     callback quitar-mi-sticker(int);
     callback exportar-png();
     callback exportar-pdf();
+    /// Sólo las estadísticas, en una imagen.
+    callback exportar-stats();
+    callback copiar-stats();
     callback copiar-imagen();
     callback discord();
     callback copiar-texto();
@@ -517,6 +564,7 @@ component Ayuda inherits Text {
 component Campo inherits Rectangle {
     in-out property <string> text <=> i.text;
     in property <string> pista;
+    in property <bool> fijo;
     callback editado();
     height: 36px;
     border-radius: 6px;
@@ -541,6 +589,7 @@ component Campo inherits Rectangle {
         color: Tono.texto;
         font-size: 14px;
         single-line: true;
+        read-only: root.fijo;
         vertical-alignment: center;
         selection-background-color: Tono.acento;
         selection-foreground-color: Tono.sobre-acento;
@@ -832,11 +881,18 @@ component Deslizador inherits Rectangle {
 
 component Contador inherits HorizontalLayout {
     in property <int> value;
+    in property <int> minimo: 0;
+    in property <int> maximo: 1000;
+    in property <bool> activo: true;
+    // Con botones para sumar y restar de a diez.
+    in property <bool> rapido;
     callback pedir(int);
     spacing: 8px;
-    Boton { text: "−"; clicked => { root.pedir(root.value - 1); } }
-    Text { text: root.value; color: Tono.texto; font-size: 18px; font-weight: 700; width: 34px; horizontal-alignment: center; vertical-alignment: center; }
-    Boton { text: "+"; clicked => { root.pedir(root.value + 1); } }
+    if rapido: Boton { text: "−10"; activo: root.activo && root.value > root.minimo; clicked => { root.pedir(root.value - 10); } }
+    Boton { text: "−"; activo: root.activo && root.value > root.minimo; clicked => { root.pedir(root.value - 1); } }
+    Text { text: root.value; color: Tono.texto; font-size: 18px; font-weight: 700; width: 34px; height: 34px; horizontal-alignment: center; vertical-alignment: center; }
+    Boton { text: "+"; activo: root.activo && root.value < root.maximo; clicked => { root.pedir(root.value + 1); } }
+    if rapido: Boton { text: "+10"; activo: root.activo && root.value < root.maximo; clicked => { root.pedir(root.value + 10); } }
 }
 
 component Pestana inherits Rectangle {
@@ -987,6 +1043,119 @@ component Estrella inherits Path {
     stroke-width: llena ? 0px : 1.6px;
 }
 
+/// Las estrellas de una estadística, para tocarlas. Las que el servidor no permite van apagadas.
+component Estrellas inherits HorizontalLayout {
+    in property <StatFila> s;
+    in property <int> fila;
+    in property <length> paso: 27px;
+    in property <length> lado: 21px;
+    for e in Datos.estrellas: TouchArea {
+        width: root.paso;
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: s.nombre + " " + (e + 1);
+        accessible-action-default => { self.clicked(); }
+        // Tocar la única estrella que queda la quita.
+        clicked => { Datos.stat-valor(root.fila, e == 0 && s.valor == 1 ? 0 : e + 1); }
+        Estrella {
+            x: (parent.width - self.width) / 2;
+            width: root.lado;
+            height: root.lado;
+            opacity: e < s.maximo ? 1 : 0.25;
+            llena: e < s.valor;
+            tinta: e < s.valor ? Tono.acento : Tono.suave;
+        }
+    }
+}
+
+/// El candado de las reglas del servidor: cerrado las aplica, abierto deja cambiar todo.
+component Candado inherits Rectangle {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: tc.has-hover || Datos.candado ? Tono.acento : Tono.borde;
+    background: tc.has-hover ? Tono.hover : Tono.tarjeta;
+    accessible-role: button;
+    accessible-label: Datos.candado ? @tr("Desbloquear las reglas del servidor") : @tr("Bloquear con las reglas del servidor");
+    accessible-action-default => { tc.clicked(); }
+    // Dibujado: el emoji del candado no está en todas las fuentes.
+    Path {
+        width: 20px;
+        height: 20px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: Datos.candado ? "M7.5 11 L7.5 7.5 A4.5 4.5 0 0 1 16.5 7.5 L16.5 11" : "M7.5 11 L7.5 6 A4.5 4.5 0 0 1 16.3 4.6";
+        stroke: Datos.candado ? Tono.acento : Tono.suave;
+        stroke-width: 2px;
+    }
+    Path {
+        width: 20px;
+        height: 20px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M5 11 L19 11 L19 21.5 L5 21.5 Z";
+        fill: Datos.candado ? Tono.acento : Tono.suave;
+        stroke-width: 0px;
+    }
+    tc := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Datos.cambiar-candado(); }
+    }
+}
+
+/// Para qué servidor es el personaje, con su candado. Sin servidores no ocupa lugar.
+component ElegirServidor inherits VerticalLayout {
+    spacing: 8px;
+    if Datos.servidor-opciones.length > 1: Rotulo { text: @tr("Servidor"); }
+    if Datos.servidor-opciones.length > 1: HorizontalLayout {
+        spacing: 8px;
+        Lista { fijo: true; horizontal-stretch: 1; opciones: Datos.servidor-opciones; text <=> Datos.servidor-nombre; elegido(n) => { Datos.elegir-servidor(n); } }
+        if Datos.con-servidor: Candado { }
+    }
+    if Datos.con-servidor: Ayuda {
+        text: Datos.candado ? @tr("Candado cerrado: se aplican las reglas del servidor. Tócalo para desbloquearlas.")
+            : @tr("Candado abierto: puedes pasarte de las reglas. Al cerrarlo, las estadísticas se ajustan a ellas.");
+    }
+}
+
+/// Título que muestra u oculta lo que tiene debajo.
+component Plegable inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> abierto;
+    height: 42px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: tp.has-hover || abierto ? Tono.acento : Tono.borde;
+    background: tp.has-hover ? Tono.hover : Tono.tarjeta;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-expandable: true;
+    accessible-expanded: abierto;
+    accessible-action-default => { tp.clicked(); }
+    Text { x: 12px; width: parent.width - 48px; height: parent.height; text: root.text; color: Tono.texto; font-size: 14px; font-weight: 700; overflow: elide; vertical-alignment: center; }
+    Path { x: parent.width - 24px; width: 10px; height: 6px; commands: root.abierto ? "M 0 6 L 10 6 L 5 0 Z" : "M 0 0 L 10 0 L 5 6 Z"; fill: Tono.acento; stroke-width: 0; }
+    tp := TouchArea { mouse-cursor: pointer; clicked => { root.abierto = !root.abierto; } }
+}
+
+/// Qué hace un botón, a la izquierda, y el botón.
+component Accion inherits HorizontalLayout {
+    in property <string> titulo;
+    in property <string> ayuda;
+    in property <string> boton;
+    in property <bool> activo: true;
+    callback clicked;
+    spacing: 10px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Text { text: root.titulo; color: Tono.texto; font-size: 13px; wrap: word-wrap; min-width: 0; }
+        Ayuda { text: root.ayuda; min-width: 0; }
+    }
+    VerticalLayout { alignment: center; Boton { min-width: 92px; text: root.boton; activo: root.activo; clicked => { root.clicked(); } } }
+}
+
 // ───────────── Páginas del formulario ─────────────
 
 /// La edad y el sexo, uno al lado del otro.
@@ -1059,6 +1228,7 @@ component PagStats inherits VerticalLayout {
     property <length> paso: 36px + self.spacing;
     property <int> destino: clamp(round(arrastrada + dy / paso), 0, Datos.stats.length - 1);
     Seccion { text: @tr("4 · Estadísticas"); }
+    ElegirServidor { }
     Rectangle {
         border-radius: 6px;
         border-width: Tono.vidrio ? 1px : 0px;
@@ -1079,7 +1249,7 @@ component PagStats inherits VerticalLayout {
                     font-size: 12px;
                 }
             }
-            Contador { value: Datos.limite; pedir(v) => { Datos.cambiar-limite(v); } }
+            Contador { value: Datos.limite; activo: !Datos.atado; pedir(v) => { Datos.cambiar-limite(v); } }
             Boton {
                 text: Datos.editar-stats ? @tr("Listo") : @tr("Editar");
                 principal: Datos.editar-stats;
@@ -1087,8 +1257,29 @@ component PagStats inherits VerticalLayout {
             }
         }
     }
+    Rectangle {
+        border-radius: 6px;
+        border-width: Tono.vidrio ? 1px : 0px;
+        border-color: Tono.borde;
+        background: Tono.tarjeta;
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: @tr("Estrellas máximas"); color: Tono.texto; font-size: 14px; }
+                Text { text: @tr("Por estadística, de 5 a 10"); color: Tono.suave; font-size: 12px; }
+            }
+            Contador { value: Datos.estrellas; minimo: 5; maximo: 10; activo: !Datos.atado; pedir(v) => { Datos.cambiar-estrellas(v); } }
+        }
+    }
     for s[n] in Datos.stats: Rectangle {
-        height: 36px;
+        // Con más de cinco estrellas van en su propio renglón; al ordenar no se muestran.
+        property <bool> aparte: !Datos.editar-stats && Datos.estrellas > 5;
+        property <bool> regla: !Datos.editar-stats && s.fija;
+        height: 36px + (aparte ? 32px : 0px) + (regla ? 18px : 0px);
         // La fila que se arrastra va por encima de las demás.
         z: root.arrastrada == n ? 1 : 0;
         // Las otras se corren para dejarle lugar, con una animación corta.
@@ -1096,8 +1287,11 @@ component PagStats inherits VerticalLayout {
             y: root.arrastrada < 0 || root.arrastrada == n ? 0 : (root.arrastrada < n && n <= root.destino) ? -root.paso
                 : (root.destino <= n && n < root.arrastrada) ? root.paso : 0;
             animate y { duration: 120ms; easing: ease-out; }
+            if aparte: Estrellas { x: 0; y: 38px; width: min(parent.width, Datos.estrellas * 34px); height: 28px; s: s; fila: n; paso: self.width / Datos.estrellas; lado: 22px; }
+            if regla: Ayuda { x: 0; y: parent.height - 17px; width: parent.width; text: @tr("El servidor permite de {} a {}", s.minimo, s.maximo); }
             HorizontalLayout {
                 y: root.arrastrada == n ? root.dy : 0;
+                height: 36px;
                 spacing: 8px;
                 if Datos.editar-stats: Rectangle {
                     width: 34px;
@@ -1139,21 +1333,12 @@ component PagStats inherits VerticalLayout {
                         }
                     }
                 }
-                Campo { text: s.nombre; pista: @tr("Estadística"); horizontal-stretch: 1; editado => { Datos.stat-nombre(n, self.text); } }
-                if !Datos.editar-stats: Boton { text: "−"; activo: s.valor > 1; clicked => { Datos.stat-valor(n, s.valor - 1); } }
-                if !Datos.editar-stats: HorizontalLayout {
-                    for e in 5: TouchArea {
-                        width: 27px;
-                        mouse-cursor: pointer;
-                        accessible-role: button;
-                        accessible-label: s.nombre + " " + (e + 1);
-                        accessible-action-default => { self.clicked(); }
-                        clicked => { Datos.stat-valor(n, e + 1); }
-                        Estrella { x: 3px; width: 21px; height: 21px; llena: e < s.valor; tinta: e < s.valor ? Tono.acento : Tono.suave; }
-                    }
-                }
-                if !Datos.editar-stats: Boton { text: "+"; activo: s.valor < 5; clicked => { Datos.stat-valor(n, s.valor + 1); } }
-                if Datos.editar-stats: Boton { text: @tr("Borrar"); activo: Datos.stats.length > 1; clicked => { Datos.stat-quitar(n); } }
+                Campo { text: s.nombre; fijo: s.fija; pista: @tr("Estadística"); horizontal-stretch: 1; editado => { Datos.stat-nombre(n, self.text); } }
+                if !Datos.editar-stats: Boton { text: "−"; activo: s.valor > s.minimo; clicked => { Datos.stat-valor(n, s.valor - 1); } }
+                if !Datos.editar-stats && Datos.estrellas == 5: Estrellas { s: s; fila: n; }
+                if aparte: Text { width: 24px; text: s.valor; color: Tono.texto; font-size: 16px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                if !Datos.editar-stats: Boton { text: "+"; activo: s.valor < s.maximo; clicked => { Datos.stat-valor(n, s.valor + 1); } }
+                if Datos.editar-stats: Boton { text: @tr("Borrar"); activo: Datos.stats.length > 1 && !s.fija; clicked => { Datos.stat-quitar(n); } }
             }
         }
     }
@@ -1161,7 +1346,7 @@ component PagStats inherits VerticalLayout {
     Ayuda {
         text: Datos.editar-stats ? (Datos.movil ? @tr("Mantén el dedo sobre las rayitas de la izquierda y arrastra para cambiar el orden, o usa «Borrar» para quitar una estadística. Toca «Listo» al terminar.")
                 : @tr("Arrastra desde las rayitas de la izquierda para cambiar el orden, o usa «Borrar» para quitar una estadística. Haz clic en «Listo» al terminar."))
-            : @tr("Cada estadística va de 1 a 5 estrellas: usa − y + o toca las estrellas. «Editar» sirve para ordenarlas o borrarlas.");
+            : @tr("Cada estadística va de 0 a {} estrellas: usa − y + o toca las estrellas. «Editar» sirve para ordenarlas o borrarlas.", Datos.estrellas);
     }
     Rectangle { height: 6px; }
     Seccion { text: @tr("Gráfico"); }
@@ -1169,13 +1354,35 @@ component PagStats inherits VerticalLayout {
         alignment: center;
         Image { source: Datos.grafico; width: min(root.width, 440px); height: self.width; image-rendering: smooth; }
     }
-    Ayuda { text: @tr("Cada eje es una estadística: E es 1 estrella y A son 5. Sale con los colores y la fuente del clan de la ficha."); }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: center;
+        Boton { text: @tr("Exportar estadísticas…"); principal: true; clicked => { Datos.exportar-stats(); } }
+        Boton { text: Datos.movil ? @tr("Compartir") : @tr("Copiar imagen"); clicked => { Datos.copiar-stats(); } }
+    }
+    Ayuda { text: @tr("La imagen lleva sólo el nombre, las estrellas y el gráfico."); }
+    Ayuda { text: @tr("Cada eje es una estadística: E es la nota más baja y A la más alta. Sale con los colores y la fuente del clan de la ficha."); }
 }
 
 component PagHabilidades inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
     Seccion { text: @tr("5 · Habilidades"); }
+    if Datos.con-servidor && Datos.habilidades-tope >= 0: HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: @tr("Habilidades: {} de {}", Datos.habilidades-total, Datos.habilidades-tope);
+                color: Datos.candado && Datos.habilidades-total > Datos.habilidades-tope ? Tono.error : Tono.texto;
+                font-size: 14px;
+            }
+            Ayuda { min-width: 0; text: Datos.candado ? @tr("Es el máximo del servidor {}.", Datos.servidor-nombre) : @tr("Candado abierto: puedes escribir las que quieras."); }
+        }
+        Candado { }
+    }
     Area { minimo: 190px; pista: @tr("Rastreo: sigue un olor aun después de la lluvia.\nSalto del trueno: cae sobre su presa desde lo alto."); text <=> Datos.habilidades; editado => { Datos.cambio(); } }
     Rectangle { height: 6px; }
     Seccion { text: @tr("Debilidades"); }
@@ -1186,27 +1393,68 @@ component PagHabilidades inherits VerticalLayout {
 component PagPersonajes inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
+    property <bool> respaldo;
     Seccion { text: @tr("Mis personajes"); }
     HorizontalLayout {
         spacing: 8px;
-        alignment: start;
-        Boton { text: @tr("+ Nuevo"); principal: true; clicked => { Datos.nuevo(); } }
-        Boton { text: @tr("Importar personaje…"); clicked => { Datos.importar-ficha(); } }
-        Boton { text: @tr("Exportar personaje…"); clicked => { Datos.exportar-ficha(); } }
+        Boton { text: @tr("+ Nuevo"); principal: true; horizontal-stretch: 1; clicked => { Datos.nuevo(); } }
+        Boton { text: @tr("Importar…"); horizontal-stretch: 1; activo: !Datos.copia-ocupada; clicked => { Datos.importar-ficha(); } }
     }
-    Ayuda { text: @tr("Todo se guarda solo mientras escribes. «Exportar personaje» crea un archivo .warriors para compartir o respaldar, y «Importar personaje» lo abre en cualquier dispositivo."); }
-    HorizontalLayout {
-        alignment: start;
-        Boton { text: @tr("Exportar todos…"); activo: !Datos.copia-ocupada && Datos.personajes.length > 0; clicked => { Datos.exportar-todos(); } }
+    Plegable { text: @tr("Compartir y respaldar"); abierto <=> root.respaldo; }
+    if root.respaldo: Rectangle {
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Tono.borde;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 14px;
+            Accion { titulo: @tr("Este personaje"); ayuda: @tr("Un archivo .warriors para compartir o respaldar. Se abre con «Importar»."); boton: @tr("Exportar"); clicked => { Datos.exportar-ficha(); } }
+            Accion {
+                titulo: @tr("Todos mis personajes");
+                ayuda: @tr("Personajes, stickers y servidores en un solo archivo. Hazlo antes de desinstalar la app o cambiar de dispositivo; «Importar» los recupera.");
+                boton: @tr("Exportar");
+                activo: !Datos.copia-ocupada && Datos.personajes.length > 0;
+                clicked => { Datos.exportar-todos(); }
+            }
+            Accion { titulo: @tr("Compartir con un enlace"); ayuda: @tr("Sube el personaje abierto y copia un enlace que dura 3 días."); boton: @tr("Compartir"); activo: !Datos.enlace-ocupado; clicked => { Datos.compartir-enlace(); } }
+            Accion { titulo: @tr("Abrir un enlace copiado"); ayuda: @tr("Importa el personaje que te pasaron, si tocar el enlace no abre la app."); boton: @tr("Abrir"); activo: !Datos.enlace-ocupado; clicked => { Datos.abrir-enlace(); } }
+        }
     }
-    Ayuda { text: @tr("«Exportar todos» guarda tus personajes y stickers en un solo archivo. Hazlo antes de desinstalar la app o cambiar de dispositivo: al abrirlo con «Importar personaje» vuelven todos."); }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Boton { text: @tr("Compartir enlace…"); activo: !Datos.enlace-ocupado; clicked => { Datos.compartir-enlace(); } }
-        Boton { text: @tr("Abrir enlace copiado"); activo: !Datos.enlace-ocupado; clicked => { Datos.abrir-enlace(); } }
+    Plegable { text: @tr("Añadir servidor"); abierto <=> Datos.servidores-abierto; }
+    if Datos.servidores-abierto: Rectangle {
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Tono.borde;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            Ayuda { text: @tr("Un servidor es una base con reglas para crear personajes: estrellas, puntos, habilidades, y mínimos y máximos según el clan."); }
+            for v in Datos.servidores: Rectangle {
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Tono.borde;
+                background: Tono.tarjeta;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: v.nombre; color: Tono.texto; font-size: 15px; overflow: elide; min-width: 0; }
+                        Ayuda { text: v.detalle; min-width: 0; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Boton { text: @tr("Crear personaje"); principal: true; horizontal-stretch: 1; clicked => { Datos.personaje-de-servidor(v.id); } }
+                        Boton { text: @tr("Editar"); clicked => { Datos.editar-servidor(v.id); } }
+                        Boton { text: "×"; clicked => { Datos.borrar-servidor(v.id); } }
+                    }
+                }
+            }
+            HorizontalLayout { alignment: start; Boton { text: @tr("+ Crear base de servidor"); clicked => { Datos.nuevo-servidor(); } } }
+        }
     }
-    Ayuda { text: @tr("«Compartir enlace» sube el personaje abierto y copia un enlace que dura 3 días. «Abrir enlace copiado» importa el que te pasaron, si tocarlo no abre la app."); }
+    Rectangle { height: 2px; }
+    if Datos.personajes.length > 0: Rotulo { text: @tr("Tus personajes se guardan solos mientras escribes"); }
     for p in Datos.personajes: Rectangle {
         height: 60px;
         border-radius: 8px;
@@ -2146,7 +2394,8 @@ component Dialogo inherits Rectangle {
     in property <length> abajo: 0px;
     out property <length> libre: root.height - root.arriba - root.abajo;
     background: #000000a8;
-    TouchArea { }
+    // Tampoco deja pasar la rueda del mouse a lo de atrás.
+    TouchArea { scroll-event(e) => { accept } }
     Rectangle {
         width: min(root.ancho, root.width - 24px);
         height: min(root.alto, root.libre - (root.abajo > 0px ? 16px : 48px));
@@ -2157,6 +2406,21 @@ component Dialogo inherits Rectangle {
         background: Tono.opaco;
         @children
     }
+}
+
+/// Un número de la base del servidor: qué es, a la izquierda, y su contador.
+component NumeroServidor inherits HorizontalLayout {
+    in property <string> titulo;
+    in property <string> ayuda;
+    spacing: 8px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Text { text: root.titulo; color: Tono.texto; font-size: 14px; wrap: word-wrap; min-width: 0; }
+        Ayuda { text: root.ayuda; min-width: 0; }
+    }
+    @children
 }
 
 /// Pestaña Inicio: el último personaje, dónde se dejó, los recientes y cómo empezar otro.
@@ -2424,7 +2688,8 @@ component Asistente inherits Rectangle {
                         }
                         if root.paso == 3: Paso {
                             titulo: @tr("Reparte sus estadísticas");
-                            ayuda: @tr("Toca las estrellas: 1 es poco y 5 es muchísimo.");
+                            ayuda: @tr("Toca las estrellas: 1 es poco y {} es muchísimo.", Datos.estrellas);
+                            ElegirServidor { }
                             Text {
                                 text: Datos.puntos > Datos.limite ? @tr("Te pasaste por {}", Datos.puntos - Datos.limite)
                                     : @tr("Usados {}, quedan {}", Datos.puntos, Datos.limite - Datos.puntos);
@@ -2432,24 +2697,26 @@ component Asistente inherits Rectangle {
                                 font-size: 14px;
                                 font-weight: 700;
                             }
-                            for s[n] in Datos.stats: HorizontalLayout {
-                                height: 38px;
-                                Text { text: s.nombre; color: Tono.texto; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; min-width: 0; }
-                                for e in 5: TouchArea {
-                                    width: 36px;
-                                    mouse-cursor: pointer;
-                                    accessible-role: button;
-                                    accessible-label: s.nombre + " " + (e + 1);
-                                    accessible-action-default => { self.clicked(); }
-                                    clicked => { Datos.stat-valor(n, e + 1); }
-                                    Estrella { x: 6px; width: 24px; height: 24px; llena: e < s.valor; tinta: e < s.valor ? Tono.acento : Tono.suave; }
+                            for s[n] in Datos.stats: Rectangle {
+                                property <bool> aparte: Datos.estrellas > 5;
+                                height: aparte ? 64px : 38px;
+                                Text { x: 0; width: parent.width - (aparte ? 0px : 184px); height: aparte ? 26px : 38px; y: 0; text: s.fija ? @tr("{} (de {} a {})", s.nombre, s.minimo, s.maximo) : s.nombre; color: Tono.texto; font-size: 14px; vertical-alignment: center; overflow: elide; }
+                                Estrellas {
+                                    x: aparte ? 0px : parent.width - self.width;
+                                    y: aparte ? 26px : 0px;
+                                    width: aparte ? min(parent.width, Datos.estrellas * 38px) : 180px;
+                                    height: 36px;
+                                    s: s;
+                                    fila: n;
+                                    paso: self.width / Datos.estrellas;
+                                    lado: 24px;
                                 }
                             }
                         }
                         if root.paso == 4: Paso {
                             titulo: @tr("¿En qué se destaca y qué le cuesta?");
                             ayuda: @tr("Una por renglón. Lo que va antes de los dos puntos sale en negrita.");
-                            Rotulo { text: @tr("Habilidades"); }
+                            Rotulo { text: Datos.atado && Datos.habilidades-tope >= 0 ? @tr("Habilidades: {} de {}", Datos.habilidades-total, Datos.habilidades-tope) : @tr("Habilidades"); }
                             Area { minimo: 140px; pista: @tr("Rastreo: sigue un olor aun después de la lluvia.\nSalto del trueno: cae sobre su presa desde lo alto."); text <=> Datos.habilidades; editado => { Datos.cambio(); } }
                             Rotulo { text: @tr("Debilidades"); }
                             Area { minimo: 140px; pista: @tr("Agua profunda: entra en pánico.\nOído izquierdo dañado"); text <=> Datos.debilidades; editado => { Datos.cambio(); } }
@@ -3040,12 +3307,13 @@ export component App inherits Window {
                 if (e.text == "e") { Datos.exportar-png(); return accept; }
                 if (e.text == "z" && root.pagina == 8) { Datos.devolver-familiar(); return accept; }
             }
-            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-novedades = false; Datos.ver-reporte = false; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
+            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-novedades = false; Datos.ver-reporte = false; Datos.ver-servidor = false; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
             // «Atrás» de Android: cierra lo que esté abierto antes de salir de la app.
             if (e.text == Key.Back) {
-                if (Datos.ver-discord || Datos.ver-novedades || Datos.ver-reporte || Datos.ver-confirmar || Datos.recortando || Datos.recortando-banner || Datos.acomodando || root.ver-menu) {
+                if (Datos.ver-discord || Datos.ver-novedades || Datos.ver-reporte || Datos.ver-servidor || Datos.ver-confirmar || Datos.recortando || Datos.recortando-banner || Datos.acomodando || root.ver-menu) {
                     Datos.ver-discord = false;
                     Datos.ver-reporte = false;
+                    Datos.ver-servidor = false;
                     Datos.ver-novedades = false;
                     Datos.ver-confirmar = false;
                     Datos.recortando = false;
@@ -3603,6 +3871,79 @@ export component App inherits Window {
                     color: Tono.rotulo;
                     horizontal-alignment: center;
                     wrap: word-wrap;
+                }
+            }
+        }
+    }
+
+    if Datos.ver-servidor: Dialogo {
+        arriba: root.safe-area-insets.top;
+        abajo: root.teclado > 0px ? root.teclado + root.safe-area-insets.bottom : 0px;
+        alto: 680px;
+        FocusScope {
+            key-pressed(e) => {
+                if (e.text == Key.Escape || e.text == Key.Back) { Datos.ver-servidor = false; return accept; }
+                reject
+            }
+            init => { self.focus(); }
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Seccion { text: Datos.borrador-nuevo ? @tr("Base de servidor") : @tr("Editar servidor"); }
+                fv := ScrollView {
+                    vertical-stretch: 1;
+                    content-width: self.visible-width;
+                    content-height: cv.preferred-height;
+                    cv := VerticalLayout {
+                        x: 0;
+                        y: 0;
+                        width: fv.visible-width;
+                        padding-right: 14px;
+                        spacing: 10px;
+                        alignment: start;
+                        Rotulo { text: @tr("Nombre del servidor"); }
+                        Campo { pista: @tr("Bosque de las Estrellas"); text <=> Datos.borrador-nombre; editado => { Datos.borrador-error = ""; } }
+                        NumeroServidor { titulo: @tr("Estrellas máximas"); ayuda: @tr("Por estadística, de 5 a 10"); Contador { value: Datos.borrador-estrellas; minimo: 5; maximo: 10; pedir(v) => { Datos.borrador-numero(0, v); } } }
+                        NumeroServidor { titulo: @tr("Límite de puntos"); ayuda: @tr("La suma de todas las estrellas"); Contador { rapido: true; value: Datos.borrador-puntos; minimo: 1; maximo: 140; pedir(v) => { Datos.borrador-numero(1, v); } } }
+                        Interruptor { text: @tr("Limitar las habilidades"); checked <=> Datos.borrador-limitar; toggled => { Datos.borrador-numero(3, self.checked ? 1 : 0); } }
+                        if Datos.borrador-limitar: NumeroServidor {
+                            titulo: @tr("Habilidades máximas");
+                            ayuda: @tr("Una por renglón en la ficha");
+                            Contador { value: Datos.borrador-habilidades; maximo: 50; pedir(v) => { Datos.borrador-numero(2, v); } }
+                        }
+                        Seccion { text: @tr("Mínimos y máximos por clan"); }
+                        Ayuda { text: @tr("Elige un clan, una estadística y entre cuántas estrellas puede ir. La regla de un clan le gana a la de «Todos los clanes»."); }
+                        for r[n] in Datos.reglas: Rectangle {
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Tono.borde;
+                            background: Tono.tarjeta;
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Lista { horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; pista: @tr("Clan"); opciones: Datos.regla-clanes; text: r.clan; editado => { Datos.regla-texto(n, true, self.text); } }
+                                    Lista { horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; pista: @tr("Estadística"); opciones: Datos.regla-stats; text: r.stat; editado => { Datos.regla-texto(n, false, self.text); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    VerticalLayout { spacing: 4px; Rotulo { text: @tr("Mínimo"); } Contador { spacing: 2px; value: r.minimo; maximo: Datos.borrador-estrellas; pedir(v) => { Datos.regla-numero(n, false, v); } } }
+                                    VerticalLayout { spacing: 4px; Rotulo { text: @tr("Máximo"); } Contador { spacing: 2px; value: r.maximo; maximo: Datos.borrador-estrellas; pedir(v) => { Datos.regla-numero(n, true, v); } } }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    VerticalLayout { alignment: end; Boton { text: "×"; clicked => { Datos.regla-quitar(n); } } }
+                                }
+                            }
+                        }
+                        HorizontalLayout { alignment: start; Boton { text: @tr("+ Agregar regla"); clicked => { Datos.regla-agregar(); } } }
+                    }
+                }
+                if Datos.borrador-error != "": Text { text: Datos.borrador-error; color: Tono.error; font-size: 13px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Boton { text: @tr("Cancelar"); clicked => { Datos.ver-servidor = false; } }
+                    Boton { text: @tr("Guardar servidor"); principal: true; clicked => { Datos.guardar-servidor(); } }
                 }
             }
         }

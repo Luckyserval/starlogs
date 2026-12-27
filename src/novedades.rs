@@ -6,6 +6,16 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.9.4",
+        &[
+            "Servidores: crea una base con sus reglas (estrellas, puntos, habilidades, y mínimos y máximos según el clan) y haz personajes con ella. Está en Personajes, en «Añadir servidor».",
+            "Un candado en la ficha bloquea o desbloquea las reglas del servidor cuando quieras.",
+            "Las estadísticas pueden tener hasta 10 estrellas, y también ninguna.",
+            "Exporta sólo las estadísticas en una imagen, con sus estrellas y su gráfico.",
+            "«Mis personajes» está más ordenado: compartir y respaldar quedan juntos en un desplegable.",
+        ],
+    ),
+    (
         "0.9.3",
         &["Sexo: elige si tu gato es macho o hembra (o Tom y She-cat, en inglés) y sale en la ficha, al lado de las lunas. Está en Identidad."],
     ),

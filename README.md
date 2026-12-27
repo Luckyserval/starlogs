@@ -52,6 +52,9 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
   Si tocarlo no abre la app, «Abrir enlace copiado» lo importa desde el portapapeles. Lo subido es público mientras dura.
 - **Estadísticas** se suben y bajan con − y +; «Editar» permite arrastrarlas para ordenarlas o borrarlas. Abajo, un gráfico radial
   muestra cada estadística con su nota (de E a A) en los colores del clan.
+  Cada una va de 0 a 10 estrellas, según el máximo que elijas, y «Exportar estadísticas» guarda una imagen sólo con ellas.
+- **Servidores** guarda bases con las reglas de tu servidor: estrellas, puntos, límite de habilidades, y mínimos y máximos
+  según el clan. Se crean en Personajes, en «Añadir servidor», y un candado en la ficha las bloquea o desbloquea.
 - **Gustos y personalidad** reúne los gustos, los disgustos y un recuadro opcional para describir el carácter de tu personaje,
   que aparece en la ficha solo si escribes algo. Los recuadros de texto se deslizan, así que puedes escribir todo lo que quieras.
 - **Inicio** muestra tu último gato, en qué pestaña lo dejaste y tus personajes recientes. Si prefieres un menú simple,

@@ -43,9 +43,7 @@ pub struct Disposicion {
     frase: Option<Parrafo>,
     paneles: Vec<Panel>,
     retrato: [f32; 4],
-    /// (y, valor) de cada fila de estrellas.
-    estrellas: Vec<(f32, u8)>,
-    estrellas_x: f32,
+    estrellas: Filas,
 }
 
 struct Colores {
@@ -125,6 +123,37 @@ fn lista(p: &mut Panel, fu: &mut Fuentes, texto: &str, fuente: usize, tam: f32) 
     cy - y + 12.0
 }
 
+/// Dónde van las estrellas de las estadísticas.
+struct Filas {
+    /// (y, valor) de cada fila.
+    filas: Vec<(f32, u8)>,
+    x: f32,
+    /// Lugar que ocupa cada estrella y cuántas hay por fila.
+    paso: f32,
+    cuantas: u8,
+}
+
+/// Recuadro de las estadísticas.
+fn panel_stats(f: &Ficha, fu: &mut Fuentes, x: f32, y: f32, ancho: f32) -> (Panel, Filas) {
+    let (f_txt, b) = (fu.buscar(&f.fuente_texto), f.tam_texto as f32);
+    let fila = (b * 1.62).max(34.0);
+    // Con más de cinco estrellas van más juntas, para dejarle lugar al nombre.
+    let paso = (260.0 / f.estrellas as f32).min(34.0);
+    let ex = x + ancho - PAD - f.estrellas as f32 * paso;
+    let caja = [x, y, ancho, BANDA + 22.0 + fila * f.stats.len() as f32];
+    let extra = Some(tr!("{} / {} pts", f.puntos(), f.limite));
+    let mut p = Panel { titulo: tr!("Estadísticas"), caja, extra, cuerpo: vec![], vinetas: vec![] };
+    let mut filas = Vec::new();
+    for (i, s) in f.stats.iter().enumerate() {
+        let y = y + BANDA + 11.0 + fila * i as f32;
+        let nombre = if s.nombre.trim().is_empty() { "—" } else { s.nombre.trim() };
+        let par = fu.ajustar(nombre, f_txt, b * 1.06, 12.0, ex - x - PAD - 14.0);
+        p.cuerpo.push((x + PAD, y + (fila - par.interlinea()) / 2.0, par, Tinta::Normal));
+        filas.push((y + fila / 2.0, s.valor));
+    }
+    (p, Filas { filas, x: ex, paso, cuantas: f.estrellas })
+}
+
 pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
     let (f_nom, f_txt) = (fu.buscar(&f.fuente_nombre), fu.buscar(&f.fuente_texto));
     let b = f.tam_texto as f32;
@@ -178,17 +207,7 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
     paneles.iter_mut().for_each(|p| p.caja[3] = alto);
 
     let ye = y0 + alto + SEP;
-    let fila = (b * 1.62).max(34.0);
-    let estrellas_x = x2 + der - PAD - 5.0 * 34.0;
-    let mut p = nuevo("Estadísticas", [x2, ye, der, BANDA + 22.0 + fila * f.stats.len() as f32]);
-    p.extra = Some(tr!("{} / {} pts", f.puntos(), f.limite));
-    let mut estrellas = Vec::new();
-    for (i, s) in f.stats.iter().enumerate() {
-        let y = ye + BANDA + 11.0 + fila * i as f32;
-        let par = fu.ajustar(&o(&s.nombre), f_txt, b * 1.06, 12.0, estrellas_x - x2 - PAD - 14.0);
-        p.cuerpo.push((x2 + PAD, y + (fila - par.interlinea()) / 2.0, par, Tinta::Normal));
-        estrellas.push((y + fila / 2.0, s.valor));
-    }
+    let (mut p, estrellas) = panel_stats(f, fu, x2, ye, der);
     // El retrato acompaña el alto de la columna, sin volverse una franja.
     let columna = (alto + SEP + p.caja[3]).max(360.0);
     p.caja[3] = columna - alto - SEP;
@@ -242,7 +261,7 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
     y += p.caja[3];
     paneles.push(p);
 
-    Disposicion { alto: (y + 50.0).ceil(), nombre, subtitulo, frase, paneles, retrato, estrellas, estrellas_x }
+    Disposicion { alto: (y + 50.0).ceil(), nombre, subtitulo, frase, paneles, retrato, estrellas }
 }
 
 // ───────────────────────── Pincel ─────────────────────────
@@ -527,7 +546,10 @@ pub fn frente(pm: &mut PixmapMut, esc: f32, f: &Ficha, d: &Disposicion, fu: &mut
         fu.dibujar(pm, esc, par, 212.0, y, rgb(col));
     }
 
-    retrato(pm, esc, f, d.retrato, t);
+    // La imagen de sólo estadísticas no lleva retrato.
+    if d.retrato[2] > 0.0 {
+        retrato(pm, esc, f, d.retrato, t);
+    }
 
     for pa in &d.paneles {
         let [x, y, w, h] = pa.caja;
@@ -569,9 +591,10 @@ pub fn frente(pm: &mut PixmapMut, esc: f32, f: &Ficha, d: &Disposicion, fu: &mut
     }
 
     let mut p = Pincel { pm, esc };
-    for &(y, v) in &d.estrellas {
-        for i in 0..5u8 {
-            let e = estrella(d.estrellas_x + 17.0 + i as f32 * 34.0, y, 14.5);
+    let e = &d.estrellas;
+    for &(y, v) in &e.filas {
+        for i in 0..e.cuantas {
+            let e = estrella(e.x + (i as f32 + 0.5) * e.paso, y, 14.5 * e.paso / 34.0);
             if i < v {
                 p.rellenar(&e, rgb(t.acento));
                 p.linea(&e, rgb(mezcla(t.acento, 0, 0.45)), 1.4);
@@ -728,6 +751,23 @@ pub fn completa(f: &Ficha, fu: &mut Fuentes, esc: f32) -> Result<Pixmap, String>
     Ok(pm)
 }
 
+/// Sólo las estadísticas: la cabecera de la ficha, el recuadro con las estrellas y el gráfico.
+pub fn estadisticas(f: &Ficha, fu: &mut Fuentes, esc: f32) -> Result<Pixmap, String> {
+    const GRAFICO: f32 = 680.0;
+    let (panel, estrellas) = panel_stats(f, fu, MARGEN, CABECERA + 30.0, ANCHO - 2.0 * MARGEN);
+    let y = panel.caja[1] + panel.caja[3] + 26.0;
+    let d = Disposicion { alto: (y + GRAFICO + 60.0).ceil(), paneles: vec![panel], estrellas, retrato: [0.0; 4], ..disponer(f, fu) };
+    let error = || tr!("La ficha es demasiado grande").to_string();
+    let mut pm = Pixmap::new((ANCHO * esc) as u32, (d.alto * esc).round() as u32).ok_or_else(error)?;
+    let mut m = pm.as_mut();
+    fondo(&mut m, esc, f, &d);
+    frente(&mut m, esc, f, &d, fu);
+    let g = grafico(f, fu, (GRAFICO * esc) as u32).ok_or_else(error)?;
+    let x = ((m.width() - g.width()) / 2) as i32;
+    m.draw_pixmap(x, (y * esc) as i32, g.as_ref(), &tiny_skia::PixmapPaint::default(), Transform::identity(), None);
+    Ok(pm)
+}
+
 /// Todo lo que cambia el dibujo de `fondo`: si no cambió, el fondo anterior sirve tal cual.
 struct ClaveFondo {
     ancho_px: u32,
@@ -840,9 +880,9 @@ impl Capas {
     }
 }
 
-/// Nota de una estadística, de 1 estrella (E) a 5 (A).
-pub fn nota(valor: u8) -> &'static str {
-    match valor {
+/// Nota de una estadística: con cinco estrellas, de 1 (E) a 5 (A); con más, en proporción.
+pub fn nota(valor: u8, estrellas: u8) -> &'static str {
+    match (valor as u32 * 5).div_ceil(estrellas.max(1) as u32) {
         5.. => "A",
         4 => "B",
         3 => "C",
@@ -910,7 +950,7 @@ pub fn grafico(f: &Ficha, fu: &mut Fuentes, lado: u32) -> Option<Pixmap> {
 
         // Figura de los valores.
         let vertices: Vec<_> =
-            f.stats.iter().enumerate().map(|(i, s)| punto(angulo(i), r_int * s.valor.min(5) as f32 / 5.0)).collect();
+            f.stats.iter().enumerate().map(|(i, s)| punto(angulo(i), r_int * s.valor.min(f.estrellas) as f32 / f.estrellas as f32)).collect();
         if vertices.len() >= 3 {
             let fig = poligono(&vertices);
             p.rellenar(&fig, alfa(mezcla(t.acento, t.medio, 0.15), 0.62));
@@ -945,7 +985,7 @@ pub fn grafico(f: &Ficha, fu: &mut Fuentes, lado: u32) -> Option<Pixmap> {
     for (i, s) in f.stats.iter().enumerate() {
         let a = angulo(i);
         let (cos, sin) = (a.cos().abs(), a.sin().abs());
-        let nota = fu.componer(&[(nota(s.valor), true)], f_txt, 58.0, f32::MAX);
+        let nota = fu.componer(&[(nota(s.valor, f.estrellas), true)], f_txt, 58.0, f32::MAX);
         let alto_nota = nota.tam * 0.95;
         let nombre = if s.nombre.trim().is_empty() { "—" } else { s.nombre.trim() };
         // Ancho que deja el anillo en la dirección del eje, descontando lo que ocupa el alto.
@@ -1017,7 +1057,16 @@ mod pruebas {
             let f = Ficha { stats, tema: tema.into(), papel_oscuro: oscuro, ..Default::default() };
             let pm = grafico(&f, &mut fu, 600).unwrap();
             assert!(pm.pixels().iter().any(|p| p.alpha() > 0));
+            // La imagen de sólo estadísticas, también con diez estrellas y con ceros.
+            let mut f = f;
+            if n > 3 {
+                f.estrellas = 10;
+                f.stats.iter_mut().enumerate().for_each(|(i, s)| s.valor = (i % 11) as u8);
+            }
+            let sola = estadisticas(&f, &mut fu, 1.0).unwrap();
+            assert!(sola.pixels().iter().all(|p| p.alpha() == 255));
             if let Ok(dir) = std::env::var("MUESTRAS") {
+                sola.save_png(std::path::Path::new(&dir).join(format!("estadisticas{n}.png"))).unwrap();
                 pm.save_png(std::path::Path::new(&dir).join(format!("grafico{n}.png"))).unwrap();
             }
         }

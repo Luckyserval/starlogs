@@ -54,6 +54,9 @@ new version when you open it, and Android asks you to confirm the installation. 
   If tapping it doesn't open the app, “Open copied link” imports it from the clipboard. The upload is public while it lasts.
 - **Stats** go up and down with − and +; “Edit” lets you drag them to reorder them, or delete them. Below, a radar chart
   shows each stat with its grade (from E to A) in the clan's colors.
+  Each one goes from 0 to 10 stars, up to the maximum you choose, and you can export an image with just the stats.
+- **Servers** keep bases with your server's rules: stars, points, a skill limit, and minimums and maximums depending on
+  the clan. Create them in Characters, and a padlock on the sheet locks or unlocks them.
 - **Likes and personality** brings together likes, dislikes and an optional box to describe your character's personality,
   which appears on the sheet only if you write something. Text boxes scroll, so you can write as much as you want.
 - **Home** shows your latest cat, the tab where you left off and your recent characters. If you prefer a simple menu,

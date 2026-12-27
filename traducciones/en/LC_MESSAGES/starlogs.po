@@ -122,9 +122,6 @@ msgstr "Stat"
 msgid "+ Agregar estadística"
 msgstr "+ Add stat"
 
-msgid "Cada estadística va de 1 a 5 estrellas: usa − y + o toca las estrellas. «Editar» sirve para ordenarlas o borrarlas."
-msgstr "Each stat goes from 1 to 5 stars: use − and + or tap the stars. \"Edit\" lets you reorder or delete them."
-
 msgid "Mantén el dedo sobre las rayitas de la izquierda y arrastra para cambiar el orden, o usa «Borrar» para quitar una estadística. Toca «Listo» al terminar."
 msgstr "Hold your finger on the lines on the left and drag to change the order, or use \"Delete\" to remove a stat. Tap \"Done\" when you're finished."
 
@@ -136,9 +133,6 @@ msgstr "Drag to change the order"
 
 msgid "Gráfico"
 msgstr "Chart"
-
-msgid "Cada eje es una estadística: E es 1 estrella y A son 5. Sale con los colores y la fuente del clan de la ficha."
-msgstr "Each axis is a stat: E is 1 star and A is 5. It uses the colors and font of the sheet's clan."
 
 msgid "5 · Habilidades"
 msgstr "5 · Skills"
@@ -163,12 +157,6 @@ msgstr "+ New"
 
 msgid "Importar personaje…"
 msgstr "Import character…"
-
-msgid "Exportar personaje…"
-msgstr "Export character…"
-
-msgid "Todo se guarda solo mientras escribes. «Exportar personaje» crea un archivo .warriors para compartir o respaldar, y «Importar personaje» lo abre en cualquier dispositivo."
-msgstr "Everything is saved automatically as you type. “Export character” creates a .warriors file to share or back up, and “Import character” opens it on any device."
 
 msgid "Duplicar"
 msgstr "Duplicate"
@@ -332,9 +320,6 @@ msgstr "Banner"
 
 msgid "Quitar imagen"
 msgstr "Remove image"
-
-msgid "Encuadre"
-msgstr "Framing"
 
 msgid "Oscurecer detrás del nombre"
 msgstr "Darken behind the name"
@@ -515,9 +500,6 @@ msgstr "No points left: raise the limit or lower another stat"
 
 msgid "El máximo es de {} estadísticas"
 msgstr "The maximum is {} stats"
-
-msgid "No quedan puntos para otra estadística: sube el límite"
-msgstr "No points left for another stat: raise the limit"
 
 msgid "Nueva"
 msgstr "New"
@@ -1090,15 +1072,6 @@ msgstr "Character received"
 msgid "Esta es una versión de prueba: no se actualiza sola."
 msgstr "This is a test version: it doesn't update itself."
 
-msgid "Compartir enlace…"
-msgstr "Share link…"
-
-msgid "Abrir enlace copiado"
-msgstr "Open copied link"
-
-msgid "«Compartir enlace» sube el personaje abierto y copia un enlace que dura 3 días. «Abrir enlace copiado» importa el que te pasaron, si tocarlo no abre la app."
-msgstr "“Share link” uploads the open character and copies a link that lasts 3 days. “Open copied link” imports one you were sent, if tapping it doesn't open the app."
-
 msgid "Espera a que termine el enlace anterior y prueba de nuevo."
 msgstr "Wait for the previous link to finish and try again."
 
@@ -1464,9 +1437,6 @@ msgstr "Tap the arrow to see the options, or type anything you want."
 msgid "Reparte sus estadísticas"
 msgstr "Set their stats"
 
-msgid "Toca las estrellas: 1 es poco y 5 es muchísimo."
-msgstr "Tap the stars: 1 is very little and 5 is a whole lot."
-
 msgid "¿En qué se destaca y qué le cuesta?"
 msgstr "What are they good at, and what do they struggle with?"
 
@@ -1626,12 +1596,6 @@ msgstr "Background color"
 msgid "Color de la ficha"
 msgstr "Sheet's color"
 
-msgid "Exportar todos…"
-msgstr "Export all…"
-
-msgid "«Exportar todos» guarda tus personajes y stickers en un solo archivo. Hazlo antes de desinstalar la app o cambiar de dispositivo: al abrirlo con «Importar personaje» vuelven todos."
-msgstr "“Export all” saves your characters and stickers in a single file. Do it before uninstalling the app or switching devices: open it with “Import character” and they all come back."
-
 msgid "Exportar todos: guarda todos tus personajes y stickers en un solo archivo, para recuperarlos si reinstalas la app o cambias de dispositivo."
 msgstr "Export all: save all your characters and stickers in a single file, to get them back if you reinstall the app or switch devices."
 
@@ -1706,3 +1670,216 @@ msgstr "{} theme is on"
 
 msgid "Volver a mi tema"
 msgstr "Go back to my theme"
+
+msgid "Servidor"
+msgstr "Server"
+
+msgid "Sin servidor"
+msgstr "No server"
+
+msgid "Todos los clanes"
+msgstr "All clans"
+
+msgid "Se ajustaron estadísticas a las reglas de {}"
+msgstr "Some stats were adjusted to the rules of {}"
+
+msgid "No se pudo guardar el servidor: {}"
+msgstr "Could not save the server: {}"
+
+msgid "Ponle un nombre al servidor"
+msgstr "Give the server a name"
+
+msgid "Servidor guardado: {}"
+msgstr "Server saved: {}"
+
+msgid "El servidor permite {} habilidades como máximo. Abre el candado para pasarte."
+msgstr "The server allows {} skills at most. Open the padlock to go over."
+
+msgid "En este servidor va de {} a {} para ese clan. Abre el candado para cambiarlo."
+msgstr "On this server it goes from {} to {} for that clan. Open the padlock to change it."
+
+msgid "Hay una estadística con {} estrellas: bájala primero"
+msgstr "There is a stat with {} stars: lower it first"
+
+msgid "El máximo es de {} servidores"
+msgstr "The maximum is {} servers"
+
+msgid "Personaje nuevo con las reglas de {}: se guarda solo cuando empiezas a escribir"
+msgstr "New character with the rules of {}: it saves itself once you start writing"
+
+msgid "¿Borrar el servidor «{}»? Los personajes que lo usan conservan sus reglas."
+msgstr "Delete the server \"{}\"? Characters that use it keep its rules."
+
+msgid "Borrar servidor"
+msgstr "Delete server"
+
+msgid "Servidor borrado"
+msgstr "Server deleted"
+
+msgid "{} estrellas"
+msgstr "{} stars"
+
+msgid "{} puntos"
+msgstr "{} points"
+
+msgid "Habilidades: {}"
+msgstr "Skills: {}"
+
+msgid "Reglas: {}"
+msgstr "Rules: {}"
+
+msgid "Desbloquear las reglas del servidor"
+msgstr "Unlock the server rules"
+
+msgid "Bloquear con las reglas del servidor"
+msgstr "Lock with the server rules"
+
+msgid "Candado cerrado: se aplican las reglas del servidor. Tócalo para desbloquearlas."
+msgstr "Padlock closed: the server rules apply. Tap it to unlock them."
+
+msgid "Candado abierto: puedes pasarte de las reglas. Al cerrarlo, las estadísticas se ajustan a ellas."
+msgstr "Padlock open: you can go beyond the rules. When you close it, stats are adjusted to them."
+
+msgid "Estrellas máximas"
+msgstr "Maximum stars"
+
+msgid "Por estadística, de 5 a 10"
+msgstr "Per stat, from 5 to 10"
+
+msgid "El servidor permite de {} a {}"
+msgstr "The server allows {} to {}"
+
+msgid "Cada estadística va de 0 a {} estrellas: usa − y + o toca las estrellas. «Editar» sirve para ordenarlas o borrarlas."
+msgstr "Each stat goes from 0 to {} stars: use − and + or tap the stars. \"Edit\" lets you reorder or delete them."
+
+msgid "Cada eje es una estadística: E es la nota más baja y A la más alta. Sale con los colores y la fuente del clan de la ficha."
+msgstr "Each axis is a stat: E is the lowest grade and A the highest. It uses the colors and font of the sheet's clan."
+
+msgid "Exportar estadísticas…"
+msgstr "Export stats…"
+
+msgid "La imagen lleva sólo el nombre, las estrellas y el gráfico."
+msgstr "The image only has the name, the stars and the chart."
+
+msgid "Habilidades: {} de {}"
+msgstr "Skills: {} of {}"
+
+msgid "Es el máximo del servidor {}."
+msgstr "This is the maximum for the server {}."
+
+msgid "Candado abierto: puedes escribir las que quieras."
+msgstr "Padlock open: you can write as many as you want."
+
+msgid "Toca las estrellas: 1 es poco y {} es muchísimo."
+msgstr "Tap the stars: 1 is a little and {} is a whole lot."
+
+msgid "{} (de {} a {})"
+msgstr "{} ({} to {})"
+
+msgid "Compartir y respaldar"
+msgstr "Share and back up"
+
+msgid "Este personaje"
+msgstr "This character"
+
+msgid "Un archivo .warriors para compartir o respaldar. Se abre con «Importar»."
+msgstr "A .warriors file to share or back up. Open it with \"Import\"."
+
+msgid "Exportar"
+msgstr "Export"
+
+msgid "Todos mis personajes"
+msgstr "All my characters"
+
+msgid "Personajes, stickers y servidores en un solo archivo. Hazlo antes de desinstalar la app o cambiar de dispositivo; «Importar» los recupera."
+msgstr "Characters, stickers and servers in a single file. Do it before uninstalling the app or switching devices; \"Import\" brings them back."
+
+msgid "Sube el personaje abierto y copia un enlace que dura 3 días."
+msgstr "Uploads the open character and copies a link that lasts 3 days."
+
+msgid "Compartir"
+msgstr "Share"
+
+msgid "Abrir un enlace copiado"
+msgstr "Open a copied link"
+
+msgid "Importa el personaje que te pasaron, si tocar el enlace no abre la app."
+msgstr "Imports the character someone sent you, if tapping the link doesn't open the app."
+
+msgid "Abrir"
+msgstr "Open"
+
+msgid "Añadir servidor"
+msgstr "Add server"
+
+msgid "Un servidor es una base con reglas para crear personajes: estrellas, puntos, habilidades, y mínimos y máximos según el clan."
+msgstr "A server is a base with rules for creating characters: stars, points, skills, and minimums and maximums for each clan."
+
+msgid "Crear personaje"
+msgstr "Create character"
+
+msgid "+ Crear base de servidor"
+msgstr "+ Create server base"
+
+msgid "Tus personajes se guardan solos mientras escribes"
+msgstr "Your characters save themselves as you write"
+
+msgid "Base de servidor"
+msgstr "Server base"
+
+msgid "Editar servidor"
+msgstr "Edit server"
+
+msgid "Nombre del servidor"
+msgstr "Server name"
+
+msgid "Bosque de las Estrellas"
+msgstr "Forest of Stars"
+
+msgid "La suma de todas las estrellas"
+msgstr "The sum of all stars"
+
+msgid "Limitar las habilidades"
+msgstr "Limit skills"
+
+msgid "Habilidades máximas"
+msgstr "Maximum skills"
+
+msgid "Una por renglón en la ficha"
+msgstr "One per line on the sheet"
+
+msgid "Mínimos y máximos por clan"
+msgstr "Minimums and maximums by clan"
+
+msgid "Elige un clan, una estadística y entre cuántas estrellas puede ir. La regla de un clan le gana a la de «Todos los clanes»."
+msgstr "Choose a clan, a stat and how many stars it can have. A clan's rule beats the one for \"All clans\"."
+
+msgid "Clan"
+msgstr "Clan"
+
+msgid "Mínimo"
+msgstr "Minimum"
+
+msgid "Máximo"
+msgstr "Maximum"
+
+msgid "+ Agregar regla"
+msgstr "+ Add rule"
+
+msgid "Guardar servidor"
+msgstr "Save server"
+
+msgid "Servidores: crea una base con sus reglas (estrellas, puntos, habilidades, y mínimos y máximos según el clan) y haz personajes con ella. Está en Personajes, en «Añadir servidor»."
+msgstr "Servers: create a base with its rules (stars, points, skills, and minimums and maximums for each clan) and make characters with it. It's in Characters, under \"Add server\"."
+
+msgid "Un candado en la ficha bloquea o desbloquea las reglas del servidor cuando quieras."
+msgstr "A padlock on the sheet locks or unlocks the server rules whenever you want."
+
+msgid "Las estadísticas pueden tener hasta 10 estrellas, y también ninguna."
+msgstr "Stats can have up to 10 stars, or none at all."
+
+msgid "Exporta sólo las estadísticas en una imagen, con sus estrellas y su gráfico."
+msgstr "Export just the stats as an image, with their stars and chart."
+
+msgid "«Mis personajes» está más ordenado: compartir y respaldar quedan juntos en un desplegable."
+msgstr "\"My characters\" is tidier: sharing and backing up now live together in a drop-down section."

@@ -3,6 +3,7 @@
 //! personajes, stickers importados y ajustes de la ventana.
 
 use crate::modelo::{Ficha, Imagen};
+use crate::servidor::{MAX_SERVIDORES, Servidor};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -170,6 +171,28 @@ impl Almacen {
     /// Borra el archivo para siempre: la app ya pidió confirmación avisando que no se recupera.
     pub fn borrar(&self, id: &str) -> Result<(), String> {
         self.personaje(id).and_then(fs::remove_file).map_err(|e| e.to_string())
+    }
+
+    pub fn servidores(&self) -> Vec<Servidor> {
+        let mut v: Vec<Servidor> =
+            fs::read(self.raiz.join("servidores.json")).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+        v.iter_mut().for_each(Servidor::sanear);
+        v
+    }
+
+    pub fn guardar_servidores(&self, v: &[Servidor]) -> Result<(), String> {
+        let j = serde_json::to_vec_pretty(v).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&self.raiz).and_then(|()| escribir(&self.raiz.join("servidores.json"), &j)).map_err(|e| e.to_string())
+    }
+
+    /// Suma un servidor que llegó de otro dispositivo. Si ya estaba, no lo toca.
+    pub fn conocer_servidor(&self, s: &Servidor) -> Result<(), String> {
+        let mut v = self.servidores();
+        if s.id.is_empty() || s.nombre.is_empty() || v.len() >= MAX_SERVIDORES || v.iter().any(|o| o.id == s.id) {
+            return Ok(());
+        }
+        v.push(s.clone());
+        self.guardar_servidores(&v)
     }
 
     pub fn stickers(&self) -> Vec<PathBuf> {

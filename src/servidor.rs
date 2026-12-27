@@ -1,0 +1,191 @@
+//! Servidores: una base de reglas para crear personajes (estrellas, puntos, habilidades, y mínimos
+//! y máximos de cada estadística según el clan). El personaje lleva una copia de las reglas, así
+//! también valen en otro dispositivo; el candado de la ficha las pone y las quita.
+
+use crate::modelo::Ficha;
+use crate::{idioma, tema};
+use serde::{Deserialize, Serialize};
+
+/// Estrellas por estadística: las de siempre y hasta dónde se pueden subir.
+pub const ESTRELLAS: u8 = 5;
+pub const MAX_ESTRELLAS: u8 = 10;
+pub const MAX_PUNTOS: u32 = MAX_ESTRELLAS as u32 * crate::MAX_STATS as u32;
+pub const MAX_HABILIDADES: u32 = 50;
+pub const MAX_SERVIDORES: usize = 50;
+pub const MAX_REGLAS: usize = 100;
+const MAX_NOMBRE: usize = 60;
+
+/// Entre qué valores va una estadística para los gatos de un clan.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Regla {
+    /// Vacío: todos los clanes.
+    pub clan: String,
+    pub stat: String,
+    pub minimo: u8,
+    pub maximo: u8,
+}
+
+impl Default for Regla {
+    fn default() -> Self {
+        Self { clan: String::new(), stat: String::new(), minimo: 0, maximo: ESTRELLAS }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Servidor {
+    pub id: String,
+    /// Sube con cada cambio: así se sabe si las reglas que lleva un personaje quedaron viejas.
+    pub version: u32,
+    pub nombre: String,
+    pub estrellas: u8,
+    pub puntos: u32,
+    /// Cuántas habilidades puede tener un personaje (también 0), si se limitan.
+    pub limitar_habilidades: bool,
+    pub habilidades: u32,
+    pub reglas: Vec<Regla>,
+}
+
+impl Default for Servidor {
+    fn default() -> Self {
+        Self { id: String::new(), version: 1, nombre: String::new(), estrellas: ESTRELLAS, puntos: 24, limitar_habilidades: false, habilidades: 5, reglas: vec![] }
+    }
+}
+
+/// Para comparar clanes y estadísticas sin que importen las mayúsculas ni el idioma de la app.
+fn clave(s: &str) -> String {
+    let s = s.trim().to_lowercase();
+    let conocidos = tema::TEMAS.iter().map(|t| t.nombre).chain(crate::modelo::STATS);
+    conocidos.into_iter().find(|es| idioma::en(es).to_lowercase() == s).map_or(s, str::to_lowercase)
+}
+
+impl Servidor {
+    /// Los datos pueden venir de un archivo ajeno o editado a mano.
+    pub fn sanear(&mut self) {
+        let corto = |s: &mut String| *s = s.trim().chars().take(MAX_NOMBRE).collect();
+        corto(&mut self.id);
+        corto(&mut self.nombre);
+        self.estrellas = self.estrellas.clamp(ESTRELLAS, MAX_ESTRELLAS);
+        self.puntos = self.puntos.clamp(1, MAX_PUNTOS);
+        self.habilidades = self.habilidades.min(MAX_HABILIDADES);
+        self.reglas.truncate(MAX_REGLAS);
+        for r in &mut self.reglas {
+            corto(&mut r.clan);
+            corto(&mut r.stat);
+            r.maximo = r.maximo.min(self.estrellas);
+            r.minimo = r.minimo.min(r.maximo);
+        }
+    }
+
+    /// Mínimo y máximo de una estadística para ese clan, si hay una regla. La del clan le gana a la
+    /// de todos, y entre iguales vale la última.
+    pub fn rango(&self, clan: &str, stat: &str) -> Option<(u8, u8)> {
+        let (clan, stat) = (clave(clan), clave(stat));
+        let de = |c: &str| self.reglas.iter().rev().find(|r| clave(&r.clan) == c && clave(&r.stat) == stat);
+        de(&clan).or_else(|| de("")).map(|r| (r.minimo, r.maximo))
+    }
+}
+
+/// Cuántas habilidades hay escritas: una por renglón.
+pub fn contar(habilidades: &str) -> u32 {
+    habilidades.lines().filter(|l| !l.trim().is_empty()).count() as u32
+}
+
+impl Ficha {
+    /// Las reglas en vigor: las del servidor, con el candado cerrado.
+    pub fn reglas(&self) -> Option<&Servidor> {
+        self.servidor.as_ref().filter(|_| self.candado)
+    }
+
+    /// Entre qué valores va esa estadística y si lo decide una regla del servidor.
+    pub fn rango_stat(&self, i: usize) -> (u8, u8, bool) {
+        let regla = self.reglas().zip(self.stats.get(i)).and_then(|(s, st)| s.rango(&self.afiliacion, &st.nombre));
+        match regla {
+            Some((a, b)) => (a, b, true),
+            None => (0, self.estrellas, false),
+        }
+    }
+
+    /// Cuántas habilidades se pueden escribir, si hay un límite en vigor.
+    pub fn tope_habilidades(&self) -> Option<u32> {
+        self.reglas().filter(|s| s.limitar_habilidades).map(|s| s.habilidades)
+    }
+
+    /// Ajusta la ficha a las reglas en vigor. Devuelve si cambió alguna estadística.
+    pub fn aplicar_reglas(&mut self) -> bool {
+        if let Some((e, p)) = self.reglas().map(|s| (s.estrellas, s.puntos)) {
+            (self.estrellas, self.limite) = (e, p);
+        }
+        let mut cambio = false;
+        for i in 0..self.stats.len() {
+            let (a, b, _) = self.rango_stat(i);
+            let v = &mut self.stats[i].valor;
+            let nuevo = (*v).clamp(a, b);
+            cambio |= nuevo != *v;
+            *v = nuevo;
+        }
+        cambio
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn regla(clan: &str, stat: &str, minimo: u8, maximo: u8) -> Regla {
+        Regla { clan: clan.into(), stat: stat.into(), minimo, maximo }
+    }
+
+    #[test]
+    fn reglas_por_clan_y_candado() {
+        let s = Servidor {
+            estrellas: 10,
+            puntos: 40,
+            limitar_habilidades: true,
+            habilidades: 2,
+            reglas: vec![regla("", "Fuerza", 2, 6), regla("Clan del Trueno", "Fuerza", 4, 8), regla("Clan del Río", "velocidad ", 1, 3)],
+            ..Default::default()
+        };
+        let mut f = Ficha { afiliacion: "clan del trueno".into(), servidor: Some(s), ..Default::default() };
+        assert!(f.aplicar_reglas());
+        assert_eq!((f.estrellas, f.limite, f.stats[0].valor), (10, 40, 4));
+        assert_eq!((f.rango_stat(0), f.rango_stat(1)), ((4, 8, true), (0, 10, false)));
+        assert!(!f.poner_stat(0, 10) && f.stats[0].valor == 8);
+        assert!(!f.poner_stat(0, 1) && f.stats[0].valor == 4);
+        assert!(f.poner_stat(1, 10));
+        // Otro clan: rige la regla general y la suya.
+        f.afiliacion = "Clan del Río".into();
+        assert!(f.aplicar_reglas());
+        assert_eq!((f.rango_stat(0), f.stats[1].valor), ((2, 6, true), 3));
+        assert_eq!(f.tope_habilidades(), Some(2));
+        // Con el candado abierto no hay más límite que las estrellas.
+        f.candado = false;
+        assert!(f.poner_stat(1, 9) && f.poner_stat(0, 0));
+        assert_eq!((f.rango_stat(0), f.tope_habilidades()), ((0, 10, false), None));
+        f.candado = true;
+        assert!(f.aplicar_reglas() && !f.aplicar_reglas());
+        assert_eq!((f.stats[0].valor, f.stats[1].valor), (2, 3));
+    }
+
+    #[test]
+    fn reglas_en_otro_idioma() {
+        let s = Servidor { reglas: vec![regla("Clan del Trueno", "Fuerza", 2, 4)], ..Default::default() };
+        assert_eq!(s.rango(idioma::en("Clan del Trueno"), idioma::en("Fuerza")), Some((2, 4)));
+        assert_eq!(s.rango("Clan inventado", "Fuerza"), None);
+    }
+
+    #[test]
+    fn viaja_con_el_personaje_y_se_sanea() {
+        let s = Servidor { id: "1-0".into(), nombre: "Bosque".into(), estrellas: 200, puntos: 0, habilidades: 9000, reglas: vec![regla("", "Caza", 9, 3)], ..Default::default() };
+        let f = Ficha { servidor: Some(s), estrellas: 0, ..Default::default() };
+        let g = Ficha::desde_json(&f.a_json().unwrap()).unwrap();
+        let s = g.servidor.as_ref().unwrap();
+        assert_eq!((s.estrellas, s.puntos, s.habilidades, g.estrellas), (10, 1, MAX_HABILIDADES, 10));
+        assert_eq!(s.reglas[0], regla("", "Caza", 3, 3));
+        // Los archivos de antes: cinco estrellas y sin servidor.
+        let v = Ficha::desde_json(br#"{"stats":[{"nombre":"Caza","valor":9}]}"#).unwrap();
+        assert_eq!((v.estrellas, v.stats[0].valor, v.servidor.is_none()), (5, 5, true));
+        assert_eq!(contar("Uno\n\n  \nDos: x\n"), 2);
+    }
+}

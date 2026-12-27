@@ -33,9 +33,11 @@ pub fn poner(codigo: &str) {
 
 /// El texto en el idioma elegido.
 pub fn t(es: &'static str) -> &'static str {
-    if !ingles() {
-        return es;
-    }
+    if ingles() { en(es) } else { es }
+}
+
+/// El texto en inglés, sea cual sea el idioma elegido.
+pub fn en(es: &'static str) -> &'static str {
     static TABLA: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     TABLA.get_or_init(|| INGLES_TABLA.iter().copied().collect()).get(es).copied().unwrap_or(es)
 }
@@ -95,6 +97,7 @@ mod pruebas {
             include_str!("enlaces.rs"),
             include_str!("exportar.rs"),
             include_str!("modelo.rs"),
+            include_str!("servidor.rs"),
             include_str!("texto.rs"),
             include_str!("plataforma/escritorio.rs"),
             include_str!("plataforma/android.rs"),

@@ -16,6 +16,7 @@ mod fiestas;
 mod modelo;
 mod novedades;
 mod plataforma;
+mod servidor;
 mod sorpresa;
 mod tema;
 mod texto;
@@ -27,6 +28,7 @@ pub use plataforma::android_main;
 use almacen::{Ajustes, Almacen, Resumen};
 use dibujo::{Capas, patron::TODOS as PATRONES};
 use plataforma::Pedido;
+use servidor::{ESTRELLAS, MAX_ESTRELLAS, Regla, Servidor};
 use modelo::{COLORES, Familiar, Ficha, FuentePropia, Imagen, PAPEL, Stat, Sticker, Suceso};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::{
@@ -76,6 +78,8 @@ enum Pendiente {
     Familiar(usize),
     /// Suceso de la línea temporal, por su fila.
     Suceso(usize),
+    /// Servidor de «Añadir servidor», por su id.
+    Servidor(String),
     /// Bajar e instalar la versión nueva que se encontró al abrir.
     Actualizar,
 }
@@ -92,6 +96,10 @@ struct Estado {
     pendiente: Option<Pendiente>,
     almacen: Almacen,
     ajustes: Ajustes,
+    servidores: Vec<Servidor>,
+    /// El servidor que se está creando o cambiando, y sus reglas en la ventana.
+    borrador: Servidor,
+    reglas: Rc<VecModel<ReglaFila>>,
     mis_stickers: Vec<PathBuf>,
     /// Índice en EMOJIS de cada emoji que se muestra.
     emojis: Vec<usize>,
@@ -211,6 +219,31 @@ fn fila_personaje(r: &Resumen, actual: &str) -> PersonajeFila {
     }
 }
 
+fn filas_stats(f: &Ficha) -> Vec<StatFila> {
+    let fila = |(i, s): (usize, &Stat)| {
+        let (minimo, maximo, fija) = f.rango_stat(i);
+        StatFila { nombre: (&s.nombre).into(), valor: s.valor as i32, minimo: minimo as i32, maximo: maximo as i32, fija }
+    };
+    f.stats.iter().enumerate().map(fila).collect()
+}
+
+fn fila_regla(r: &Regla) -> ReglaFila {
+    let clan = if r.clan.is_empty() { tr!("Todos los clanes").into() } else { (&r.clan).into() };
+    ReglaFila { clan, stat: (&r.stat).into(), minimo: r.minimo as i32, maximo: r.maximo as i32 }
+}
+
+/// Resumen de las reglas de un servidor, para la lista.
+fn detalle_servidor(s: &Servidor) -> String {
+    let mut v = vec![tr!("{} estrellas", s.estrellas), tr!("{} puntos", s.puntos)];
+    if s.limitar_habilidades {
+        v.push(tr!("Habilidades: {}", s.habilidades));
+    }
+    if !s.reglas.is_empty() {
+        v.push(tr!("Reglas: {}", s.reglas.len()));
+    }
+    v.join(" · ")
+}
+
 /// Páginas de la ventana que edita Rust. De `IDENTIDAD` a `ESTILO` son las del personaje.
 const PAG_PERSONAJES: i32 = 0;
 const PAG_IDENTIDAD: i32 = 1;
@@ -225,7 +258,7 @@ impl Ctx {
 
     fn pedir_confirmacion(&self, cosa: Pendiente, titulo: &str, texto: &str) {
         let boton = match cosa {
-            Pendiente::Personaje(_) | Pendiente::Stat(_) | Pendiente::Suceso(_) => tr!("Borrar"),
+            Pendiente::Personaje(_) | Pendiente::Stat(_) | Pendiente::Suceso(_) | Pendiente::Servidor(_) => tr!("Borrar"),
             Pendiente::Familiar(_) => tr!("Quitar"),
             Pendiente::Subir(_) => tr!("Crear enlace"),
             Pendiente::Importar(_) => tr!("Importar"),
@@ -334,6 +367,7 @@ impl Ctx {
         self.mostrar_fuentes();
         self.mostrar_tema();
         self.mostrar_stats();
+        self.mostrar_servidor();
         self.mostrar_stickers(-1);
         self.mostrar_partes();
         self.mostrar_familia(-1);
@@ -754,10 +788,7 @@ impl Ctx {
     }
 
     fn mostrar_stats(&self) {
-        let e = self.e.borrow();
-        let filas: Vec<_> =
-            e.ficha.stats.iter().map(|s| StatFila { nombre: (&s.nombre).into(), valor: s.valor as i32 }).collect();
-        drop(e);
+        let filas = filas_stats(&self.e.borrow().ficha);
         // Lista nueva y no `set_vec`: así se rehacen las filas y ninguna conserva lo escrito en otra.
         let m = Rc::new(VecModel::from(filas));
         self.e.borrow_mut().stats = m.clone();
@@ -795,6 +826,201 @@ impl Ctx {
         let e = self.e.borrow();
         d.set_puntos(e.ficha.puntos() as i32);
         d.set_limite(e.ficha.limite as i32);
+        d.set_estrellas(e.ficha.estrellas as i32);
+    }
+
+    /// Estadísticas, servidor y candado del personaje abierto, después de un cambio de reglas. Las
+    /// filas se actualizan sin rehacerlas: puede ser mientras se escribe en una.
+    fn mostrar_reglas(&self) {
+        let filas = filas_stats(&self.e.borrow().ficha);
+        let stats = self.e.borrow().stats.clone();
+        for (n, f) in filas.into_iter().enumerate() {
+            if stats.row_data(n).is_some_and(|v| v != f) {
+                stats.set_row_data(n, f);
+            }
+        }
+        self.mostrar_puntos();
+        self.mostrar_servidor();
+    }
+
+    /// Los servidores que puede elegir el personaje abierto: los guardados y, si no está entre
+    /// ellos, el que trae.
+    fn opciones_servidor(&self) -> Vec<Servidor> {
+        let e = self.e.borrow();
+        let mut v = e.servidores.clone();
+        if let Some(s) = &e.ficha.servidor
+            && !v.iter().any(|o| o.id == s.id)
+        {
+            v.push(s.clone());
+        }
+        v
+    }
+
+    fn mostrar_servidor(&self) {
+        let opciones = self.opciones_servidor();
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let e = self.e.borrow();
+        let nombres = std::iter::once(tr!("Sin servidor").into()).chain(opciones.iter().map(|s| SharedString::from(&s.nombre)));
+        d.set_servidor_opciones(ModelRc::new(VecModel::from(nombres.collect::<Vec<_>>())));
+        d.set_con_servidor(e.ficha.servidor.is_some());
+        d.set_servidor_nombre(e.ficha.servidor.as_ref().map_or(tr!("Sin servidor").into(), |s| (&s.nombre).into()));
+        d.set_candado(e.ficha.candado);
+        d.set_habilidades_tope(e.ficha.servidor.as_ref().map_or(-1, |s| if s.limitar_habilidades { s.habilidades as i32 } else { -1 }));
+        d.set_habilidades_total(servidor::contar(&e.ficha.habilidades) as i32);
+        let filas = e.servidores.iter().map(|s| ServidorFila { id: (&s.id).into(), nombre: (&s.nombre).into(), detalle: detalle_servidor(s).into() });
+        d.set_servidores(ModelRc::new(VecModel::from(filas.collect::<Vec<_>>())));
+    }
+
+    /// Aplica las reglas en vigor al personaje abierto y muestra cómo quedó.
+    fn aplicar_reglas(self: &C) {
+        let cambio = self.e.borrow_mut().ficha.aplicar_reglas();
+        self.mostrar_reglas();
+        self.cambio();
+        let e = self.e.borrow();
+        let aviso = match e.ficha.reglas() {
+            Some(s) if cambio => tr!("Se ajustaron estadísticas a las reglas de {}", s.nombre),
+            _ => String::new(),
+        };
+        drop(e);
+        self.aviso(Ok(aviso));
+    }
+
+    /// Si el servidor del personaje abierto cambió desde que se guardó, trae sus reglas nuevas.
+    fn refrescar_servidor(&self) {
+        let mut e = self.e.borrow_mut();
+        let Estado { ficha, servidores, .. } = &mut *e;
+        if let Some(s) = &mut ficha.servidor
+            && let Some(nuevo) = servidores.iter().find(|o| o.id == s.id && o.version > s.version)
+        {
+            *s = nuevo.clone();
+            ficha.aplicar_reglas();
+        }
+    }
+
+    /// Un personaje que llegó de otro dispositivo trae su servidor: queda en la lista.
+    fn conocer_servidor(&self, f: &Ficha) {
+        let Some(s) = &f.servidor else { return };
+        let mut e = self.e.borrow_mut();
+        if e.almacen.conocer_servidor(s).is_ok() {
+            e.servidores = e.almacen.servidores();
+        }
+    }
+
+    /// Lo mismo con el archivo que se abrió con la app.
+    fn conocer_servidor_abierto(&self, recibido: bool) {
+        if recibido {
+            let f = self.e.borrow().ficha.clone();
+            self.conocer_servidor(&f);
+        }
+    }
+
+    /// Guarda la lista de servidores; si no se puede, la deja como estaba.
+    fn guardar_servidores(&self, v: Vec<Servidor>) -> bool {
+        let r = self.e.borrow().almacen.guardar_servidores(&v);
+        match r {
+            Ok(()) => {
+                self.e.borrow_mut().servidores = v;
+                true
+            }
+            Err(m) => {
+                self.aviso(Err(tr!("No se pudo guardar el servidor: {}", m)));
+                false
+            }
+        }
+    }
+
+    /// Abre la ventana para crear un servidor o cambiar uno.
+    fn editar_servidor(&self, s: Servidor) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        d.set_borrador_nuevo(s.id.is_empty());
+        d.set_borrador_nombre((&s.nombre).into());
+        d.set_borrador_error("".into());
+        let todos = std::iter::once(tr!("Todos los clanes")).chain(tema::TEMAS.iter().map(|t| tr!(t.nombre)));
+        d.set_regla_clanes(lista(todos));
+        // Las estadísticas de siempre y las propias del personaje abierto.
+        let mut stats: Vec<SharedString> = modelo::STATS.iter().map(|n| tr!(*n).into()).collect();
+        for t in self.e.borrow().ficha.stats.iter().map(|t| SharedString::from(t.nombre.trim())) {
+            if !t.is_empty() && !stats.contains(&t) {
+                stats.push(t);
+            }
+        }
+        d.set_regla_stats(ModelRc::new(VecModel::from(stats)));
+        self.e.borrow().reglas.set_vec(s.reglas.iter().map(fila_regla).collect::<Vec<_>>());
+        self.e.borrow_mut().borrador = s;
+        self.mostrar_borrador();
+        d.set_ver_servidor(true);
+    }
+
+    fn mostrar_borrador(&self) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let e = self.e.borrow();
+        d.set_borrador_estrellas(e.borrador.estrellas as i32);
+        d.set_borrador_puntos(e.borrador.puntos as i32);
+        d.set_borrador_limitar(e.borrador.limitar_habilidades);
+        d.set_borrador_habilidades(e.borrador.habilidades as i32);
+        for (n, r) in e.borrador.reglas.iter().map(fila_regla).enumerate() {
+            if e.reglas.row_data(n).is_some_and(|v| v != r) {
+                e.reglas.set_row_data(n, r);
+            }
+        }
+    }
+
+    fn guardar_borrador(self: &C) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let mut s = self.e.borrow().borrador.clone();
+        s.nombre = d.get_borrador_nombre().into();
+        s.limitar_habilidades = d.get_borrador_limitar();
+        s.reglas.retain(|r| !r.stat.trim().is_empty());
+        s.sanear();
+        if s.nombre.is_empty() {
+            return d.set_borrador_error(tr!("Ponle un nombre al servidor").into());
+        }
+        let mut v = self.e.borrow().servidores.clone();
+        // El personaje abierto puede traer reglas más nuevas que las de la lista.
+        let abierto = self.e.borrow().ficha.servidor.as_ref().filter(|a| a.id == s.id).map_or(0, |a| a.version);
+        s.version = s.version.max(abierto).saturating_add(1);
+        if s.id.is_empty() {
+            s.id = almacen::nuevo_id();
+            v.push(s.clone());
+        } else if let Some(o) = v.iter_mut().find(|o| o.id == s.id) {
+            *o = s.clone();
+        }
+        if !self.guardar_servidores(v) {
+            return d.set_borrador_error(d.get_aviso());
+        }
+        d.set_ver_servidor(false);
+        let suyo = self.e.borrow().ficha.servidor.as_ref().is_some_and(|a| a.id == s.id);
+        if suyo {
+            self.refrescar_servidor();
+            self.mostrar_reglas();
+            self.cambio();
+        } else {
+            self.mostrar_servidor();
+        }
+        self.aviso(Ok(tr!("Servidor guardado: {}", s.nombre)));
+    }
+
+    /// Con el candado cerrado no se pueden sumar habilidades por encima del límite: si lo escrito o
+    /// pegado lo pasa, el campo vuelve a como estaba.
+    fn cuidar_habilidades(&self) -> bool {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let texto = d.get_habilidades();
+        let n = servidor::contar(&texto);
+        let e = self.e.borrow();
+        if let Some(tope) = e.ficha.tope_habilidades()
+            && n > tope
+            && n > servidor::contar(&e.ficha.habilidades)
+        {
+            d.set_habilidades((&e.ficha.habilidades).into());
+            return false;
+        }
+        d.set_habilidades_total(n as i32);
+        true
     }
 
     fn mostrar_stickers(&self, elegido: i32) {
@@ -898,9 +1124,23 @@ impl Ctx {
     }
 
     fn cambio(self: &C) {
+        let cabe = self.cuidar_habilidades();
+        let clan = self.e.borrow().ficha.afiliacion.clone();
         self.leer();
         self.marcar();
         self.pedir_dibujo();
+        // Las reglas del servidor dependen del clan.
+        let otro = {
+            let f = &self.e.borrow().ficha;
+            f.afiliacion != clan && f.reglas().is_some()
+        };
+        if otro {
+            self.e.borrow_mut().ficha.aplicar_reglas();
+            self.mostrar_reglas();
+        }
+        if !cabe && let Some(n) = self.e.borrow().ficha.tope_habilidades() {
+            self.aviso(Err(tr!("El servidor permite {} habilidades como máximo. Abre el candado para pasarte.", n)));
+        }
     }
 
     /// Guarda el personaje abierto si tiene cambios. Devuelve `false` si no se pudo.
@@ -950,6 +1190,7 @@ impl Ctx {
                 e.almacen.guardar_ajustes(&e.ajustes);
             }
         }
+        self.refrescar_servidor();
         self.guardar();
         let (m, id) = (self.e.borrow().personajes.clone(), self.e.borrow().id.clone());
         for i in 0..m.row_count() {
@@ -1056,6 +1297,7 @@ impl Ctx {
                         Ok(copia::Contenido::Personaje(d)) => match Ficha::desde_json(&d) {
                             Ok(f) => {
                                 c.aviso(Ok(String::new()));
+                                c.conocer_servidor(&f);
                                 c.abrir(almacen::nuevo_id(), f, true);
                             }
                             Err(e) => c.aviso(Err(tr!("No se pudo importar: {}", e))),
@@ -1078,12 +1320,14 @@ impl Ctx {
         let guardados = e.almacen.personajes();
         e.recientes = guardados.iter().map(|r| r.id.clone()).collect();
         e.mis_stickers = e.almacen.stickers();
+        e.servidores = e.almacen.servidores();
         let filas: Vec<_> = guardados.iter().map(|r| fila_personaje(r, &e.id)).collect();
         let minis: Vec<_> = e.mis_stickers.iter().map(|r| mini_sticker(r)).collect();
         let (personajes, miniaturas) = (e.personajes.clone(), e.miniaturas.clone());
         drop(e);
         personajes.set_vec(filas);
         miniaturas.set_vec(minis);
+        self.mostrar_servidor();
     }
 
     /// Muestra lo que se recuperó de una copia de seguridad.
@@ -1560,18 +1804,30 @@ fn conectar(c: &C) {
     al!(d, c, on_stat_valor, move |i, v| {
         let i = i as usize;
         let mut e = c.e.borrow_mut();
-        let ok = e.ficha.poner_stat(i, v.clamp(1, 5) as u8);
-        let Some(s) = e.ficha.stats.get(i) else { return };
-        let (f, stats) = (StatFila { nombre: (&s.nombre).into(), valor: s.valor as i32 }, e.stats.clone());
+        let pedido = v.clamp(0, e.ficha.estrellas as i32) as u8;
+        let ok = e.ficha.poner_stat(i, pedido);
+        let Some(f) = filas_stats(&e.ficha).into_iter().nth(i) else { return };
+        let (minimo, maximo, fija) = e.ficha.rango_stat(i);
+        let stats = e.stats.clone();
         drop(e);
         stats.set_row_data(i, f);
         c.mostrar_puntos();
         c.cambio();
-        c.aviso(if ok { Ok(String::new()) } else { Err(tr!("No quedan puntos: sube el límite o baja otra estadística").into()) });
+        c.aviso(if ok {
+            Ok(String::new())
+        } else if fija && !(minimo..=maximo).contains(&pedido) {
+            Err(tr!("En este servidor va de {} a {} para ese clan. Abre el candado para cambiarlo.", minimo, maximo))
+        } else {
+            Err(tr!("No quedan puntos: sube el límite o baja otra estadística").into())
+        });
     });
     al!(d, c, on_stat_nombre, move |i, t| {
         if let Some(s) = c.e.borrow_mut().ficha.stats.get_mut(i as usize) {
             s.nombre = t.into();
+        }
+        // El nombre nuevo puede tener una regla del servidor.
+        if c.e.borrow_mut().ficha.aplicar_reglas() {
+            c.mostrar_reglas();
         }
         c.cambio();
     });
@@ -1579,10 +1835,10 @@ fn conectar(c: &C) {
         let mut e = c.e.borrow_mut();
         let err = if e.ficha.stats.len() >= MAX_STATS {
             Some(tr!("El máximo es de {} estadísticas", MAX_STATS))
-        } else if e.ficha.puntos() >= e.ficha.limite {
-            Some(tr!("No quedan puntos para otra estadística: sube el límite").into())
         } else {
-            e.ficha.stats.push(Stat { nombre: tr!("Nueva").into(), valor: 1 });
+            // Sin puntos libres entra con cero estrellas.
+            let valor = (e.ficha.puntos() < e.ficha.limite) as u8;
+            e.ficha.stats.push(Stat { nombre: tr!("Nueva").into(), valor });
             None
         };
         drop(e);
@@ -1627,11 +1883,144 @@ fn conectar(c: &C) {
     al!(d, c, on_cambiar_limite, move |v| {
         {
             let f = &mut c.e.borrow_mut().ficha;
-            f.limite = v.clamp(f.stats.len() as i32, 5 * MAX_STATS as i32) as u32;
+            f.limite = v.clamp(1, f.estrellas as i32 * MAX_STATS as i32) as u32;
         }
         c.mostrar_puntos();
         c.cambio();
     });
+    al!(d, c, on_cambiar_estrellas, move |v| {
+        let usadas = {
+            let f = &mut c.e.borrow_mut().ficha;
+            let usadas = f.stats.iter().map(|s| s.valor).max().unwrap_or(1);
+            let v = v.clamp(ESTRELLAS as i32, MAX_ESTRELLAS as i32) as u8;
+            // No se borran estrellas ya puestas: primero hay que bajar esa estadística.
+            f.estrellas = v.max(usadas);
+            f.limite = f.limite.min(f.estrellas as u32 * MAX_STATS as u32);
+            (f.estrellas != v).then_some(usadas)
+        };
+        c.mostrar_reglas();
+        c.cambio();
+        c.aviso(match usadas {
+            Some(n) => Err(tr!("Hay una estadística con {} estrellas: bájala primero", n)),
+            None => Ok(String::new()),
+        });
+    });
+
+    // Servidores.
+    al!(d, c, on_elegir_servidor, move |n| {
+        let s = (n > 0).then(|| c.opciones_servidor().get(n as usize - 1).cloned()).flatten();
+        {
+            let f = &mut c.e.borrow_mut().ficha;
+            f.servidor = s;
+            f.candado = true;
+        }
+        // Diferido: la lista que lo pidió se está cerrando y sus opciones se rehacen.
+        let c = c.clone();
+        Timer::single_shot(Duration::ZERO, move || c.aplicar_reglas());
+    });
+    al!(d, c, on_cambiar_candado, move || {
+        {
+            let f = &mut c.e.borrow_mut().ficha;
+            f.candado = !f.candado;
+        }
+        c.aplicar_reglas();
+    });
+    al!(d, c, on_nuevo_servidor, move || {
+        if c.e.borrow().servidores.len() >= servidor::MAX_SERVIDORES {
+            return c.aviso(Err(tr!("El máximo es de {} servidores", servidor::MAX_SERVIDORES)));
+        }
+        c.editar_servidor(Servidor::default());
+    });
+    al!(d, c, on_editar_servidor, move |id| {
+        let s = c.e.borrow().servidores.iter().find(|s| s.id == id.as_str()).cloned();
+        if let Some(s) = s {
+            c.editar_servidor(s);
+        }
+    });
+    al!(d, c, on_personaje_de_servidor, move |id| {
+        let Some(s) = c.e.borrow().servidores.iter().find(|s| s.id == id.as_str()).cloned() else { return };
+        let nombre = s.nombre.clone();
+        let mut f = Ficha { servidor: Some(s), ..Default::default() };
+        f.aplicar_reglas();
+        let nuevo = almacen::nuevo_id();
+        c.abrir(nuevo.clone(), f, false);
+        if c.e.borrow().id == nuevo {
+            c.app().set_pagina(PAG_IDENTIDAD);
+            c.aviso(Ok(tr!("Personaje nuevo con las reglas de {}: se guarda solo cuando empiezas a escribir", nombre)));
+        }
+    });
+    al!(d, c, on_borrar_servidor, move |id| {
+        let Some(s) = c.e.borrow().servidores.iter().find(|s| s.id == id.as_str()).cloned() else { return };
+        let texto = tr!("¿Borrar el servidor «{}»? Los personajes que lo usan conservan sus reglas.", s.nombre);
+        c.pedir_confirmacion(Pendiente::Servidor(s.id), tr!("Borrar servidor"), &texto);
+    });
+    al!(d, c, on_borrador_numero, move |cual, v| {
+        {
+            let s = &mut c.e.borrow_mut().borrador;
+            let v = v.max(0) as u32;
+            match cual {
+                0 => {
+                    let nuevas = v.clamp(ESTRELLAS as u32, MAX_ESTRELLAS as u32) as u8;
+                    // Una regla que llegaba hasta el tope sigue llegando.
+                    let antes = std::mem::replace(&mut s.estrellas, nuevas);
+                    s.reglas.iter_mut().filter(|r| r.maximo == antes).for_each(|r| r.maximo = nuevas);
+                    for r in &mut s.reglas {
+                        r.maximo = r.maximo.min(nuevas);
+                        r.minimo = r.minimo.min(r.maximo);
+                    }
+                }
+                3 => s.limitar_habilidades = v > 0,
+                1 => s.puntos = v.clamp(1, servidor::MAX_PUNTOS),
+                _ => s.habilidades = v.min(servidor::MAX_HABILIDADES),
+            }
+        }
+        c.mostrar_borrador();
+    });
+    al!(d, c, on_regla_agregar, move || {
+        let e = &mut *c.e.borrow_mut();
+        if e.borrador.reglas.len() < servidor::MAX_REGLAS {
+            let r = Regla { clan: tr!(tema::TEMAS[0].nombre).into(), stat: tr!(modelo::STATS[0]).into(), minimo: 0, maximo: e.borrador.estrellas };
+            e.reglas.push(fila_regla(&r));
+            e.borrador.reglas.push(r);
+        }
+    });
+    al!(d, c, on_regla_quitar, move |n| {
+        // Diferido: el botón que lo pidió es parte de la fila que desaparece.
+        let c = c.clone();
+        Timer::single_shot(Duration::ZERO, move || {
+            let e = &mut *c.e.borrow_mut();
+            if (n as usize) < e.borrador.reglas.len() {
+                e.borrador.reglas.remove(n as usize);
+                // Lista entera: así ninguna fila conserva lo escrito en otra.
+                e.reglas.set_vec(e.borrador.reglas.iter().map(fila_regla).collect::<Vec<_>>());
+            }
+        });
+    });
+    al!(d, c, on_regla_texto, move |n, clan, t| {
+        if let Some(r) = c.e.borrow_mut().borrador.reglas.get_mut(n as usize) {
+            if !clan {
+                r.stat = t.into();
+            } else {
+                r.clan = if t == tr!("Todos los clanes") { String::new() } else { t.into() };
+            }
+        }
+    });
+    al!(d, c, on_regla_numero, move |n, maximo, v| {
+        {
+            let s = &mut c.e.borrow_mut().borrador;
+            let tope = s.estrellas as i32;
+            let Some(r) = s.reglas.get_mut(n as usize) else { return };
+            // Al empujar uno contra el otro, se corren los dos.
+            let v = v.clamp(0, tope) as u8;
+            if maximo {
+                (r.maximo, r.minimo) = (v, r.minimo.min(v));
+            } else {
+                (r.minimo, r.maximo) = (v, r.maximo.max(v));
+            }
+        }
+        c.mostrar_borrador();
+    });
+    al!(d, c, on_guardar_servidor, move || c.guardar_borrador());
 
     al!(d, c, on_cargar_retrato, move || {
         c.pedir_imagen(1400, |c, i| {
@@ -2186,6 +2575,7 @@ fn conectar(c: &C) {
             Pendiente::Actualizar => return c.app().global::<Datos>().invoke_actualizar(),
             Pendiente::Importar(f) => {
                 let id = almacen::nuevo_id();
+                c.conocer_servidor(&f);
                 c.abrir(id.clone(), *f, true);
                 // Si algo no se pudo guardar, queda a la vista el aviso que lo dice.
                 let guardado = {
@@ -2195,6 +2585,15 @@ fn conectar(c: &C) {
                 if guardado {
                     c.app().set_pagina(1);
                     c.aviso(Ok(tr!("Personaje importado").into()));
+                }
+                return;
+            }
+            Pendiente::Servidor(id) => {
+                let mut v = c.e.borrow().servidores.clone();
+                v.retain(|s| s.id != id);
+                if c.guardar_servidores(v) {
+                    c.mostrar_servidor();
+                    c.aviso(Ok(tr!("Servidor borrado").into()));
                 }
                 return;
             }
@@ -2388,6 +2787,7 @@ fn conectar(c: &C) {
         listas(&app);
         c.mostrar_tema();
         c.mostrar_banners();
+        c.mostrar_servidor();
         c.redibujar();
         let d = app.global::<Datos>();
         if d.get_elegir_idioma() {
@@ -2404,6 +2804,28 @@ fn conectar(c: &C) {
         }
     });
     al!(d, c, on_exportar_png, move || c.exportar("png", exportar::png));
+    al!(d, c, on_exportar_stats, move || {
+        c.leer();
+        let nombre = format!("{} - {}", tr!("Estadísticas"), c.nombre_archivo("png"));
+        let datos = || {
+            let mut e = c.e.borrow_mut();
+            let Estado { ficha, fuentes, .. } = &mut *e;
+            exportar::png_de(dibujo::estadisticas(ficha, fuentes, 1.5)?)
+        };
+        if let Some(r) = plataforma::guardar(&c.app(), &nombre, "png", datos) {
+            c.aviso(r.map_err(|e| tr!("No se pudo exportar: {}", e)));
+        }
+    });
+    al!(d, c, on_copiar_stats, move || {
+        c.leer();
+        let nombre = format!("{} - {}", tr!("Estadísticas"), c.nombre_archivo("png"));
+        let r = {
+            let mut e = c.e.borrow_mut();
+            let Estado { ficha, fuentes, .. } = &mut *e;
+            dibujo::estadisticas(ficha, fuentes, 1.5)
+        };
+        c.aviso(r.and_then(|pm| plataforma::compartir_imagen(pm, &nombre)));
+    });
     al!(d, c, on_exportar_pdf, move || c.exportar("pdf", exportar::pdf));
     al!(d, c, on_copiar_imagen, move || c.copiar_imagen());
     al!(d, c, on_discord, move || c.discord());
@@ -2507,6 +2929,9 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
         })
         .unwrap_or_else(|| (almacen::nuevo_id(), Ficha::default()));
 
+    let servidores = almacen.servidores();
+    let reglas = Rc::new(VecModel::default());
+    app.global::<Datos>().set_reglas(reglas.clone().into());
     let stickers = Rc::new(VecModel::default());
     let stats = Rc::new(VecModel::default());
     let partes = Rc::new(VecModel::default());
@@ -2600,6 +3025,9 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
             pendiente: None,
             almacen,
             ajustes,
+            servidores,
+            borrador: Servidor::default(),
+            reglas,
             mis_stickers,
             emojis,
             miniaturas,
@@ -2644,6 +3072,8 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
         });
     }
     d.set_movil(plataforma::MOVIL);
+    c.conocer_servidor_abierto(sucia);
+    c.refrescar_servidor();
     c.mostrar();
     d.set_inicio_recientes(c.e.borrow().ajustes.inicio_recientes);
     c.mostrar_inicio();

@@ -2,11 +2,12 @@
 //! perderlos al desinstalar la app o cambiar de dispositivo.
 //!
 //! Es texto por renglones, así se escribe y se lee de a uno sin cargar todo en memoria:
-//! una cabecera JSON, `p <id> <personaje en JSON>` y `s <imagen en base64>`. Los personajes van del
+//! una cabecera JSON, `p <id> <personaje en JSON>`, `s <imagen en base64>` y `v <servidor en JSON>`. Los personajes van del
 //! más viejo al más nuevo, para que al recuperarlos queden en el mismo orden.
 
 use crate::almacen::{Almacen, nuevo_id};
 use crate::modelo::{Ficha, Imagen};
+use crate::servidor::Servidor;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -71,6 +72,10 @@ pub fn crear(almacen: &Almacen, ruta: &Path) -> Result<usize, String> {
         for r in &stickers {
             writeln!(s, "s {}", STANDARD.encode(fs::read(r)?))?;
         }
+        // Las versiones anteriores saltean los renglones que no conocen.
+        for v in almacen.servidores() {
+            writeln!(s, "v {}", serde_json::to_string(&v)?)?;
+        }
         s.into_inner().map_err(|e| e.into_error())?.sync_all()
     };
     hacer().map_err(|e| e.to_string())?;
@@ -127,6 +132,9 @@ pub fn abrir(almacen: &Almacen, ruta: &Path) -> Result<Contenido, String> {
         {
             almacen.agregar_sticker(&i)?;
             imagenes.insert(huella(&d));
+        } else if let Some(mut v) = linea.strip_prefix(b"v ").and_then(|d| serde_json::from_slice::<Servidor>(d).ok()) {
+            v.sanear();
+            almacen.conocer_servidor(&v)?;
         }
     }
     hecho.perdidos = cabecera.personajes.saturating_sub(hecho.nuevos + hecho.repetidos);
@@ -169,6 +177,9 @@ mod pruebas {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         a.agregar_sticker(&img).unwrap();
+        let bosque = Servidor { id: "7-1".into(), nombre: "Bosque\nñ".into(), estrellas: 10, ..Default::default() };
+        a.conocer_servidor(&bosque).unwrap();
+        a.conocer_servidor(&bosque).unwrap();
         let r = raiz.join("todo.starlogs");
         assert_eq!(crear(&a, &r).unwrap(), 3);
 
@@ -181,9 +192,11 @@ mod pruebas {
         }
         assert_eq!(fs::read(&b.stickers()[0]).unwrap(), fs::read(&a.stickers()[0]).unwrap());
 
+        assert_eq!(b.servidores(), [bosque]);
+
         // Otra vez no duplica nada.
         assert_eq!(copia(&b, &r), Recuperado { repetidos: 3, ..Default::default() });
-        assert_eq!((b.personajes().len(), b.stickers().len()), (3, 1));
+        assert_eq!((b.personajes().len(), b.stickers().len(), b.servidores().len()), (3, 1, 1));
 
         // Uno que cambió después de la copia se conserva; el de la copia entra aparte, una sola vez.
         b.guardar(&ids[0], &Ficha { nombre: "Cambiado".into(), ..Default::default() }).unwrap();

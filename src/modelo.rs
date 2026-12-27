@@ -1,5 +1,6 @@
 //! Datos de una ficha y su formato de archivo (`.ficha`, JSON con las imágenes incrustadas).
 
+use crate::servidor::{ESTRELLAS, MAX_ESTRELLAS, MAX_PUNTOS, Servidor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::rc::Rc;
 use tiny_skia::Pixmap;
@@ -147,6 +148,9 @@ pub struct Stat {
     pub valor: u8,
 }
 
+/// Las estadísticas con las que nace un personaje.
+pub const STATS: [&str; 8] = ["Fuerza", "Velocidad", "Agilidad", "Sigilo", "Caza", "Combate", "Resistencia", "Inteligencia"];
+
 /// El lienzo del árbol no tiene bordes: esto es lo que se ve al empezar, en unidades lógicas.
 pub const ARBOL_ANCHO: f32 = 1600.0;
 pub const ARBOL_ALTO: f32 = 1000.0;
@@ -281,6 +285,11 @@ pub struct Ficha {
     pub sexo: String,
     pub stats: Vec<Stat>,
     pub limite: u32,
+    /// Cuántas estrellas puede tener cada estadística, de 5 a 10.
+    pub estrellas: u8,
+    /// Reglas del servidor para el que se hizo, y si están en vigor (candado cerrado).
+    pub servidor: Option<Servidor>,
+    pub candado: bool,
     pub habilidades: String,
     pub debilidades: String,
     pub gustos: String,
@@ -342,10 +351,11 @@ impl Default for Ficha {
             lunas: t(),
             ver_lunas: true,
             sexo: t(),
-            stats: ["Fuerza", "Velocidad", "Agilidad", "Sigilo", "Caza", "Combate", "Resistencia", "Inteligencia"]
-                .map(|n| Stat { nombre: tr!(n).into(), valor: 1 })
-                .into(),
+            stats: STATS.map(|n| Stat { nombre: tr!(n).into(), valor: 1 }).into(),
             limite: 24,
+            estrellas: ESTRELLAS,
+            servidor: None,
+            candado: true,
             habilidades: t(),
             debilidades: t(),
             gustos: t(),
@@ -400,15 +410,15 @@ impl Ficha {
         self.stats.iter().map(|s| s.valor as u32).sum()
     }
 
-    /// Cambia una estadística respetando la escala 1–5 y el límite de puntos.
-    /// Devuelve `false` si el límite obligó a recortar el valor pedido.
+    /// Cambia una estadística respetando su escala, las reglas del servidor y el límite de puntos.
+    /// Devuelve `false` si algo de eso obligó a recortar el valor pedido.
     pub fn poner_stat(&mut self, i: usize, pedido: u8) -> bool {
         let Some(actual) = self.stats.get(i).map(|s| s.valor) else { return true };
-        let pedido = pedido.clamp(1, 5);
+        let (minimo, maximo, _) = self.rango_stat(i);
         let otros = self.puntos() - actual as u32;
-        let tope = self.limite.saturating_sub(otros).clamp(1, 5) as u8;
+        let tope = self.limite.saturating_sub(otros).min(maximo as u32) as u8;
         // Bajar siempre se permite, incluso si ya se estaba por encima del límite.
-        let valor = if pedido <= actual { pedido } else { pedido.min(tope.max(actual)) };
+        let valor = if pedido <= actual { pedido.max(minimo) } else { pedido.min(maximo).min(tope.max(actual)) };
         self.stats[i].valor = valor;
         valor == pedido
     }
@@ -420,11 +430,13 @@ impl Ficha {
     pub fn desde_json(datos: &[u8]) -> Result<Self, String> {
         let mut f: Ficha = serde_json::from_slice(datos).map_err(|e| tr!("No es una ficha válida: {}", e))?;
         // El archivo pudo editarse a mano: se sanean los rangos.
-        for s in &mut f.stats {
-            s.valor = s.valor.clamp(1, 5);
+        if let Some(s) = &mut f.servidor {
+            s.sanear();
         }
+        f.estrellas = f.estrellas.clamp(ESTRELLAS, MAX_ESTRELLAS);
         f.stats.truncate(crate::MAX_STATS);
-        f.limite = f.limite.clamp(1, 5 * crate::MAX_STATS as u32);
+        f.limite = f.limite.clamp(1, MAX_PUNTOS);
+        f.aplicar_reglas();
         f.tam_texto = f.tam_texto.clamp(14, 34);
         f.colores.iter_mut().chain([&mut f.arbol_color]).flatten().for_each(|c| *c &= 0xff_ffff);
         f.banner_encuadre = f.banner_encuadre.clamp(0.0, 100.0);
@@ -598,8 +610,8 @@ mod pruebas {
         f.limite = 5; // por encima del límite: no se puede subir, sí bajar
         assert!(!f.poner_stat(0, 4));
         assert_eq!(f.stats[0].valor, 3);
-        assert!(f.poner_stat(0, 1));
-        assert_eq!(f.stats[0].valor, 1);
+        assert!(f.poner_stat(0, 0));
+        assert_eq!((f.stats[0].valor, f.puntos()), (0, 7));
     }
 
     #[test]
