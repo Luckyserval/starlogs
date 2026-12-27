@@ -41,6 +41,27 @@ msgstr "Iconic quote: write the line that defines your cat and it shows on the s
 msgid "En el celular, los textos largos se deslizan bien también después de pegarlos."
 msgstr "On phones, long texts scroll properly, even right after pasting them."
 
+msgid "Lunas (opcional)"
+msgstr "Moons (optional)"
+
+msgid "Su edad, por ejemplo 24"
+msgstr "Their age, for example 24"
+
+msgid "Mostrar las lunas en la ficha"
+msgstr "Show the moons on the sheet"
+
+msgid "1 Luna"
+msgstr "1 Moon"
+
+msgid "{} Lunas"
+msgstr "{} Moons"
+
+msgid "Edad"
+msgstr "Age"
+
+msgid "Lunas: anota la edad de tu gato en Identidad y elige si se ve en la ficha, al lado de su clan."
+msgstr "Moons: write down your cat's age in Identity and choose whether it shows on the sheet, next to its clan."
+
 msgid "3 · Raza"
 msgstr "3 · Breed"
 

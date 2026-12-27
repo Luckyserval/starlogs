@@ -274,6 +274,9 @@ pub struct Ficha {
     /// Frase icónica; opcional (los archivos de antes no la tienen). Ver [`Ficha::cita`].
     pub frase: String,
     pub raza: String,
+    /// Edad en lunas, como la escriba el usuario, y si sale en la ficha. Ver [`Ficha::edad`].
+    pub lunas: String,
+    pub ver_lunas: bool,
     pub stats: Vec<Stat>,
     pub limite: u32,
     pub habilidades: String,
@@ -334,6 +337,8 @@ impl Default for Ficha {
             rango: t(),
             frase: t(),
             raza: t(),
+            lunas: t(),
+            ver_lunas: true,
             stats: ["Fuerza", "Velocidad", "Agilidad", "Sigilo", "Caza", "Combate", "Resistencia", "Inteligencia"]
                 .map(|n| Stat { nombre: tr!(n).into(), valor: 1 })
                 .into(),
@@ -448,6 +453,21 @@ impl Ficha {
             corta = format!("{}…", corta.trim_end());
         }
         (!corta.is_empty()).then(|| format!("- \"{corta}\""))
+    }
+
+    /// La edad como se muestra en la ficha («24 Lunas»), o `None` si no hay o se pidió ocultarla.
+    pub fn edad(&self) -> Option<String> {
+        let t: String = self.lunas.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
+        if t.is_empty() || !self.ver_lunas {
+            return None;
+        }
+        let min = t.to_lowercase();
+        let completa = min.contains("luna") || min.contains("moon") || !t.ends_with(|c: char| c.is_ascii_digit());
+        Some(match t.as_str() {
+            _ if completa => t,
+            "1" => tr!("1 Luna").into(),
+            _ => tr!("{} Lunas", t),
+        })
     }
 
     /// Lo que se escribe en la esquina de las imágenes, si se pidió.

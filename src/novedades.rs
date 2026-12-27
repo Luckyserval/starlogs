@@ -6,6 +6,10 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.9.2",
+        &["Lunas: anota la edad de tu gato en Identidad y elige si se ve en la ficha, al lado de su clan."],
+    ),
+    (
         "0.9.1",
         &[
             "Frase icónica: escribe la frase que define a tu gato y aparece en la ficha, debajo del rango y el clan. Está en Identidad.",

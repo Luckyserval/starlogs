@@ -130,6 +130,9 @@ fn armar(f: &Ficha) -> String {
             t += &format!("**{}:** {}\n", tr!(r), v.trim());
         }
     }
+    if let Some(e) = f.edad() {
+        t += &format!("**{}:** {e}\n", tr!("Edad"));
+    }
     if let Some(c) = f.cita() {
         t += &format!("*{c}*\n");
     }
@@ -224,6 +227,7 @@ mod pruebas {
             rango: "Guerrera".into(),
             frase: "El bosque recuerda a quien lo escucha.".into(),
             raza: "Bosque de Noruega".into(),
+            lunas: "24".into(),
             habilidades: "Salto del trueno: cae sobre su presa desde las ramas altas sin hacer ruido.\nRastreo: sigue un olor aun después de la lluvia.\nNado torpe 🐟".into(),
             debilidades: "Agua profunda: entra en pánico.\nOído izquierdo dañado".into(),
             gustos: "Las siestas al sol ☀️\nCompartir lenguas\nEl olor a tierra mojada 🍃".into(),
@@ -240,6 +244,22 @@ mod pruebas {
             f.poner_stat(i, v);
         }
         f
+    }
+
+    #[test]
+    fn lunas_opcionales() {
+        let edad = |t: &str| Ficha { lunas: t.into(), ..Default::default() }.edad();
+        for (t, e) in [("24", "24 Lunas"), (" 1 ", "1 Luna"), ("casi 12", "casi 12 Lunas"), ("30 Lunas", "30 Lunas"), ("veterano", "veterano")] {
+            assert_eq!(edad(t).as_deref(), Some(e), "{t}");
+        }
+        assert!(edad("  ").is_none());
+        let mut f = ejemplo();
+        assert!(discord(&f, false)[0].contains("**Edad:** 24 Lunas"));
+        f.ver_lunas = false;
+        assert!(f.edad().is_none() && !discord(&f, false)[0].contains("Edad"));
+        // Los archivos de antes no traen el dato.
+        let vieja: Ficha = serde_json::from_str("{}").unwrap();
+        assert!(vieja.ver_lunas && vieja.edad().is_none());
     }
 
     #[test]

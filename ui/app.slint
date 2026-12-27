@@ -70,6 +70,8 @@ export global Datos {
     in-out property <string> rango;
     in-out property <string> frase;
     in-out property <string> raza;
+    in-out property <string> lunas;
+    in-out property <bool> ver-lunas: true;
     in-out property <string> habilidades;
     in-out property <string> debilidades;
     in-out property <string> gustos;
@@ -1002,6 +1004,9 @@ component PagIdentidad inherits VerticalLayout {
     Rectangle { height: 6px; }
     Seccion { text: @tr("3 · Raza"); }
     Lista { pista: @tr("Bosque de Noruega"); opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
+    Rotulo { text: @tr("Lunas (opcional)"); }
+    Campo { pista: @tr("Su edad, por ejemplo 24"); text <=> Datos.lunas; editado => { Datos.cambio(); } }
+    Interruptor { text: @tr("Mostrar las lunas en la ficha"); checked <=> Datos.ver-lunas; toggled => { Datos.cambio(); } }
     Rectangle { height: 6px; }
     Seccion { text: @tr("Retrato"); }
     HorizontalLayout {
@@ -2393,6 +2398,8 @@ component Asistente inherits Rectangle {
                             Lista { pista: @tr("Guerrera, aprendiz, líder…"); opciones: Datos.rangos; text <=> Datos.rango; editado => { Datos.cambio(); } }
                             Rotulo { text: @tr("Raza"); }
                             Lista { pista: @tr("Bosque de Noruega"); opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
+                            Rotulo { text: @tr("Lunas (opcional)"); }
+                            Campo { pista: @tr("Su edad, por ejemplo 24"); text <=> Datos.lunas; editado => { Datos.cambio(); } }
                             Rotulo { text: @tr("Frase icónica (opcional)"); }
                             Campo { pista: @tr("El bosque recuerda a quien lo escucha."); text <=> Datos.frase; editado => { Datos.cambio(); } }
                         }

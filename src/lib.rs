@@ -257,6 +257,8 @@ impl Ctx {
         f.rango = d.get_rango().into();
         f.frase = d.get_frase().into();
         f.raza = d.get_raza().into();
+        f.lunas = d.get_lunas().into();
+        f.ver_lunas = d.get_ver_lunas();
         f.habilidades = d.get_habilidades().into();
         f.debilidades = d.get_debilidades().into();
         f.gustos = d.get_gustos().into();
@@ -301,6 +303,8 @@ impl Ctx {
             d.set_rango((&f.rango).into());
             d.set_frase((&f.frase).into());
             d.set_raza((&f.raza).into());
+            d.set_lunas((&f.lunas).into());
+            d.set_ver_lunas(f.ver_lunas);
             d.set_habilidades((&f.habilidades).into());
             d.set_debilidades((&f.debilidades).into());
             d.set_gustos((&f.gustos).into());

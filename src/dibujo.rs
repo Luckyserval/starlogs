@@ -135,6 +135,7 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
     let nombre = fu.ajustar(nom, f_nom, 66.0, 34.0, 565.0);
     let sub =
         [f.rango.trim(), f.afiliacion.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
+    let sub = [sub, f.edad().unwrap_or_default()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  |  ");
     let subtitulo = fu.ajustar(&sub, f_txt, 29.0, 18.0, 590.0);
     // La frase icónica, en dos renglones como mucho: se achica hasta que entre.
     let frase = f.cita().map(|t| {
