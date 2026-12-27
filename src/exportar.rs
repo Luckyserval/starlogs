@@ -133,6 +133,9 @@ fn armar(f: &Ficha) -> String {
     if let Some(e) = f.edad() {
         t += &format!("**{}:** {e}\n", tr!("Edad"));
     }
+    if !f.sexo.trim().is_empty() {
+        t += &format!("**{}:** {}\n", tr!("Sexo"), f.sexo.trim());
+    }
     if let Some(c) = f.cita() {
         t += &format!("*{c}*\n");
     }
@@ -228,6 +231,7 @@ mod pruebas {
             frase: "El bosque recuerda a quien lo escucha.".into(),
             raza: "Bosque de Noruega".into(),
             lunas: "24".into(),
+            sexo: "Hembra".into(),
             habilidades: "Salto del trueno: cae sobre su presa desde las ramas altas sin hacer ruido.\nRastreo: sigue un olor aun después de la lluvia.\nNado torpe 🐟".into(),
             debilidades: "Agua profunda: entra en pánico.\nOído izquierdo dañado".into(),
             gustos: "Las siestas al sol ☀️\nCompartir lenguas\nEl olor a tierra mojada 🍃".into(),
@@ -254,7 +258,8 @@ mod pruebas {
         }
         assert!(edad("  ").is_none());
         let mut f = ejemplo();
-        assert!(discord(&f, false)[0].contains("**Edad:** 24 Lunas"));
+        assert!(discord(&f, false)[0].contains("**Edad:** 24 Lunas\n**Sexo:** Hembra\n"));
+        assert!(!discord(&Ficha { sexo: " ".into(), ..Default::default() }, false)[0].contains("Sexo"));
         f.ver_lunas = false;
         assert!(f.edad().is_none() && !discord(&f, false)[0].contains("Edad"));
         // Los archivos de antes no traen el dato.

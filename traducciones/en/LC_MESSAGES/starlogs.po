@@ -44,8 +44,17 @@ msgstr "On phones, long texts scroll properly, even right after pasting them."
 msgid "Lunas (opcional)"
 msgstr "Moons (optional)"
 
-msgid "Su edad, por ejemplo 24"
-msgstr "Their age, for example 24"
+msgid "Por ejemplo 24"
+msgstr "For example 24"
+
+msgid "Sexo (opcional)"
+msgstr "Sex (optional)"
+
+msgid "Macho o hembra"
+msgstr "Tom or she-cat"
+
+msgid "Sexo: elige si tu gato es macho o hembra (o Tom y She-cat, en inglés) y sale en la ficha, al lado de las lunas. Está en Identidad."
+msgstr "Sex: choose whether your cat is a tom or a she-cat and it shows on the sheet, next to the moons. It's in Identity."
 
 msgid "Mostrar las lunas en la ficha"
 msgstr "Show the moons on the sheet"

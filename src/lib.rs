@@ -259,6 +259,7 @@ impl Ctx {
         f.raza = d.get_raza().into();
         f.lunas = d.get_lunas().into();
         f.ver_lunas = d.get_ver_lunas();
+        f.sexo = d.get_sexo().into();
         f.habilidades = d.get_habilidades().into();
         f.debilidades = d.get_debilidades().into();
         f.gustos = d.get_gustos().into();
@@ -305,6 +306,7 @@ impl Ctx {
             d.set_raza((&f.raza).into());
             d.set_lunas((&f.lunas).into());
             d.set_ver_lunas(f.ver_lunas);
+            d.set_sexo((&f.sexo).into());
             d.set_habilidades((&f.habilidades).into());
             d.set_debilidades((&f.debilidades).into());
             d.set_gustos((&f.gustos).into());
@@ -2463,6 +2465,12 @@ fn listas(app: &App) {
         }
     }
     d.set_rangos(lista(rangos.into_iter()));
+    // En castellano se ofrecen también las palabras inglesas; en inglés ya son las mismas.
+    let mut sexos = vec![tr!("Macho"), tr!("Hembra"), "Tom", "She-cat"];
+    if sexos[0] == sexos[2] {
+        sexos.truncate(2);
+    }
+    d.set_sexos(lista(sexos.into_iter()));
     let razas = tema::RAZAS.iter().chain([&tema::TITULO_GRANDES]).chain(tema::RAZAS_GRANDES).map(|r| tr!(*r));
     d.set_razas(lista(razas));
     d.set_separador_razas(tema::RAZAS.len() as i32);

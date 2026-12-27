@@ -72,6 +72,7 @@ export global Datos {
     in-out property <string> raza;
     in-out property <string> lunas;
     in-out property <bool> ver-lunas: true;
+    in-out property <string> sexo;
     in-out property <string> habilidades;
     in-out property <string> debilidades;
     in-out property <string> gustos;
@@ -99,6 +100,7 @@ export global Datos {
 
     in property <[string]> temas;
     in property <[string]> rangos;
+    in property <[string]> sexos;
     in property <[string]> razas;
     // Fila de la lista de razas que es un título y no se puede elegir.
     in property <int> separador-razas: -1;
@@ -987,6 +989,25 @@ component Estrella inherits Path {
 
 // ───────────── Páginas del formulario ─────────────
 
+/// La edad y el sexo, uno al lado del otro.
+component LunasYSexo inherits HorizontalLayout {
+    spacing: 8px;
+    VerticalLayout {
+        spacing: 8px;
+        horizontal-stretch: 1;
+        preferred-width: 0px;
+        Rotulo { text: @tr("Lunas (opcional)"); }
+        Campo { pista: @tr("Por ejemplo 24"); text <=> Datos.lunas; editado => { Datos.cambio(); } }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        horizontal-stretch: 1;
+        preferred-width: 0px;
+        Rotulo { text: @tr("Sexo (opcional)"); }
+        Lista { pista: @tr("Macho o hembra"); opciones: Datos.sexos; text <=> Datos.sexo; editado => { Datos.cambio(); } }
+    }
+}
+
 component PagIdentidad inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
@@ -1004,8 +1025,7 @@ component PagIdentidad inherits VerticalLayout {
     Rectangle { height: 6px; }
     Seccion { text: @tr("3 · Raza"); }
     Lista { pista: @tr("Bosque de Noruega"); opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
-    Rotulo { text: @tr("Lunas (opcional)"); }
-    Campo { pista: @tr("Su edad, por ejemplo 24"); text <=> Datos.lunas; editado => { Datos.cambio(); } }
+    LunasYSexo { }
     Interruptor { text: @tr("Mostrar las lunas en la ficha"); checked <=> Datos.ver-lunas; toggled => { Datos.cambio(); } }
     Rectangle { height: 6px; }
     Seccion { text: @tr("Retrato"); }
@@ -2398,8 +2418,7 @@ component Asistente inherits Rectangle {
                             Lista { pista: @tr("Guerrera, aprendiz, líder…"); opciones: Datos.rangos; text <=> Datos.rango; editado => { Datos.cambio(); } }
                             Rotulo { text: @tr("Raza"); }
                             Lista { pista: @tr("Bosque de Noruega"); opciones: Datos.razas; separador: Datos.separador-razas; text <=> Datos.raza; editado => { Datos.cambio(); } }
-                            Rotulo { text: @tr("Lunas (opcional)"); }
-                            Campo { pista: @tr("Su edad, por ejemplo 24"); text <=> Datos.lunas; editado => { Datos.cambio(); } }
+                            LunasYSexo { }
                             Rotulo { text: @tr("Frase icónica (opcional)"); }
                             Campo { pista: @tr("El bosque recuerda a quien lo escucha."); text <=> Datos.frase; editado => { Datos.cambio(); } }
                         }

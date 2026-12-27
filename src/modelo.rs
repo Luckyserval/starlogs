@@ -277,6 +277,8 @@ pub struct Ficha {
     /// Edad en lunas, como la escriba el usuario, y si sale en la ficha. Ver [`Ficha::edad`].
     pub lunas: String,
     pub ver_lunas: bool,
+    /// Macho, hembra, tom, she-cat o lo que se escriba; vacío no sale en la ficha.
+    pub sexo: String,
     pub stats: Vec<Stat>,
     pub limite: u32,
     pub habilidades: String,
@@ -339,6 +341,7 @@ impl Default for Ficha {
             raza: t(),
             lunas: t(),
             ver_lunas: true,
+            sexo: t(),
             stats: ["Fuerza", "Velocidad", "Agilidad", "Sigilo", "Caza", "Combate", "Resistencia", "Inteligencia"]
                 .map(|n| Stat { nombre: tr!(n).into(), valor: 1 })
                 .into(),
