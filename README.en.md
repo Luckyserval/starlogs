@@ -49,9 +49,9 @@ new version when you open it, and Android asks you to confirm the installation. 
   with everything in it, images included, to share or back up.
 - **Export all** saves all your characters and stickers in a single `.starlogs` file. “Import character” brings them
   back if you reinstall the app or switch devices, without touching the ones you already have.
-- **Sharing a link** uploads the character to [Litterbox](https://litterbox.catbox.moe) and copies a link that lasts 3 days.
+- **Sharing a link** uploads the character and copies a link that lasts 3 days; after that the copy is deleted automatically.
   Tapping it opens a page with the name and portrait, and its button opens the app to import it as a new character.
-  If tapping it doesn't open the app, “Open copied link” imports it from the clipboard. The upload is public while it lasts.
+  If tapping it doesn't open the app, “Open copied link” imports it from the clipboard. Anyone with the link can see it while it lasts.
 - **Stats** go up and down with − and +; “Edit” lets you drag them to reorder them, or delete them. Below, a radar chart
   shows each stat with its grade in the clan's colors: S with every star, and one letter lower for each one missing.
   Each one goes from 0 to 10 stars, up to the maximum you choose, and you can export an image with just the stats.

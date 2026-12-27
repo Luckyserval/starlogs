@@ -47,9 +47,9 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
   con todo adentro, incluidas las imágenes, para compartir o respaldar.
 - **Exportar todos** guarda todos los personajes y stickers en un solo archivo `.starlogs`. «Importar personaje» los
   recupera si reinstalas la app o cambias de dispositivo, sin tocar los que ya tengas.
-- **Compartir enlace** sube el personaje a [Litterbox](https://litterbox.catbox.moe) y copia un enlace que dura 3 días.
+- **Compartir enlace** sube el personaje y copia un enlace que dura 3 días; después la copia se borra sola.
   Al tocarlo se abre una página con el nombre y el retrato, y su botón abre la app para importarlo como personaje nuevo.
-  Si tocarlo no abre la app, «Abrir enlace copiado» lo importa desde el portapapeles. Lo subido es público mientras dura.
+  Si tocarlo no abre la app, «Abrir un enlace copiado» lo importa desde el portapapeles. Cualquiera que tenga el enlace puede verlo mientras dura.
 - **Estadísticas** se suben y bajan con − y +; «Editar» permite arrastrarlas para ordenarlas o borrarlas. Abajo, un gráfico radial
   muestra cada estadística con su nota en los colores del clan: S con todas las estrellas, y una letra menos por cada una que falta.
   Cada una va de 0 a 10 estrellas, según el máximo que elijas, y «Exportar estadísticas» guarda una imagen sólo con ellas.

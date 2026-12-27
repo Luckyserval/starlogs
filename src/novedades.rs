@@ -6,6 +6,10 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.9.7",
+        &["Compartir un personaje con un enlace vuelve a funcionar, y los enlaces son más cortos. Para abrirlos hace falta esta versión."],
+    ),
+    (
         "0.9.6",
         &[
             "Reglas de servidor con un enlace: «Exportar reglas del servidor» te da un enlace para pasárselo a tu grupo, y con «Importar reglas de servidor» cada uno lo pega y le aparece el servidor. No vence y sirve sin internet.",

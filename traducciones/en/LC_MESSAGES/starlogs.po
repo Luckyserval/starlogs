@@ -1030,9 +1030,6 @@ msgstr "The character is too large to share with a link."
 msgid "No se pudo subir. Revisa la conexión a internet."
 msgstr "Could not upload. Check your internet connection."
 
-msgid "Litterbox no aceptó el archivo. Prueba más tarde."
-msgstr "Litterbox did not accept the file. Try again later."
-
 msgid "No se pudo descargar: el enlace venció o no hay conexión a internet."
 msgstr "Could not download: the link expired or there is no internet connection."
 
@@ -1044,9 +1041,6 @@ msgstr "Import"
 
 msgid "Personaje importado"
 msgstr "Character imported"
-
-msgid "Se subirá una copia de {} a Litterbox, un servicio público de otra gente. Cualquiera con el enlace podrá verla durante 3 días y no se puede borrar antes."
-msgstr "A copy of {} will be uploaded to Litterbox, a public third-party service. Anyone with the link can see it for 3 days, and it can't be deleted sooner."
 
 msgid "Compartir con un enlace"
 msgstr "Share with a link"
@@ -2027,3 +2021,15 @@ msgstr "Share this link with your group. It carries all the rules: it doesn't ex
 
 msgid "Pega el enlace que te pasaron y el servidor aparece en tu lista."
 msgstr "Paste the link you received and the server appears in your list."
+
+msgid "Se subirá una copia de {} a internet. Cualquiera con el enlace podrá verla durante 3 días; después se borra sola, y no se puede borrar antes."
+msgstr "A copy of {} will be uploaded to the internet. Anyone with the link can see it for 3 days; after that it's deleted automatically, and it can't be deleted sooner."
+
+msgid "Compartir un personaje con un enlace vuelve a funcionar, y los enlaces son más cortos. Para abrirlos hace falta esta versión."
+msgstr "Sharing a character with a link works again, and the links are shorter. You need this version to open them."
+
+msgid "Se crearon muchos enlaces seguidos. Espera un minuto y prueba de nuevo."
+msgstr "Too many links were created in a row. Wait a minute and try again."
+
+msgid "No se pudo crear el enlace. Prueba más tarde o usa «Exportar»."
+msgstr "The link couldn't be created. Try again later or use “Export”."

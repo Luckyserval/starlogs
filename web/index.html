@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src https://litter.catbox.moe; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src https://starlogs-enlaces.starlogs-app.workers.dev https://litter.catbox.moe; base-uri 'none'; form-action 'none'">
 <meta property="og:title" content="Starlogs - tu bitácora de rol">
 <meta property="og:description" content="Te compartieron algo de Starlogs · Someone shared something from Starlogs with you">
 <title>Starlogs</title>
@@ -48,7 +48,8 @@ const T = es ? {
   reglas: "Te compartieron las reglas de un servidor", copiar: "Copiar enlace", copiado: "Enlace copiado",
   cortado: "El enlace está incompleto",
   ayudaReglas: "¿No se abre? Copia el enlace y pégalo en la app: Personajes, «Añadir servidor», «Importar reglas de servidor». Necesitas la versión 0.9.6 o más nueva.",
-  ayuda: "¿No se abre? Copia el enlace de esta página y usa «Abrir enlace copiado» en la app, en Personajes."
+  ayuda: "¿No se abre? Copia el enlace de esta página y usa «Abrir un enlace copiado» en la app: Personajes, «Compartir y respaldar».",
+  version: "Necesitas la versión 0.9.7 o más nueva."
 } : {
   titulo: "Someone shared a character with you", buscando: "Looking for the character…", sin: "Unnamed",
   abrir: "Open in the app", bajar: "Download the app",
@@ -57,7 +58,8 @@ const T = es ? {
   reglas: "Someone shared a server's rules with you", copiar: "Copy link", copiado: "Link copied",
   cortado: "The link is incomplete",
   ayudaReglas: "Doesn't open? Copy the link and paste it in the app: Characters, “Add server”, “Import server rules”. You need version 0.9.6 or newer.",
-  ayuda: "Doesn't open? Copy this page's link and use “Open copied link” in the app, under Characters."
+  ayuda: "Doesn't open? Copy this page's link and use “Open a copied link” in the app: Characters, “Share and back up”.",
+  version: "You need version 0.9.7 or newer."
 };
 const $ = id => document.getElementById(id);
 const poner = (titulo, detalle, sirve) => {
@@ -103,7 +105,10 @@ async function mostrar() {
   if (!/^[A-Za-z0-9]{6,32}$/.test(codigo)) return poner(T.malo, T.maloTexto, false);
   $("abrir").href = "wcsheet://p/" + codigo;
   poner(T.titulo, T.buscando, true);
-  const url = "https://litter.catbox.moe/" + codigo + ".warriors";
+  // Los códigos de 10 son del servicio propio (carpeta enlaces/); los más largos, de versiones anteriores.
+  const nuevo = codigo.length === 10;
+  if (nuevo) $("ayuda").textContent = T.ayuda + " " + T.version;
+  const url = nuevo ? "https://starlogs-enlaces.starlogs-app.workers.dev/" + codigo : "https://litter.catbox.moe/" + codigo + ".warriors";
   try {
     const cab = await fetch(url, { method: "HEAD" });
     if (cab.status === 404) return poner(T.vencido, T.vencidoTexto, false);
@@ -119,7 +124,7 @@ async function mostrar() {
       $("retrato").hidden = false;
     }
   } catch {
-    // Sin conexión con Litterbox: el botón igual sirve.
+    // Sin conexión con el servicio: el botón igual sirve.
     poner(T.titulo, "", true);
   }
 }

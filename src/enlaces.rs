@@ -1,5 +1,6 @@
-//! Compartir un personaje con un enlace: el archivo .warriors se sube a Litterbox, que lo borra
-//! solo a los 3 días, y el enlace lleva a una página que abre la app con ese personaje.
+//! Compartir un personaje con un enlace: el archivo .warriors se sube a un servicio propio (carpeta
+//! `enlaces/`), que lo borra solo a los 3 días, y el enlace lleva a una página que abre la app con
+//! ese personaje.
 
 use crate::plataforma;
 
@@ -9,15 +10,20 @@ const PAGINA: &str = "https://luckyserval.github.io/starlogs/#";
 const PAGINA_VIEJA: &str = "https://luckyserval.github.io/warrior-cats-sheet-maker/#";
 /// Enlace propio de la app, el que abre el botón de la página.
 pub const PROPIO: &str = "wcsheet://p/";
-const ARCHIVOS: &str = "https://litter.catbox.moe/";
-const SUBIR: &str = "https://litterbox.catbox.moe/resources/internals/api.php";
-/// Lo mismo que se acepta al importar un archivo en el celular.
-const MAXIMO: usize = 64 * 1024 * 1024;
+const SERVICIO: &str = "https://starlogs-enlaces.starlogs-app.workers.dev/";
+/// Largo de los códigos del servicio.
+const LARGO: usize = 10;
+/// Donde los subían las versiones anteriores a la 0.9.7: sus enlaces, con códigos más largos, también se abren.
+const ANTES: &str = "https://litter.catbox.moe/";
+/// Lo más que acepta el servicio.
+const MAXIMO: usize = 24 * 1024 * 1024;
+/// Lo más que podía pesar uno de los de antes.
+const MAXIMO_ANTES: usize = 64 * 1024 * 1024;
 
-/// El código del personaje que hay en un texto con cualquiera de los tres enlaces. Sólo letras y
+/// El código del personaje que hay en un texto con cualquiera de sus enlaces. Sólo letras y
 /// números: un enlace ajeno no puede llevar a otro sitio.
 pub fn codigo(texto: &str) -> Option<String> {
-    let resto = [PAGINA, PAGINA_VIEJA, PROPIO, ARCHIVOS].iter().find_map(|p| Some(&texto[texto.find(p)? + p.len()..]))?;
+    let resto = [PAGINA, PAGINA_VIEJA, PROPIO, ANTES].iter().find_map(|p| Some(&texto[texto.find(p)? + p.len()..]))?;
     let c: String = resto.chars().take_while(char::is_ascii_alphanumeric).collect();
     (6..=32).contains(&c.len()).then_some(c)
 }
@@ -32,21 +38,19 @@ pub fn subir(datos: &[u8]) -> Result<String, String> {
     if datos.len() > MAXIMO {
         return Err(tr!("El personaje pesa demasiado para compartirlo con un enlace.").into());
     }
-    let (tipo, cuerpo) = formulario(
-        &[("reqtype", "fileupload"), ("time", "72h"), ("fileNameLength", "16")],
-        &[("fileToUpload", "personaje.warriors", datos)],
-    );
-    let r = plataforma::enviar(SUBIR, &tipo, &cuerpo).ok_or(tr!("No se pudo subir. Revisa la conexión a internet."))?;
-    let r = String::from_utf8_lossy(&r);
-    match codigo(&r).filter(|_| r.trim().starts_with(ARCHIVOS)) {
-        Some(c) => Ok(format!("{PAGINA}{c}")),
-        None => Err(tr!("Litterbox no aceptó el archivo. Prueba más tarde.").into()),
+    let r = plataforma::enviar(SERVICIO, "application/octet-stream", datos).ok_or(tr!("No se pudo subir. Revisa la conexión a internet."))?;
+    match std::str::from_utf8(&r).unwrap_or_default() {
+        "limite" => Err(tr!("Se crearon muchos enlaces seguidos. Espera un minuto y prueba de nuevo.").into()),
+        c if c.len() == LARGO && c.bytes().all(|b| b.is_ascii_alphanumeric()) => Ok(format!("{PAGINA}{c}")),
+        _ => Err(tr!("No se pudo crear el enlace. Prueba más tarde o usa «Exportar».").into()),
     }
 }
 
 /// Baja el personaje de un código. También va fuera del hilo de la interfaz.
 pub fn bajar(codigo: &str) -> Result<Vec<u8>, String> {
-    plataforma::leer_url(&format!("{ARCHIVOS}{codigo}.warriors"), MAXIMO)
+    let (url, maximo) =
+        if codigo.len() == LARGO { (format!("{SERVICIO}{codigo}"), MAXIMO) } else { (format!("{ANTES}{codigo}.warriors"), MAXIMO_ANTES) };
+    plataforma::leer_url(&url, maximo)
         .ok_or_else(|| tr!("No se pudo descargar: el enlace venció o no hay conexión a internet.").to_string())
 }
 
@@ -88,6 +92,7 @@ mod pruebas {
         let c = Some("0z1f5xqlf0xjavcg".to_string());
         assert_eq!(codigo("https://litter.catbox.moe/0z1f5xqlf0xjavcg.warriors"), c);
         assert_eq!(codigo("wcsheet://p/0z1f5xqlf0xjavcg/"), c);
+        assert_eq!(codigo(&format!("{PAGINA}n8s00fkf9a")).unwrap().len(), LARGO);
         assert_eq!(codigo(&format!("mira: {PAGINA}0z1f5xqlf0xjavcg \n")), c);
         assert_eq!(codigo("https://luckyserval.github.io/warrior-cats-sheet-maker/#0z1f5xqlf0xjavcg"), c);
         for malo in ["", "hola", "wcsheet://p/", "wcsheet://p/../../x", "https://otro.com/0z1f5xqlf0xjavcg", "wcsheet://p/abc"] {
@@ -112,10 +117,10 @@ mod pruebas {
         assert_eq!(c.windows(corte.len()).filter(|v| *v == corte.as_bytes()).count(), 5);
     }
 
-    /// Ida y vuelta de verdad contra Litterbox: `cargo test -- --ignored litterbox`.
+    /// Ida y vuelta de verdad contra el servicio: `cargo test -- --ignored ida_y_vuelta`.
     #[test]
     #[ignore = "usa internet"]
-    fn litterbox_ida_y_vuelta() {
+    fn enlace_ida_y_vuelta() {
         let img = crate::modelo::Imagen::desde_rgba(300, 200, (0..240_000u32).map(|i| (i * 7919 >> 3) as u8 | 1).collect()).unwrap();
         let f = crate::modelo::Ficha { nombre: "Prueba Ñandú 🐾".into(), mini: img.miniatura(88), retrato: Some(img), ..Default::default() };
         let j = f.a_json().unwrap();
@@ -124,6 +129,6 @@ mod pruebas {
         let g = bajar(&codigo(&enlace).unwrap()).unwrap();
         assert_eq!(g, j);
         assert!(crate::modelo::Ficha::desde_json(&g).is_ok());
-        assert!(bajar("noexiste00000000").is_err());
+        assert!(bajar("noexiste00").is_err());
     }
 }

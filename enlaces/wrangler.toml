@@ -1,0 +1,20 @@
+name = "starlogs-enlaces"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+
+[[kv_namespaces]]
+binding = "PERSONAJES"
+id = "3cd59b3cf28f499fb9cab3e03512dca4"
+
+# Envíos por minuto: de una misma persona y de todas juntas.
+[[ratelimits]]
+name = "POR_PERSONA"
+namespace_id = "7303"
+simple = { limit = 5, period = 60 }
+
+[[ratelimits]]
+name = "EN_TOTAL"
+namespace_id = "7304"
+simple = { limit = 20, period = 60 }

@@ -1541,7 +1541,7 @@ impl Ctx {
             Err(e) => return self.aviso(Err(e)),
         };
         let nombre = if nombre.is_empty() { tr!("este personaje").into() } else { nombre };
-        let texto = tr!("Se subirá una copia de {} a Litterbox, un servicio público de otra gente. Cualquiera con el enlace podrá verla durante 3 días y no se puede borrar antes.", nombre);
+        let texto = tr!("Se subirá una copia de {} a internet. Cualquiera con el enlace podrá verla durante 3 días; después se borra sola, y no se puede borrar antes.", nombre);
         self.pedir_confirmacion(Pendiente::Subir(datos), tr!("Compartir con un enlace"), &texto);
     }
 
