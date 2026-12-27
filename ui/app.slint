@@ -119,6 +119,16 @@ export global Datos {
     callback personaje-de-servidor(string);
     callback borrar-servidor(string);
     callback exportar-reglas(string);
+    // Compartir reglas: 1 = exportar las de `reglas-id`, 2 = importar.
+    in-out property <int> ver-reglas;
+    in property <string> reglas-id;
+    in property <string> reglas-nombre;
+    in property <string> reglas-enlace;
+    in-out property <string> reglas-aviso;
+    callback compartir-reglas(string);
+    callback copiar-reglas(string);
+    callback pegar-reglas() -> string;
+    callback importar-reglas(string);
     // Habilidad que el servidor le da al clan del gato (vacía si no hay), y si sale en la ficha.
     in property <string> habilidad-clan;
     in-out property <bool> ver-habilidad-clan: true;
@@ -1407,7 +1417,7 @@ component PagStats inherits VerticalLayout {
         Boton { text: Datos.movil ? @tr("Compartir") : @tr("Copiar imagen"); clicked => { Datos.copiar-stats(); } }
     }
     Ayuda { text: @tr("La imagen lleva sólo el nombre, las estrellas y el gráfico."); }
-    Ayuda { text: @tr("Cada eje es una estadística: E es la nota más baja y A la más alta. Sale con los colores y la fuente del clan de la ficha."); }
+    Ayuda { text: @tr("Cada eje es una estadística: S es la nota máxima, con todas las estrellas, y baja una letra por estrella: A, B, C… Sale con los colores y la fuente del clan de la ficha."); }
 }
 
 component PagHabilidades inherits VerticalLayout {
@@ -1495,11 +1505,12 @@ component PagPersonajes inherits VerticalLayout {
                         Boton { text: @tr("Editar"); clicked => { Datos.editar-servidor(v.id); } }
                         Boton { text: "×"; clicked => { Datos.borrar-servidor(v.id); } }
                     }
-                    Boton { text: @tr("Exportar reglas del servidor"); clicked => { Datos.exportar-reglas(v.id); } }
+                    Boton { text: @tr("Exportar reglas del servidor"); clicked => { Datos.compartir-reglas(v.id); } }
                 }
             }
-            if Datos.servidores.length > 0: Ayuda { text: @tr("Al exportar las reglas se crea un archivo para pasárselo a tu grupo: cada uno lo abre con «Importar» y le aparece el servidor."); }
+            if Datos.servidores.length > 0: Ayuda { text: @tr("Exporta las reglas con un enlace o un archivo y pásaselo a tu grupo: a cada uno le aparece el servidor."); }
             HorizontalLayout { alignment: start; Boton { text: @tr("+ Crear base de servidor"); clicked => { Datos.nuevo-servidor(); } } }
+            HorizontalLayout { alignment: start; Boton { text: @tr("Importar reglas de servidor"); clicked => { Datos.reglas-aviso = ""; Datos.ver-reglas = 2; } } }
         }
     }
     Rectangle { height: 2px; }
@@ -3400,13 +3411,14 @@ export component App inherits Window {
                 if (e.text == "e") { Datos.exportar-png(); return accept; }
                 if (e.text == "z" && root.pagina == 8) { Datos.devolver-familiar(); return accept; }
             }
-            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-novedades = false; Datos.ver-reporte = false; Datos.ver-servidor = false; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
+            if (e.text == Key.Escape) { Datos.ver-discord = false; Datos.ver-novedades = false; Datos.ver-reporte = false; Datos.ver-servidor = false; Datos.ver-reglas = 0; Datos.ver-confirmar = false; Datos.recortando = false; Datos.recortando-banner = false; Datos.acomodando = false; root.ver-menu = false; return accept; }
             // «Atrás» de Android: cierra lo que esté abierto antes de salir de la app.
             if (e.text == Key.Back) {
-                if (Datos.ver-discord || Datos.ver-novedades || Datos.ver-reporte || Datos.ver-servidor || Datos.ver-confirmar || Datos.recortando || Datos.recortando-banner || Datos.acomodando || root.ver-menu) {
+                if (Datos.ver-discord || Datos.ver-novedades || Datos.ver-reporte || Datos.ver-servidor || Datos.ver-reglas != 0 || Datos.ver-confirmar || Datos.recortando || Datos.recortando-banner || Datos.acomodando || root.ver-menu) {
                     Datos.ver-discord = false;
                     Datos.ver-reporte = false;
                     Datos.ver-servidor = false;
+                    Datos.ver-reglas = 0;
                     Datos.ver-novedades = false;
                     Datos.ver-confirmar = false;
                     Datos.recortando = false;
@@ -4057,6 +4069,62 @@ export component App inherits Window {
                     Boton { text: @tr("Cancelar"); clicked => { Datos.ver-servidor = false; } }
                     Boton { text: @tr("Guardar servidor"); principal: true; clicked => { Datos.guardar-servidor(); } }
                 }
+            }
+        }
+    }
+
+    if Datos.ver-reglas != 0: Dialogo {
+        arriba: root.safe-area-insets.top;
+        abajo: root.teclado > 0px ? root.teclado + root.safe-area-insets.bottom : 0px;
+        ancho: 460px;
+        alto: Datos.ver-reglas == 1 ? 380px : 330px;
+        FocusScope {
+            key-pressed(e) => {
+                if (e.text == Key.Escape || e.text == Key.Back) { Datos.ver-reglas = 0; return accept; }
+                reject
+            }
+            init => { self.focus(); }
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Seccion { text: Datos.ver-reglas == 1 ? @tr("Exportar reglas del servidor") : @tr("Importar reglas de servidor"); }
+                frg := ScrollView {
+                    vertical-stretch: 1;
+                    content-width: self.visible-width;
+                    content-height: crg.preferred-height;
+                    crg := VerticalLayout {
+                        x: 0;
+                        y: 0;
+                        width: frg.visible-width;
+                        padding-right: 14px;
+                        spacing: 10px;
+                        alignment: start;
+                        if Datos.ver-reglas == 1: VerticalLayout {
+                            spacing: 10px;
+                            Text { text: Datos.reglas-nombre; color: Tono.texto; font-size: 15px; overflow: elide; min-width: 0; }
+                            Ayuda { text: @tr("Pásale este enlace a tu grupo. Lleva todas las reglas: no vence ni se sube nada a internet. Si después cambias las reglas, expórtalas de nuevo."); }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Campo { horizontal-stretch: 1; min-width: 0; fijo: true; text: Datos.reglas-enlace; }
+                                Boton { text: @tr("Copiar enlace"); principal: true; clicked => { Datos.copiar-reglas(Datos.reglas-enlace); } }
+                            }
+                            HorizontalLayout { alignment: start; Boton { text: @tr("Guardar en un archivo"); clicked => { Datos.ver-reglas = 0; Datos.exportar-reglas(Datos.reglas-id); } } }
+                        }
+                        if Datos.ver-reglas == 2: VerticalLayout {
+                            spacing: 10px;
+                            Ayuda { text: @tr("Pega el enlace que te pasaron y el servidor aparece en tu lista."); }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                pegado := Campo { horizontal-stretch: 1; min-width: 0; pista: @tr("Enlace"); editado => { Datos.reglas-aviso = ""; } }
+                                Boton { text: @tr("Pegar"); clicked => { pegado.text = Datos.pegar-reglas(); Datos.reglas-aviso = ""; } }
+                            }
+                            Boton { text: @tr("Importar"); principal: true; clicked => { Datos.importar-reglas(pegado.text); } }
+                            HorizontalLayout { alignment: start; Boton { text: @tr("Elegir un archivo"); clicked => { Datos.ver-reglas = 0; Datos.importar-ficha(); } } }
+                        }
+                        if Datos.reglas-aviso != "": Text { text: Datos.reglas-aviso; color: Tono.acento; font-size: 13px; wrap: word-wrap; min-width: 0; }
+                    }
+                }
+                HorizontalLayout { alignment: end; Boton { text: @tr("Cerrar"); clicked => { Datos.ver-reglas = 0; } } }
             }
         }
     }

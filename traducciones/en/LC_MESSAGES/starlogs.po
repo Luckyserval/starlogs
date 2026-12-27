@@ -1057,9 +1057,6 @@ msgstr "Uploading the character…"
 msgid "Enlace copiado: dura 3 días. {}"
 msgstr "Link copied: it lasts 3 days. {}"
 
-msgid "No hay ningún enlace de personaje copiado."
-msgstr "There is no character link copied."
-
 msgid "Descargando el personaje…"
 msgstr "Downloading the character…"
 
@@ -1752,9 +1749,6 @@ msgstr "The server allows {} to {}"
 msgid "Cada estadística va de 0 a {} estrellas: usa − y + o toca las estrellas. «Editar» sirve para ordenarlas o borrarlas."
 msgstr "Each stat goes from 0 to {} stars: use − and + or tap the stars. \"Edit\" lets you reorder or delete them."
 
-msgid "Cada eje es una estadística: E es la nota más baja y A la más alta. Sale con los colores y la fuente del clan de la ficha."
-msgstr "Each axis is a stat: E is the lowest grade and A the highest. It uses the colors and font of the sheet's clan."
-
 msgid "Exportar estadísticas…"
 msgstr "Export stats…"
 
@@ -1905,9 +1899,6 @@ msgstr "Rules updated: {}"
 msgid "Ya tenías las reglas de {}"
 msgstr "You already had the rules of {}"
 
-msgid "Ya tienes {} con otras reglas. Para usar las del archivo, bórralo de la lista e impórtalas otra vez."
-msgstr "You already have {} with different rules. To use the ones in the file, delete it from the list and import them again."
-
 msgid "Se pueden agregar hasta {} enfermedades"
 msgstr "You can add up to {} illnesses"
 
@@ -1922,9 +1913,6 @@ msgstr "Delete illness"
 
 msgid "Exportar reglas del servidor"
 msgstr "Export server rules"
-
-msgid "Al exportar las reglas se crea un archivo para pasárselo a tu grupo: cada uno lo abre con «Importar» y le aparece el servidor."
-msgstr "Exporting the rules creates a file to share with your group: each person opens it with “Import” and the server shows up."
 
 msgid "Opcional. Escribe el nombre de cada una y explica sus síntomas; salen en la ficha, debajo de la apariencia."
 msgstr "Optional. Write the name of each one and explain its symptoms; they show on the sheet, below the appearance."
@@ -1982,3 +1970,60 @@ msgstr "Show on the sheet"
 
 msgid "Habilidad de cada clan: en la base de un servidor puedes escribir una habilidad para cada clan, y los gatos de ese clan la reciben ya puesta."
 msgstr "Each clan's skill: in a server's base you can write a skill for each clan, and cats from that clan get it ready-made."
+
+msgid "Gráfico con notas hasta la S: una estadística al máximo saca S, y baja una letra por estrella: A, B, C… hasta I con 10 estrellas."
+msgstr "Chart grades up to S: a maxed-out stat gets an S, and it drops one letter per star: A, B, C… down to I with 10 stars."
+
+msgid "Ya tienes {} con otras reglas. Para usar las que recibiste, bórralo de la lista e impórtalas otra vez."
+msgstr "You already have {} with different rules. To use the ones you received, delete it from the list and import them again."
+
+msgid "¿Importar las reglas de «{}»? El servidor se agrega a tu lista, en «Añadir servidor»."
+msgstr "Import the rules of “{}”? The server is added to your list, under “Add server”."
+
+msgid "Reglas recibidas"
+msgstr "Rules received"
+
+msgid "No hay ningún enlace de Starlogs copiado."
+msgstr "There's no Starlogs link copied."
+
+msgid "Enlace copiado"
+msgstr "Link copied"
+
+msgid "Importar reglas de servidor"
+msgstr "Import server rules"
+
+msgid "Cada eje es una estadística: S es la nota máxima, con todas las estrellas, y baja una letra por estrella: A, B, C… Sale con los colores y la fuente del clan de la ficha."
+msgstr "Each axis is a stat: S is the top grade, with every star, and it drops one letter per star: A, B, C… It uses the colors and font of the sheet's clan."
+
+msgid "Enlace"
+msgstr "Link"
+
+msgid "Copiar enlace"
+msgstr "Copy link"
+
+msgid "Guardar en un archivo"
+msgstr "Save to a file"
+
+msgid "Pegar"
+msgstr "Paste"
+
+msgid "Elegir un archivo"
+msgstr "Choose a file"
+
+msgid "Reglas de servidor con un enlace: «Exportar reglas del servidor» te da un enlace para pasárselo a tu grupo, y con «Importar reglas de servidor» cada uno lo pega y le aparece el servidor. No vence y sirve sin internet."
+msgstr "Server rules with a link: “Export server rules” gives you a link to share with your group, and with “Import server rules” each person pastes it and the server shows up. It doesn't expire and works offline."
+
+msgid "El enlace está incompleto. Cópialo otra vez, entero."
+msgstr "The link is incomplete. Copy the whole link again."
+
+msgid "Ahí no hay ningún enlace con reglas de servidor."
+msgstr "There's no link with server rules there."
+
+msgid "Exporta las reglas con un enlace o un archivo y pásaselo a tu grupo: a cada uno le aparece el servidor."
+msgstr "Export the rules as a link or a file and share it with your group: the server shows up for each person."
+
+msgid "Pásale este enlace a tu grupo. Lleva todas las reglas: no vence ni se sube nada a internet. Si después cambias las reglas, expórtalas de nuevo."
+msgstr "Share this link with your group. It carries all the rules: it doesn't expire and nothing is uploaded. If you change the rules later, export them again."
+
+msgid "Pega el enlace que te pasaron y el servidor aparece en tu lista."
+msgstr "Paste the link you received and the server appears in your list."

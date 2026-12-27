@@ -22,6 +22,11 @@ pub fn codigo(texto: &str) -> Option<String> {
     (6..=32).contains(&c.len()).then_some(c)
 }
 
+/// El enlace para un código con las reglas de un servidor (ver `Servidor::codigo`).
+pub fn de_reglas(codigo: &str) -> String {
+    format!("{PAGINA}{codigo}")
+}
+
 /// Sube el personaje y devuelve el enlace para compartir. Tarda: va fuera del hilo de la interfaz.
 pub fn subir(datos: &[u8]) -> Result<String, String> {
     if datos.len() > MAXIMO {

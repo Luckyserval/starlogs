@@ -1,6 +1,6 @@
 [package]
 name = "starlogs"
-version = "0.9.5"
+version = "0.9.6"
 edition = "2024"
 
 # La app es una biblioteca: el exe de Windows la abre desde main.rs y en Android se compila
@@ -15,6 +15,7 @@ prueba = []
 
 [dependencies]
 base64 = "0.23.1"
+flate2 = "1.1.11"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 memmap2 = "0.9.12"
 rustybuzz = "0.20.1"

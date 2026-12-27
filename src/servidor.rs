@@ -4,7 +4,9 @@
 
 use crate::modelo::{ESTRELLAS_NUEVO, Ficha};
 use crate::{idioma, tema};
+use base64::{Engine, alphabet::Alphabet, engine::{GeneralPurpose, general_purpose::NO_PAD}};
 use serde::{Deserialize, Serialize};
+use std::io::Read;
 
 /// Entre cuántas estrellas por estadística se puede elegir.
 pub const ESTRELLAS: u8 = 5;
@@ -64,6 +66,55 @@ pub struct Servidor {
 impl Default for Servidor {
     fn default() -> Self {
         Self { id: String::new(), version: 1, nombre: String::new(), estrellas: ESTRELLAS_NUEVO, puntos: 24, limitar_habilidades: false, habilidades: 5, reglas: vec![], dones: vec![] }
+    }
+}
+
+/// Comienzo del código con las reglas de un servidor; el número es la versión del formato.
+const CODIGO: &str = "SL1";
+/// Base64 sin signos que un chat convierta en negrita o cursiva, ni que corten un enlace.
+const LETRAS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-+";
+/// Lo más que puede ocupar un servidor con todo lleno, con margen.
+const MAX_CODIGO: usize = 256 * 1024;
+
+/// Lo que va en el código, sin los nombres de los campos para que sea corto.
+type Compacto = (String, u32, String, u8, u32, bool, u32, Vec<(String, String, u8, u8)>, Vec<(String, String)>);
+
+fn base64() -> GeneralPurpose {
+    GeneralPurpose::new(&Alphabet::new(LETRAS).expect("64 signos distintos"), NO_PAD)
+}
+
+impl Servidor {
+    /// Todas las reglas en un código para copiar y pegar: no pasa por internet ni vence. Termina
+    /// siempre en «Z», así se nota si se copió a medias.
+    pub fn codigo(&self) -> String {
+        let s = self.clone();
+        let reglas = s.reglas.into_iter().map(|r| (r.clan, r.stat, r.minimo, r.maximo)).collect();
+        let dones = s.dones.into_iter().map(|d| (d.clan, d.texto)).collect();
+        let c: Compacto = (s.id, s.version, s.nombre, s.estrellas, s.puntos, s.limitar_habilidades, s.habilidades, reglas, dones);
+        let json = serde_json::to_vec(&c).unwrap_or_default();
+        let mut chico = Vec::new();
+        // Leer y escribir en memoria no falla.
+        let _ = flate2::read::DeflateEncoder::new(&json[..], flate2::Compression::best()).read_to_end(&mut chico);
+        format!("{CODIGO}{}Z", base64().encode(chico))
+    }
+
+    /// Las reglas del código que haya en un texto (solo, en un enlace o en medio de un mensaje).
+    /// `None` si no hay ninguno; error si está incompleto.
+    pub fn de_codigo(texto: &str) -> Option<Result<Servidor, String>> {
+        let sirve = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '+';
+        let c = texto.split(|c| !sirve(c)).find_map(|p| p.strip_prefix(CODIGO))?;
+        let leer = || {
+            let chico = base64().decode(c.strip_suffix('Z')?).ok()?;
+            let mut json = Vec::new();
+            flate2::read::DeflateDecoder::new(&chico[..]).take(MAX_CODIGO as u64).read_to_end(&mut json).ok()?;
+            let (id, version, nombre, estrellas, puntos, limitar_habilidades, habilidades, reglas, dones): Compacto = serde_json::from_slice(&json).ok()?;
+            let reglas = reglas.into_iter().map(|(clan, stat, minimo, maximo)| Regla { clan, stat, minimo, maximo }).collect();
+            let dones = dones.into_iter().map(|(clan, texto)| Don { clan, texto }).collect();
+            let mut s = Servidor { id, version, nombre, estrellas, puntos, limitar_habilidades, habilidades, reglas, dones };
+            s.sanear();
+            (!s.nombre.is_empty()).then_some(s)
+        };
+        Some(leer().ok_or_else(|| tr!("El enlace está incompleto. Cópialo otra vez, entero.").into()))
     }
 }
 
@@ -255,6 +306,31 @@ mod pruebas {
         f.candado = true;
         assert!(f.aplicar_reglas() && !f.aplicar_reglas());
         assert_eq!((f.stats[0].valor, f.stats[1].valor), (2, 3));
+    }
+
+    #[test]
+    fn codigo_de_reglas() {
+        let regla = |clan: &str, stat: &str| Regla { clan: clan.into(), stat: stat.into(), minimo: 2, maximo: 7 };
+        let mut s = Servidor { id: "1798398598600-0".into(), version: 3, nombre: "Bosque Ñandú 🐾".into(), estrellas: 10, limitar_habilidades: true, ..Default::default() };
+        s.reglas = vec![regla("Clan del Trueno", "Fuerza"), regla("", "Nado")];
+        s.dones = vec![Don { clan: "Clan del Río".into(), texto: "Buceo: aguanta \"mucho\" bajo el agua".into() }];
+        let c = s.codigo();
+        println!("{} letras: {c}", c.len());
+        assert!(c.len() < 300);
+        for t in [c.clone(), format!("  {c}\n"), crate::enlaces::de_reglas(&c), format!("wcsheet://p/{c}/"), format!("mira: {}.", crate::enlaces::de_reglas(&c))] {
+            assert_eq!(Servidor::de_codigo(&t), Some(Ok(s.clone())), "{t}");
+        }
+        // Copiado a medias o con una letra cambiada no entra cualquier cosa.
+        for n in 3..c.len() {
+            assert!(Servidor::de_codigo(&c[..n]).unwrap().is_err(), "{n}");
+        }
+        for t in ["", "hola", "SL", "https://luckyserval.github.io/starlogs/#0z1f5xqlf0xjavcg"] {
+            assert_eq!(Servidor::de_codigo(t), None);
+        }
+        // Con todo lleno también va y vuelve.
+        s.reglas = (0..MAX_REGLAS).map(|i| regla(&format!("Clan {i} {}", "x".repeat(50)), &format!("Stat {i}"))).collect();
+        s.dones = (0..MAX_DONES).map(|i| Don { clan: format!("Clan {i}"), texto: format!("{i}{}", "🐾".repeat(MAX_DON - 3)) }).collect();
+        assert_eq!(Servidor::de_codigo(&s.codigo()), Some(Ok(s)));
     }
 
     #[test]

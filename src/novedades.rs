@@ -6,6 +6,13 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.9.6",
+        &[
+            "Reglas de servidor con un enlace: «Exportar reglas del servidor» te da un enlace para pasárselo a tu grupo, y con «Importar reglas de servidor» cada uno lo pega y le aparece el servidor. No vence y sirve sin internet.",
+            "Gráfico con notas hasta la S: una estadística al máximo saca S, y baja una letra por estrella: A, B, C… hasta I con 10 estrellas.",
+        ],
+    ),
+    (
         "0.9.5",
         &[
             "Exportar reglas del servidor: guarda las reglas en un archivo y pásaselo a tu grupo; cada uno lo abre con «Importar» y le aparece el servidor. Está en Personajes, en «Añadir servidor».",

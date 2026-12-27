@@ -900,16 +900,11 @@ impl Capas {
     }
 }
 
-/// Nota de una estadística: con cinco estrellas, de 1 (E) a 5 (A); con más, en proporción.
+/// Nota de una estadística: S con todas las estrellas y una letra menos por cada una que falta
+/// (A, B, C… hasta I con diez). Sin estrellas no hay nota.
 pub fn nota(valor: u8, estrellas: u8) -> &'static str {
-    match (valor as u32 * 5).div_ceil(estrellas.max(1) as u32) {
-        5.. => "A",
-        4 => "B",
-        3 => "C",
-        2 => "D",
-        1 => "E",
-        0 => "—",
-    }
+    const NOTAS: [&str; crate::servidor::MAX_ESTRELLAS as usize] = ["S", "A", "B", "C", "D", "E", "F", "G", "H", "I"];
+    if valor == 0 { "—" } else { NOTAS.get(estrellas.saturating_sub(valor) as usize).unwrap_or(&"I") }
 }
 
 /// Gráfico radial de las estadísticas, en un cuadrado de `lado` px con fondo transparente:
@@ -954,8 +949,8 @@ pub fn grafico(f: &Ficha, fu: &mut Fuentes, lado: u32) -> Option<Pixmap> {
         // Disco interior de papel, con los anillos de cada nota y los ejes.
         p.rellenar(&circulo(cx, cy, r_int), rgb(c.papel));
         p.halo(cx, cy, r_int, t.luna, if c.noche { 0.10 } else { 0.25 });
-        for k in 1..5 {
-            p.linea(&circulo(cx, cy, r_int * k as f32 / 5.0), alfa(tinta, 0.22), 2.0);
+        for k in 1..f.estrellas {
+            p.linea(&circulo(cx, cy, r_int * k as f32 / f.estrellas as f32), alfa(tinta, 0.22), 2.0);
         }
         for i in 0..n {
             let mut pb = PathBuilder::new();
@@ -994,9 +989,11 @@ pub fn grafico(f: &Ficha, fu: &mut Fuentes, lado: u32) -> Option<Pixmap> {
     let f_tit = fu.buscar(&f.fuente_titulos);
     let f_txt = fu.buscar(&f.fuente_texto);
     // Escala de notas sobre el primer eje.
-    for (k, letra) in ["E", "D", "C", "B", "A"].iter().enumerate() {
-        let par = fu.ajustar(letra, f_txt, 24.0, 24.0, 100.0);
-        let y = cy - r_int * (k + 1) as f32 / 5.0;
+    let paso = r_int / f.estrellas as f32;
+    let tam = (paso * 0.82).min(24.0);
+    for k in 1..=f.estrellas {
+        let par = fu.ajustar(nota(k, f.estrellas), f_txt, tam, tam, 100.0);
+        let y = cy - paso * k as f32;
         fu.dibujar(&mut pm, esc, &par, cx + 10.0, y - 2.0, alfa(tinta, 0.7));
     }
     // Nota y nombre de cada estadística, uno sobre otro y centrados en el anillo, siempre derechos.
@@ -1067,6 +1064,13 @@ mod pruebas {
 
     /// El gráfico se dibuja con cualquier cantidad de estadísticas (y sin nombres).
     /// Con MUESTRAS=carpeta guarda ejemplos para mirarlos.
+    #[test]
+    fn notas() {
+        let todas = |e: u8| (0..=e).rev().map(|v| nota(v, e)).collect::<String>();
+        assert_eq!((todas(5), todas(6), todas(10)), ("SABCD—".into(), "SABCDE—".into(), "SABCDEFGHI—".into()));
+        assert_eq!(nota(9, 5), "S");
+    }
+
     #[test]
     fn grafico_de_estadisticas() {
         let mut fu = Fuentes::new();

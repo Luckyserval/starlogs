@@ -53,12 +53,12 @@ new version when you open it, and Android asks you to confirm the installation. 
   Tapping it opens a page with the name and portrait, and its button opens the app to import it as a new character.
   If tapping it doesn't open the app, “Open copied link” imports it from the clipboard. The upload is public while it lasts.
 - **Stats** go up and down with − and +; “Edit” lets you drag them to reorder them, or delete them. Below, a radar chart
-  shows each stat with its grade (from E to A) in the clan's colors.
+  shows each stat with its grade in the clan's colors: S with every star, and one letter lower for each one missing.
   Each one goes from 0 to 10 stars, up to the maximum you choose, and you can export an image with just the stats.
 - **Servers** keep bases with your server's rules: stars, points, a skill limit, and minimums and maximums depending on
   the clan. Create them in Characters, and a padlock on the sheet locks or unlocks them.
-  You can also write a skill for each clan, which its cats get ready-made. “Export server rules” creates a file for your
-  group: each person opens it with “Import”.
+  You can also write a skill for each clan, which its cats get ready-made. “Export server rules” gives you a link for
+  your group, which doesn't expire, and each person pastes it in “Import server rules”. You can also save them to a file.
 - **Illnesses**, in Appearance, keeps your character's, with a name and an explanation of the symptoms.
 - **Likes and personality** brings together likes, dislikes and an optional box to describe your character's personality,
   which appears on the sheet only if you write something. Text boxes scroll, so you can write as much as you want.

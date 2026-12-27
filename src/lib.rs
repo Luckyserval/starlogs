@@ -72,6 +72,8 @@ enum Pendiente {
     Stat(usize),
     /// Subir un personaje (el archivo .warriors) para compartirlo con un enlace.
     Subir(Vec<u8>),
+    /// Agregar el servidor que llegó por un enlace.
+    Reglas(Box<Servidor>),
     /// Guardar el personaje que llegó por un enlace.
     Importar(Box<Ficha>),
     /// Gato del árbol genealógico, por su fila.
@@ -274,7 +276,7 @@ impl Ctx {
             Pendiente::Personaje(_) | Pendiente::Stat(_) | Pendiente::Suceso(_) | Pendiente::Enfermedad(_) | Pendiente::Servidor(_) => tr!("Borrar"),
             Pendiente::Familiar(_) => tr!("Quitar"),
             Pendiente::Subir(_) => tr!("Crear enlace"),
-            Pendiente::Importar(_) => tr!("Importar"),
+            Pendiente::Importar(_) | Pendiente::Reglas(_) => tr!("Importar"),
             Pendiente::Actualizar => tr!("Descargar e instalar"),
         };
         self.e.borrow_mut().pendiente = Some(cosa);
@@ -960,7 +962,36 @@ impl Ctx {
         });
     }
 
-    /// Las reglas de un servidor que llegaron en un archivo.
+    /// Abre la ventana con el enlace y el archivo de las reglas de un servidor.
+    fn compartir_reglas(&self, id: &str) {
+        let (nombre, codigo) = match self.e.borrow().servidores.iter().find(|s| s.id == id) {
+            Some(s) => (s.nombre.clone(), s.codigo()),
+            None => return,
+        };
+        let app = self.app();
+        let d = app.global::<Datos>();
+        d.set_reglas_id(id.into());
+        d.set_reglas_nombre(nombre.into());
+        d.set_reglas_enlace(enlaces::de_reglas(&codigo).into());
+        d.set_reglas_aviso("".into());
+        d.set_ver_reglas(1);
+    }
+
+    /// Agrega el servidor del código o el enlace que se pegó.
+    fn importar_reglas(self: &C, texto: &str) {
+        let r = Servidor::de_codigo(texto).unwrap_or_else(|| Err(tr!("Ahí no hay ningún enlace con reglas de servidor.").into()));
+        let app = self.app();
+        let d = app.global::<Datos>();
+        match r {
+            Ok(s) => {
+                d.set_ver_reglas(0);
+                self.recibir_reglas(s);
+            }
+            Err(m) => d.set_reglas_aviso(m.into()),
+        }
+    }
+
+    /// Las reglas de un servidor que llegaron en un archivo o en un código.
     fn recibir_reglas(self: &C, mut s: Servidor) {
         if s.id.is_empty() {
             s.id = almacen::nuevo_id();
@@ -988,7 +1019,7 @@ impl Ctx {
             Llegada::Nuevo => Ok(tr!("Servidor agregado: {}", s.nombre)),
             Llegada::Actualizado => Ok(tr!("Reglas actualizadas: {}", s.nombre)),
             Llegada::Repetido => Ok(tr!("Ya tenías las reglas de {}", s.nombre)),
-            Llegada::Distinto => Err(tr!("Ya tienes {} con otras reglas. Para usar las del archivo, bórralo de la lista e impórtalas otra vez.", s.nombre)),
+            Llegada::Distinto => Err(tr!("Ya tienes {} con otras reglas. Para usar las que recibiste, bórralo de la lista e impórtalas otra vez.", s.nombre)),
             Llegada::Lleno => Err(tr!("El máximo es de {} servidores", servidor::MAX_SERVIDORES)),
         });
     }
@@ -1603,10 +1634,19 @@ impl Ctx {
         });
     }
 
-    /// Baja el personaje de un enlace y, al llegar, pregunta si se importa.
+    /// Baja el personaje de un enlace y, al llegar, pregunta si se importa. Las reglas de un
+    /// servidor ya vienen en el enlace.
     fn abrir_enlace(&self, texto: &str) {
+        match Servidor::de_codigo(texto) {
+            Some(Ok(s)) => {
+                let texto = tr!("¿Importar las reglas de «{}»? El servidor se agrega a tu lista, en «Añadir servidor».", s.nombre);
+                return self.pedir_confirmacion(Pendiente::Reglas(Box::new(s)), tr!("Reglas recibidas"), &texto);
+            }
+            Some(Err(m)) => return self.aviso(Err(m)),
+            None => {}
+        }
         let Some(codigo) = enlaces::codigo(texto) else {
-            return self.aviso(Err(tr!("No hay ningún enlace de personaje copiado.").into()));
+            return self.aviso(Err(tr!("No hay ningún enlace de Starlogs copiado.").into()));
         };
         let app = self.app();
         let d = app.global::<Datos>();
@@ -2058,6 +2098,13 @@ fn conectar(c: &C) {
         }
     });
     al!(d, c, on_exportar_reglas, move |id| c.exportar_reglas(&id));
+    al!(d, c, on_compartir_reglas, move |id| c.compartir_reglas(&id));
+    al!(d, c, on_importar_reglas, move |t| c.importar_reglas(&t));
+    al!(d, c, on_copiar_reglas, move |t| {
+        let app = c.app();
+        app.global::<Datos>().set_reglas_aviso(plataforma::copiar_texto(&t).map_or_else(|m| m.into(), |()| tr!("Enlace copiado").into()));
+    });
+    d.on_pegar_reglas(|| plataforma::leer_texto().unwrap_or_default().trim().into());
     al!(d, c, on_borrar_servidor, move |id| {
         let Some(s) = c.e.borrow().servidores.iter().find(|s| s.id == id.as_str()).cloned() else { return };
         let texto = tr!("¿Borrar el servidor «{}»? Los personajes que lo usan conservan sus reglas.", s.nombre);
@@ -2767,6 +2814,7 @@ fn conectar(c: &C) {
         let id = match cosa {
             Pendiente::Personaje(id) => id,
             Pendiente::Subir(datos) => return c.subir_enlace(datos),
+            Pendiente::Reglas(s) => return c.recibir_reglas(*s),
             Pendiente::Actualizar => return c.app().global::<Datos>().invoke_actualizar(),
             Pendiente::Importar(f) => {
                 let id = almacen::nuevo_id();
