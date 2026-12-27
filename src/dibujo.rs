@@ -217,8 +217,9 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
 
     // Listas de a pares, con el mismo alto.
     let mitad = (util - SEP) / 2.0;
+    let habilidades = f.lista_habilidades();
     for [(t1, v1), (t2, v2)] in [
-        [("Habilidades", &f.habilidades), ("Debilidades", &f.debilidades)],
+        [("Habilidades", &habilidades), ("Debilidades", &f.debilidades)],
         [("Gustos", &f.gustos), ("Disgustos", &f.disgustos)],
     ] {
         let mut p1 = nuevo(t1, [MARGEN, y, mitad, 0.0]);
@@ -257,7 +258,26 @@ pub fn disponer(f: &Ficha, fu: &mut Fuentes) -> Disposicion {
         p.cuerpo.push((MARGEN + PAD, cy, par, Tinta::Normal));
         cy += h + 8.0;
     }
-    p.caja[3] = (cy - y + 6.0).max(ALTO_MIN - 50.0 - y);
+    p.caja[3] = cy - y + 6.0;
+
+    // Enfermedades: sólo si hay, con su nombre resaltado y sus síntomas.
+    if f.enfermedades.iter().any(|e| !e.vacia()) {
+        y += p.caja[3] + SEP;
+        paneles.push(p);
+        p = nuevo("Enfermedades", [MARGEN, y, util, 0.0]);
+        let mut cy = y + BANDA + 14.0;
+        for e in f.enfermedades.iter().filter(|e| !e.vacia()) {
+            let (nombre, sintomas) = e.partes();
+            let par = fu.componer(&[(&nombre, true), (&sintomas, false)], f_txt, b, util - 2.0 * PAD - 24.0);
+            p.vinetas.push((MARGEN + PAD + 6.0, cy + par.interlinea() * 0.52));
+            let h = par.alto();
+            p.cuerpo.push((MARGEN + PAD + 24.0, cy, par, Tinta::Normal));
+            cy += h + b * 0.3;
+        }
+        p.caja[3] = cy - y + 12.0;
+    }
+    // El último recuadro llega hasta el pie de la ficha.
+    p.caja[3] = p.caja[3].max(ALTO_MIN - 50.0 - y);
     y += p.caja[3];
     paneles.push(p);
 
@@ -1029,11 +1049,12 @@ mod pruebas {
         };
         let mut f = Ficha { nombre: "Uno".into(), ..Default::default() };
         let mut antes = Capas::new(&f, &mut fu, 400, None).unwrap();
-        let cambios: [fn(&mut Ficha); 4] = [
+        let cambios: [fn(&mut Ficha); 5] = [
             |f| f.nombre = "Dos".into(),
             |f| f.tema = "rio".into(),
             |f| f.colores[4] = Some(0x203040),
             |f| f.apariencia = "Una línea larga que agranda la ficha. ".repeat(40),
+            |f| f.enfermedades = vec![crate::modelo::Enfermedad { nombre: "Tos verde".into(), sintomas: "Fiebre. ".repeat(60) }],
         ];
         for cambio in cambios {
             cambio(&mut f);

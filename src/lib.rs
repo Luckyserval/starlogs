@@ -28,8 +28,8 @@ pub use plataforma::android_main;
 use almacen::{Ajustes, Almacen, Resumen};
 use dibujo::{Capas, patron::TODOS as PATRONES};
 use plataforma::Pedido;
-use servidor::{ESTRELLAS, MAX_ESTRELLAS, Regla, Servidor};
-use modelo::{COLORES, Familiar, Ficha, FuentePropia, Imagen, PAPEL, Stat, Sticker, Suceso};
+use servidor::{Don, ESTRELLAS, Llegada, MAX_ESTRELLAS, Regla, Servidor};
+use modelo::{COLORES, Enfermedad, Familiar, Ficha, FuentePropia, Imagen, PAPEL, Stat, Sticker, Suceso};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::{
     cell::{Cell, RefCell},
@@ -78,6 +78,8 @@ enum Pendiente {
     Familiar(usize),
     /// Suceso de la línea temporal, por su fila.
     Suceso(usize),
+    /// Enfermedad de la página Apariencia, por su fila.
+    Enfermedad(usize),
     /// Servidor de «Añadir servidor», por su id.
     Servidor(String),
     /// Bajar e instalar la versión nueva que se encontró al abrir.
@@ -100,6 +102,7 @@ struct Estado {
     /// El servidor que se está creando o cambiando, y sus reglas en la ventana.
     borrador: Servidor,
     reglas: Rc<VecModel<ReglaFila>>,
+    dones: Rc<VecModel<DonFila>>,
     mis_stickers: Vec<PathBuf>,
     /// Índice en EMOJIS de cada emoji que se muestra.
     emojis: Vec<usize>,
@@ -115,6 +118,8 @@ struct Estado {
     partes: Rc<VecModel<ParteFila>>,
     familia: Rc<VecModel<FamiliarFila>>,
     sucesos: Rc<VecModel<SucesoFila>>,
+    /// Nombre de cada enfermedad, para la lista de Apariencia.
+    enfermedades: Rc<VecModel<SharedString>>,
     /// Lo que muestra la cámara del árbol: trozo del lienzo `[x, y, ancho, alto]` y px reales por unidad.
     camara: Option<([f32; 4], f32)>,
     /// Lo que tiene dibujado la imagen del árbol; `None` si hay que volver a dibujarla.
@@ -232,6 +237,11 @@ fn fila_regla(r: &Regla) -> ReglaFila {
     ReglaFila { clan, stat: (&r.stat).into(), minimo: r.minimo as i32, maximo: r.maximo as i32 }
 }
 
+fn fila_don(d: &Don) -> DonFila {
+    let clan = if d.clan.is_empty() { tr!("Todos los clanes").into() } else { (&d.clan).into() };
+    DonFila { clan, texto: (&d.texto).into() }
+}
+
 /// Resumen de las reglas de un servidor, para la lista.
 fn detalle_servidor(s: &Servidor) -> String {
     let mut v = vec![tr!("{} estrellas", s.estrellas), tr!("{} puntos", s.puntos)];
@@ -240,6 +250,9 @@ fn detalle_servidor(s: &Servidor) -> String {
     }
     if !s.reglas.is_empty() {
         v.push(tr!("Reglas: {}", s.reglas.len()));
+    }
+    if !s.dones.is_empty() {
+        v.push(tr!("Habilidades de clan: {}", s.dones.len()));
     }
     v.join(" · ")
 }
@@ -258,7 +271,7 @@ impl Ctx {
 
     fn pedir_confirmacion(&self, cosa: Pendiente, titulo: &str, texto: &str) {
         let boton = match cosa {
-            Pendiente::Personaje(_) | Pendiente::Stat(_) | Pendiente::Suceso(_) | Pendiente::Servidor(_) => tr!("Borrar"),
+            Pendiente::Personaje(_) | Pendiente::Stat(_) | Pendiente::Suceso(_) | Pendiente::Enfermedad(_) | Pendiente::Servidor(_) => tr!("Borrar"),
             Pendiente::Familiar(_) => tr!("Quitar"),
             Pendiente::Subir(_) => tr!("Crear enlace"),
             Pendiente::Importar(_) => tr!("Importar"),
@@ -372,6 +385,7 @@ impl Ctx {
         self.mostrar_partes();
         self.mostrar_familia(-1);
         self.mostrar_sucesos(-1);
+        self.mostrar_enfermedades(-1);
         self.e.borrow_mut().arrastre = None;
         d.set_arrastrando(-1);
         d.set_arbol_trazos(SharedString::new());
@@ -606,6 +620,28 @@ impl Ctx {
                 d.set_suceso(i);
             }
             None => d.set_suceso(-1),
+        }
+    }
+
+    /// La lista de enfermedades y la que está abierta para escribirla; -1 las cierra.
+    fn mostrar_enfermedades(&self, elegida: i32) {
+        let e = self.e.borrow();
+        e.enfermedades.set_vec(e.ficha.enfermedades.iter().map(|x| x.nombre.trim().into()).collect::<Vec<SharedString>>());
+        drop(e);
+        self.mostrar_enfermedad(elegida);
+    }
+
+    fn mostrar_enfermedad(&self, i: i32) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let e = self.e.borrow();
+        match e.ficha.enfermedades.get(i.max(0) as usize).filter(|_| i >= 0) {
+            Some(x) => {
+                d.set_enfermedad_nombre((&x.nombre).into());
+                d.set_enfermedad_sintomas((&x.sintomas).into());
+                d.set_enfermedad(i);
+            }
+            None => d.set_enfermedad(-1),
         }
     }
 
@@ -857,6 +893,7 @@ impl Ctx {
     }
 
     fn mostrar_servidor(&self) {
+        self.mostrar_don();
         let opciones = self.opciones_servidor();
         let app = self.app();
         let d = app.global::<Datos>();
@@ -896,6 +933,64 @@ impl Ctx {
             *s = nuevo.clone();
             ficha.aplicar_reglas();
         }
+    }
+
+    /// Guarda las reglas de un servidor en un archivo, para pasárselo a otros.
+    fn exportar_reglas(&self, id: &str) {
+        let Some(s) = self.e.borrow().servidores.iter().find(|s| s.id == id).cloned() else { return };
+        let limpio: String = s.nombre.chars().filter(|c| !c.is_control() && !"<>:\"/\\|?*".contains(*c)).collect();
+        let nombre = format!("{}.{}", tr!("Reglas de {}", limpio.trim().trim_end_matches('.')), copia::EXTENSION);
+        let destino = match plataforma::destino_copia(&self.app(), &nombre) {
+            None => return,
+            Some(r) => r,
+        };
+        let r = destino.and_then(|destino| {
+            let mut hecha = destino.clone().into_os_string();
+            hecha.push(".tmp");
+            let hecha = PathBuf::from(hecha);
+            let r = copia::reglas(&s)
+                .and_then(|d| std::fs::write(&hecha, d).map_err(|e| e.to_string()))
+                .and_then(|()| plataforma::entregar_copia(&hecha, &destino));
+            let _ = std::fs::remove_file(&hecha);
+            r
+        });
+        self.aviso(match r {
+            Ok(donde) => Ok(tr!("Reglas guardadas en {}. Quien las reciba las agrega con «Importar».", donde)),
+            Err(e) => Err(tr!("No se pudo exportar: {}", e)),
+        });
+    }
+
+    /// Las reglas de un servidor que llegaron en un archivo.
+    fn recibir_reglas(self: &C, mut s: Servidor) {
+        if s.id.is_empty() {
+            s.id = almacen::nuevo_id();
+        }
+        let mut v = self.e.borrow().servidores.clone();
+        let llegada = servidor::recibir(&mut v, &s);
+        let nuevas = matches!(llegada, Llegada::Nuevo | Llegada::Actualizado);
+        if nuevas && !self.guardar_servidores(v) {
+            return;
+        }
+        // El personaje abierto puede ser de ese servidor.
+        let antes = self.e.borrow().ficha.servidor.as_ref().map(|a| (a.id.clone(), a.version));
+        self.refrescar_servidor();
+        let cambio = antes != self.e.borrow().ficha.servidor.as_ref().map(|a| (a.id.clone(), a.version));
+        if cambio {
+            self.mostrar_reglas();
+            self.cambio();
+        } else {
+            self.mostrar_servidor();
+        }
+        let app = self.app();
+        app.global::<Datos>().set_servidores_abierto(true);
+        app.set_pagina(PAG_PERSONAJES);
+        self.aviso(match llegada {
+            Llegada::Nuevo => Ok(tr!("Servidor agregado: {}", s.nombre)),
+            Llegada::Actualizado => Ok(tr!("Reglas actualizadas: {}", s.nombre)),
+            Llegada::Repetido => Ok(tr!("Ya tenías las reglas de {}", s.nombre)),
+            Llegada::Distinto => Err(tr!("Ya tienes {} con otras reglas. Para usar las del archivo, bórralo de la lista e impórtalas otra vez.", s.nombre)),
+            Llegada::Lleno => Err(tr!("El máximo es de {} servidores", servidor::MAX_SERVIDORES)),
+        });
     }
 
     /// Un personaje que llegó de otro dispositivo trae su servidor: queda en la lista.
@@ -948,6 +1043,7 @@ impl Ctx {
         }
         d.set_regla_stats(ModelRc::new(VecModel::from(stats)));
         self.e.borrow().reglas.set_vec(s.reglas.iter().map(fila_regla).collect::<Vec<_>>());
+        self.e.borrow().dones.set_vec(s.dones.iter().map(fila_don).collect::<Vec<_>>());
         self.e.borrow_mut().borrador = s;
         self.mostrar_borrador();
         d.set_ver_servidor(true);
@@ -1021,6 +1117,16 @@ impl Ctx {
         }
         d.set_habilidades_total(n as i32);
         true
+    }
+
+    /// La habilidad que el servidor le da al clan del gato.
+    fn mostrar_don(&self) {
+        let app = self.app();
+        let d = app.global::<Datos>();
+        let e = self.e.borrow();
+        let don = e.ficha.servidor.as_ref().and_then(|s| s.don(&e.ficha.afiliacion));
+        d.set_habilidad_clan(don.unwrap_or_default().into());
+        d.set_ver_habilidad_clan(e.ficha.candado || e.ficha.ver_habilidad_clan);
     }
 
     fn mostrar_stickers(&self, elegido: i32) {
@@ -1127,6 +1233,7 @@ impl Ctx {
         let cabe = self.cuidar_habilidades();
         let clan = self.e.borrow().ficha.afiliacion.clone();
         self.leer();
+        self.mostrar_don();
         self.marcar();
         self.pedir_dibujo();
         // Las reglas del servidor dependen del clan.
@@ -1303,6 +1410,7 @@ impl Ctx {
                             Err(e) => c.aviso(Err(tr!("No se pudo importar: {}", e))),
                         },
                         Ok(copia::Contenido::Copia(r)) => c.recuperado(r),
+                        Ok(copia::Contenido::Reglas(s)) => c.recibir_reglas(*s),
                         Err(e) => {
                             // Pudo cortarse a la mitad: se muestra lo que sí entró.
                             c.releer();
@@ -1949,6 +2057,7 @@ fn conectar(c: &C) {
             c.aviso(Ok(tr!("Personaje nuevo con las reglas de {}: se guarda solo cuando empiezas a escribir", nombre)));
         }
     });
+    al!(d, c, on_exportar_reglas, move |id| c.exportar_reglas(&id));
     al!(d, c, on_borrar_servidor, move |id| {
         let Some(s) = c.e.borrow().servidores.iter().find(|s| s.id == id.as_str()).cloned() else { return };
         let texto = tr!("¿Borrar el servidor «{}»? Los personajes que lo usan conservan sus reglas.", s.nombre);
@@ -2019,6 +2128,40 @@ fn conectar(c: &C) {
             }
         }
         c.mostrar_borrador();
+    });
+    al!(d, c, on_don_agregar, move || {
+        let e = &mut *c.e.borrow_mut();
+        if e.borrador.dones.len() < servidor::MAX_DONES {
+            // El primer clan que todavía no tiene la suya.
+            let libre = tema::TEMAS.iter().map(|t| tr!(t.nombre)).find(|n| !e.borrador.dones.iter().any(|d| d.clan == *n));
+            let don = Don { clan: libre.unwrap_or_default().into(), texto: String::new() };
+            e.dones.push(fila_don(&don));
+            e.borrador.dones.push(don);
+        }
+    });
+    al!(d, c, on_don_quitar, move |n| {
+        // Diferido, como las reglas.
+        let c = c.clone();
+        Timer::single_shot(Duration::ZERO, move || {
+            let e = &mut *c.e.borrow_mut();
+            if (n as usize) < e.borrador.dones.len() {
+                e.borrador.dones.remove(n as usize);
+                e.dones.set_vec(e.borrador.dones.iter().map(fila_don).collect::<Vec<_>>());
+            }
+        });
+    });
+    al!(d, c, on_don_texto, move |n, clan, t| {
+        if let Some(d) = c.e.borrow_mut().borrador.dones.get_mut(n as usize) {
+            if !clan {
+                d.texto = t.into();
+            } else {
+                d.clan = if t == tr!("Todos los clanes") { String::new() } else { t.into() };
+            }
+        }
+    });
+    al!(d, c, on_mostrar_habilidad_clan, move |si| {
+        c.e.borrow_mut().ficha.ver_habilidad_clan = si;
+        c.cambio();
     });
     al!(d, c, on_guardar_servidor, move || c.guardar_borrador());
 
@@ -2459,6 +2602,58 @@ fn conectar(c: &C) {
         c.pedir_confirmacion(Pendiente::Suceso(i as usize), tr!("Borrar suceso"), &texto);
     });
 
+    // ───── Enfermedades ─────
+    al!(d, c, on_agregar_enfermedad, move || {
+        let n = {
+            let v = &mut c.e.borrow_mut().ficha.enfermedades;
+            // Una que quedó sin escribir se reusa.
+            v.iter().position(Enfermedad::vacia).or_else(|| {
+                (v.len() < modelo::MAX_ENFERMEDADES).then(|| {
+                    v.push(Enfermedad::default());
+                    v.len() - 1
+                })
+            })
+        };
+        match n {
+            Some(n) => {
+                let c = c.clone();
+                // Diferido: el editor abierto (si lo hay) pertenece a una fila que se rehace.
+                Timer::single_shot(Duration::ZERO, move || {
+                    c.mostrar_enfermedades(n as i32);
+                    c.cambio();
+                });
+            }
+            None => c.aviso(Err(tr!("Se pueden agregar hasta {} enfermedades", modelo::MAX_ENFERMEDADES))),
+        }
+    });
+    al!(d, c, on_elegir_enfermedad, move |i| c.mostrar_enfermedad(i));
+    al!(d, c, on_enfermedad_editada, move || {
+        let app = c.app();
+        let d = app.global::<Datos>();
+        let i = d.get_enfermedad();
+        let mut e = c.e.borrow_mut();
+        let Some(x) = e.ficha.enfermedades.get_mut(i.max(0) as usize).filter(|_| i >= 0) else { return };
+        x.nombre = d.get_enfermedad_nombre().into();
+        x.sintomas = d.get_enfermedad_sintomas().into();
+        let (fila, m) = (SharedString::from(x.nombre.trim()), e.enfermedades.clone());
+        drop(e);
+        if m.row_data(i as usize).as_ref() != Some(&fila) {
+            m.set_row_data(i as usize, fila);
+        }
+        c.cambio();
+    });
+    al!(d, c, on_borrar_enfermedad, move || {
+        let i = c.app().global::<Datos>().get_enfermedad();
+        let Some(x) = c.e.borrow().ficha.enfermedades.get(i.max(0) as usize).filter(|_| i >= 0).cloned() else { return };
+        let nombre = x.nombre.trim();
+        let texto = if nombre.is_empty() {
+            tr!("¿Borrar esta enfermedad? Se perderá lo que escribiste.").to_string()
+        } else {
+            tr!("¿Borrar «{}» de las enfermedades? Se perderá lo que escribiste.", nombre)
+        };
+        c.pedir_confirmacion(Pendiente::Enfermedad(i as usize), tr!("Borrar enfermedad"), &texto);
+    });
+
     al!(d, c, on_cargar_fuente, move || {
         let c2 = c.clone();
         plataforma::elegir(&c.app(), Pedido::Fuente, move |archivos| {
@@ -2614,6 +2809,21 @@ fn conectar(c: &C) {
                 Timer::single_shot(Duration::ZERO, move || {
                     c.mostrar_sucesos(-1);
                     c.marcar();
+                });
+                return;
+            }
+            Pendiente::Enfermedad(i) => {
+                {
+                    let v = &mut c.e.borrow_mut().ficha.enfermedades;
+                    if i >= v.len() {
+                        return;
+                    }
+                    v.remove(i);
+                }
+                let c = c.clone();
+                Timer::single_shot(Duration::ZERO, move || {
+                    c.mostrar_enfermedades(-1);
+                    c.cambio();
                 });
                 return;
             }
@@ -2931,12 +3141,15 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
 
     let servidores = almacen.servidores();
     let reglas = Rc::new(VecModel::default());
+    let dones = Rc::new(VecModel::default());
+    app.global::<Datos>().set_dones(dones.clone().into());
     app.global::<Datos>().set_reglas(reglas.clone().into());
     let stickers = Rc::new(VecModel::default());
     let stats = Rc::new(VecModel::default());
     let partes = Rc::new(VecModel::default());
     let familia = Rc::new(VecModel::default());
     let sucesos = Rc::new(VecModel::default());
+    let enfermedades = Rc::new(VecModel::default());
     let colores = Rc::new(VecModel::default());
     let banners = Rc::new(VecModel::default());
     let patrones = Rc::new(VecModel::default());
@@ -3000,6 +3213,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
     d.set_partes_historia(partes.clone().into());
     d.set_familia(familia.clone().into());
     d.set_sucesos(sucesos.clone().into());
+    d.set_enfermedades(enfermedades.clone().into());
     d.set_lienzo_ancho(modelo::ARBOL_ANCHO);
     d.set_lienzo_alto(modelo::ARBOL_ALTO);
     d.set_caja_ancho(modelo::CAJA_ANCHO);
@@ -3028,6 +3242,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
             servidores,
             borrador: Servidor::default(),
             reglas,
+            dones,
             mis_stickers,
             emojis,
             miniaturas,
@@ -3041,6 +3256,7 @@ pub fn ejecutar() -> Result<(), slint::PlatformError> {
             partes,
             familia,
             sucesos,
+            enfermedades,
             camara: None,
             arbol_hecho: None,
             patrones,

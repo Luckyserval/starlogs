@@ -149,7 +149,15 @@ pub struct Stat {
 }
 
 /// Las estadísticas con las que nace un personaje.
-pub const STATS: [&str; 8] = ["Fuerza", "Velocidad", "Agilidad", "Sigilo", "Caza", "Combate", "Resistencia", "Inteligencia"];
+pub const STATS: [&str; 10] =
+    ["Fuerza", "Velocidad", "Agilidad", "Resistencia", "Combate", "Caza", "Sigilo", "Escalada", "Nado", "Inteligencia"];
+/// Y las estrellas que puede tener cada una al empezar.
+pub const ESTRELLAS_NUEVO: u8 = 6;
+
+/// Los archivos de antes de la 0.9.4 no traen el dato: tenían cinco.
+fn estrellas_de_antes() -> u8 {
+    ESTRELLAS
+}
 
 /// El lienzo del árbol no tiene bordes: esto es lo que se ve al empezar, en unidades lógicas.
 pub const ARBOL_ANCHO: f32 = 1600.0;
@@ -161,6 +169,7 @@ pub const CAJA_ANCHO: f32 = 170.0;
 pub const CAJA_ALTO: f32 = 214.0;
 pub const MAX_FAMILIARES: usize = 60;
 pub const MAX_SUCESOS: usize = 300;
+pub const MAX_ENFERMEDADES: usize = 40;
 /// Lo que entra de la frase icónica en la cabecera, en caracteres.
 const MAX_FRASE: usize = 150;
 
@@ -226,6 +235,31 @@ pub struct Suceso {
     pub texto: String,
 }
 
+/// Una enfermedad del personaje, con la explicación de sus síntomas.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Enfermedad {
+    pub nombre: String,
+    pub sintomas: String,
+}
+
+impl Enfermedad {
+    /// Recién agregada, sin nada escrito: no sale en la ficha.
+    pub fn vacia(&self) -> bool {
+        self.nombre.trim().is_empty() && self.sintomas.trim().is_empty()
+    }
+
+    /// El nombre como título y lo demás, para la ficha.
+    pub fn partes(&self) -> (String, String) {
+        let (n, s) = (self.nombre.trim(), self.sintomas.trim());
+        match (n.is_empty(), s.is_empty()) {
+            (true, _) => (String::new(), s.into()),
+            (_, true) => (n.into(), String::new()),
+            _ => (format!("{}:", n.trim_end_matches(':')), format!(" {s}")),
+        }
+    }
+}
+
 /// Un lugar válido para el centro de un recuadro: el lienzo no tiene bordes, pero tiene un límite.
 pub fn dentro(x: f32, y: f32) -> (f32, f32) {
     let x = if x.is_finite() { x } else { ARBOL_ANCHO / 2.0 };
@@ -286,10 +320,13 @@ pub struct Ficha {
     pub stats: Vec<Stat>,
     pub limite: u32,
     /// Cuántas estrellas puede tener cada estadística, de 5 a 10.
+    #[serde(default = "estrellas_de_antes")]
     pub estrellas: u8,
     /// Reglas del servidor para el que se hizo, y si están en vigor (candado cerrado).
     pub servidor: Option<Servidor>,
     pub candado: bool,
+    /// Si sale la habilidad que el servidor le da a su clan. Ver [`Ficha::habilidad_clan`].
+    pub ver_habilidad_clan: bool,
     pub habilidades: String,
     pub debilidades: String,
     pub gustos: String,
@@ -299,6 +336,7 @@ pub struct Ficha {
     pub altura: String,
     pub peso: String,
     pub apariencia: String,
+    pub enfermedades: Vec<Enfermedad>,
     pub historia: String,
     pub tema: String,
     pub papel_oscuro: bool,
@@ -353,9 +391,10 @@ impl Default for Ficha {
             sexo: t(),
             stats: STATS.map(|n| Stat { nombre: tr!(n).into(), valor: 1 }).into(),
             limite: 24,
-            estrellas: ESTRELLAS,
+            estrellas: ESTRELLAS_NUEVO,
             servidor: None,
             candado: true,
+            ver_habilidad_clan: true,
             habilidades: t(),
             debilidades: t(),
             gustos: t(),
@@ -364,6 +403,7 @@ impl Default for Ficha {
             altura: t(),
             peso: t(),
             apariencia: t(),
+            enfermedades: vec![],
             historia: t(),
             tema: "trueno".into(),
             papel_oscuro: false,
@@ -453,6 +493,7 @@ impl Ficha {
         }
         f.sanear_arbol();
         f.sucesos.truncate(MAX_SUCESOS);
+        f.enfermedades.truncate(MAX_ENFERMEDADES);
         Ok(f)
     }
 
@@ -603,15 +644,16 @@ mod pruebas {
 
     #[test]
     fn limite_de_puntos() {
-        let mut f = Ficha { limite: 10, ..Default::default() }; // 8 stats en 1 => quedan 2
+        let mut f = Ficha { limite: 12, ..Default::default() }; // 10 stats en 1 => quedan 2
+        assert_eq!((f.stats.len(), f.estrellas), (10, 6));
         assert!(!f.poner_stat(0, 5));
         assert_eq!(f.stats[0].valor, 3);
-        assert_eq!(f.puntos(), 10);
+        assert_eq!(f.puntos(), 12);
         f.limite = 5; // por encima del límite: no se puede subir, sí bajar
         assert!(!f.poner_stat(0, 4));
         assert_eq!(f.stats[0].valor, 3);
         assert!(f.poner_stat(0, 0));
-        assert_eq!((f.stats[0].valor, f.puntos()), (0, 7));
+        assert_eq!((f.stats[0].valor, f.puntos()), (0, 9));
     }
 
     #[test]
@@ -646,6 +688,22 @@ mod pruebas {
         assert_eq!((b.banner_relleno, b.banner_zoom, b.banner_alto()), (RELLENO_MOSAICO, 10.0, 100.0));
         assert!(Ficha::desde_json(b"{}").is_ok());
         assert!(Ficha::desde_json(b"hola").is_err());
+    }
+
+    #[test]
+    fn enfermedades_se_guardan() {
+        let e = |n: &str, s: &str| Enfermedad { nombre: n.into(), sintomas: s.into() };
+        let f = Ficha { enfermedades: vec![e("Tos verde", "Fiebre y tos.\nDura una luna."), e(" ", "")], ..Default::default() };
+        let g = Ficha::desde_json(&f.a_json().unwrap()).unwrap();
+        assert_eq!((g.enfermedades[0].nombre.as_str(), g.enfermedades[0].sintomas.as_str()), ("Tos verde", "Fiebre y tos.\nDura una luna."));
+        assert!(!g.enfermedades[0].vacia() && g.enfermedades[1].vacia());
+        for (n, s, a, b) in [("Tos:", "Fiebre", "Tos:", " Fiebre"), ("Tos", " ", "Tos", ""), ("", "Fiebre", "", "Fiebre")] {
+            assert_eq!(e(n, s).partes(), (a.to_string(), b.to_string()));
+        }
+        let f = Ficha { enfermedades: vec![e("x", "y"); 500], ..Default::default() };
+        assert_eq!(Ficha::desde_json(&f.a_json().unwrap()).unwrap().enfermedades.len(), MAX_ENFERMEDADES);
+        // Los archivos de antes no traen el dato.
+        assert!(Ficha::desde_json(b"{}").unwrap().enfermedades.is_empty());
     }
 
     #[test]

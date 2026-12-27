@@ -1883,3 +1883,102 @@ msgstr "Export just the stats as an image, with their stars and chart."
 
 msgid "«Mis personajes» está más ordenado: compartir y respaldar quedan juntos en un desplegable."
 msgstr "\"My characters\" is tidier: sharing and backing up now live together in a drop-down section."
+
+msgid "Enfermedades"
+msgstr "Illnesses"
+
+msgid "El archivo no tiene reglas de ningún servidor."
+msgstr "The file has no server rules."
+
+msgid "Reglas de {}"
+msgstr "Rules of {}"
+
+msgid "Reglas guardadas en {}. Quien las reciba las agrega con «Importar»."
+msgstr "Rules saved in {}. Whoever receives them adds them with “Import”."
+
+msgid "Servidor agregado: {}"
+msgstr "Server added: {}"
+
+msgid "Reglas actualizadas: {}"
+msgstr "Rules updated: {}"
+
+msgid "Ya tenías las reglas de {}"
+msgstr "You already had the rules of {}"
+
+msgid "Ya tienes {} con otras reglas. Para usar las del archivo, bórralo de la lista e impórtalas otra vez."
+msgstr "You already have {} with different rules. To use the ones in the file, delete it from the list and import them again."
+
+msgid "Se pueden agregar hasta {} enfermedades"
+msgstr "You can add up to {} illnesses"
+
+msgid "¿Borrar esta enfermedad? Se perderá lo que escribiste."
+msgstr "Delete this illness? What you wrote will be lost."
+
+msgid "¿Borrar «{}» de las enfermedades? Se perderá lo que escribiste."
+msgstr "Delete “{}” from the illnesses? What you wrote will be lost."
+
+msgid "Borrar enfermedad"
+msgstr "Delete illness"
+
+msgid "Exportar reglas del servidor"
+msgstr "Export server rules"
+
+msgid "Al exportar las reglas se crea un archivo para pasárselo a tu grupo: cada uno lo abre con «Importar» y le aparece el servidor."
+msgstr "Exporting the rules creates a file to share with your group: each person opens it with “Import” and the server shows up."
+
+msgid "Opcional. Escribe el nombre de cada una y explica sus síntomas; salen en la ficha, debajo de la apariencia."
+msgstr "Optional. Write the name of each one and explain its symptoms; they show on the sheet, below the appearance."
+
+msgid "Nombre de la enfermedad"
+msgstr "Illness name"
+
+msgid "Tos verde"
+msgstr "Greencough"
+
+msgid "Explicación y síntomas"
+msgstr "Explanation and symptoms"
+
+msgid "Fiebre, tos fuerte y cansancio. Empeora en la estación sin hojas…"
+msgstr "Fever, a heavy cough and tiredness. It gets worse in leaf-bare…"
+
+msgid "+ Agregar enfermedad"
+msgstr "+ Add illness"
+
+msgid "Exportar reglas del servidor: guarda las reglas en un archivo y pásaselo a tu grupo; cada uno lo abre con «Importar» y le aparece el servidor. Está en Personajes, en «Añadir servidor»."
+msgstr "Export server rules: save the rules in a file and share it with your group; each person opens it with “Import” and the server shows up. It's in Characters, under “Add server”."
+
+msgid "Enfermedades: en Apariencia puedes agregar las de tu gato, con su nombre y la explicación de sus síntomas. Salen en la ficha y en el texto para Discord."
+msgstr "Illnesses: in Appearance you can add your cat's, with a name and an explanation of the symptoms. They show on the sheet and in the Discord text."
+
+msgid "Escalada"
+msgstr "Climbing"
+
+msgid "Nado"
+msgstr "Swimming"
+
+msgid "Los personajes nuevos empiezan con 6 estrellas por estadística y con dos estadísticas más: Escalada y Nado. Los que ya tenías no cambian."
+msgstr "New characters start with 6 stars per stat and with two more stats: Climbing and Swimming. The ones you already had don't change."
+
+msgid "Habilidad de su clan"
+msgstr "Clan skill"
+
+msgid "Habilidades de clan: {}"
+msgstr "Clan skills: {}"
+
+msgid "Habilidad de cada clan"
+msgstr "Each clan's skill"
+
+msgid "Elige un clan y escribe su habilidad: los gatos de ese clan la reciben ya puesta. No cuenta para el máximo."
+msgstr "Choose a clan and write its skill: cats from that clan get it ready-made. It doesn't count towards the maximum."
+
+msgid "Nombre: qué puede hacer"
+msgstr "Name: what it can do"
+
+msgid "+ Agregar habilidad de clan"
+msgstr "+ Add clan skill"
+
+msgid "Mostrar en la ficha"
+msgstr "Show on the sheet"
+
+msgid "Habilidad de cada clan: en la base de un servidor puedes escribir una habilidad para cada clan, y los gatos de ese clan la reciben ya puesta."
+msgstr "Each clan's skill: in a server's base you can write a skill for each clan, and cats from that clan get it ready-made."

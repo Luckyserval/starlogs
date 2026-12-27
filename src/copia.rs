@@ -4,6 +4,9 @@
 //! Es texto por renglones, así se escribe y se lee de a uno sin cargar todo en memoria:
 //! una cabecera JSON, `p <id> <personaje en JSON>`, `s <imagen en base64>` y `v <servidor en JSON>`. Los personajes van del
 //! más viejo al más nuevo, para que al recuperarlos queden en el mismo orden.
+//!
+//! Las reglas de un servidor se comparten con el mismo formato: una cabecera y su renglón `v`. Así
+//! también las abre la 0.9.4, como una copia sin personajes.
 
 use crate::almacen::{Almacen, nuevo_id};
 use crate::modelo::{Ficha, Imagen};
@@ -28,6 +31,9 @@ struct Cabecera {
     version: u32,
     personajes: usize,
     stickers: usize,
+    /// El archivo es sólo para pasar las reglas de un servidor.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    reglas: bool,
 }
 
 /// Lo que había en el archivo elegido con «Importar».
@@ -35,6 +41,8 @@ pub enum Contenido {
     /// Un solo personaje (.warriors), sin interpretar todavía.
     Personaje(Vec<u8>),
     Copia(Recuperado),
+    /// Las reglas de un servidor, sin guardar todavía.
+    Reglas(Box<Servidor>),
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -56,7 +64,7 @@ fn huella(d: &[u8]) -> u64 {
 pub fn crear(almacen: &Almacen, ruta: &Path) -> Result<usize, String> {
     let ids: Vec<String> = almacen.personajes().into_iter().rev().map(|r| r.id).collect();
     let stickers = almacen.stickers();
-    let cabecera = Cabecera { starlogs: MARCA.into(), version: VERSION, personajes: ids.len(), stickers: stickers.len() };
+    let cabecera = Cabecera { starlogs: MARCA.into(), version: VERSION, personajes: ids.len(), stickers: stickers.len(), reglas: false };
     let hacer = || -> std::io::Result<()> {
         let mut s = BufWriter::new(File::create(ruta)?);
         serde_json::to_writer(&mut s, &cabecera)?;
@@ -82,6 +90,13 @@ pub fn crear(almacen: &Almacen, ruta: &Path) -> Result<usize, String> {
     Ok(ids.len())
 }
 
+/// El archivo con las reglas de un servidor.
+pub fn reglas(s: &Servidor) -> Result<Vec<u8>, String> {
+    let cabecera = Cabecera { starlogs: MARCA.into(), version: VERSION, personajes: 0, stickers: 0, reglas: true };
+    let hacer = || -> serde_json::Result<String> { Ok(format!("{}\nv {}\n", serde_json::to_string(&cabecera)?, serde_json::to_string(s)?)) };
+    hacer().map(String::into_bytes).map_err(|e| e.to_string())
+}
+
 /// Lee el archivo elegido. Si es una copia, agrega lo que falte: nunca cambia ni reemplaza lo que
 /// ya está guardado. Tarda: va fuera del hilo de la interfaz.
 pub fn abrir(almacen: &Almacen, ruta: &Path) -> Result<Contenido, String> {
@@ -98,6 +113,17 @@ pub fn abrir(almacen: &Almacen, ruta: &Path) -> Result<Contenido, String> {
     };
     if cabecera.version > VERSION {
         return Err(tr!("La copia es de una versión más nueva de Starlogs. Actualiza la app y prueba de nuevo.").into());
+    }
+    if cabecera.reglas {
+        while renglon(&mut r, &mut linea)? {
+            if let Some(mut s) = linea.strip_prefix(b"v ").and_then(|d| serde_json::from_slice::<Servidor>(d).ok()) {
+                s.sanear();
+                if !s.nombre.is_empty() {
+                    return Ok(Contenido::Reglas(Box::new(s)));
+                }
+            }
+        }
+        return Err(tr!("El archivo no tiene reglas de ningún servidor.").into());
     }
     let mut estan: HashSet<u64> = almacen.personajes().iter().filter_map(|p| Some(huella(&almacen.leer(&p.id).ok()?))).collect();
     let mut imagenes: HashSet<u64> = almacen.stickers().iter().filter_map(|r| Some(huella(&fs::read(r).ok()?))).collect();
@@ -161,8 +187,28 @@ mod pruebas {
     fn copia(a: &Almacen, r: &Path) -> Recuperado {
         match abrir(a, r).unwrap() {
             Contenido::Copia(c) => c,
-            Contenido::Personaje(_) => panic!("no se reconoció la copia"),
+            _ => panic!("no se reconoció la copia"),
         }
+    }
+
+    #[test]
+    fn reglas_de_un_servidor() {
+        let raiz = std::env::temp_dir().join(format!("reglas-prueba-{}", nuevo_id()));
+        fs::create_dir_all(&raiz).unwrap();
+        let (a, r) = (Almacen::new(raiz.join("a")), raiz.join("r.starlogs"));
+        let regla = crate::servidor::Regla { clan: "Clan del Río".into(), stat: "Fuerza".into(), minimo: 2, maximo: 7 };
+        let s = Servidor { id: "7-1".into(), version: 3, nombre: "Bosque\nñ".into(), estrellas: 10, reglas: vec![regla], ..Default::default() };
+        let d = reglas(&s).unwrap();
+        fs::write(&r, &d).unwrap();
+        assert!(matches!(abrir(&a, &r).unwrap(), Contenido::Reglas(x) if *x == s));
+        // La 0.9.4 no conoce la marca y lo lee como una copia: también agrega el servidor.
+        fs::write(&r, String::from_utf8(d.clone()).unwrap().replace(",\"reglas\":true}\nv", "}\nv")).unwrap();
+        assert_eq!(copia(&a, &r), Recuperado::default());
+        assert_eq!(a.servidores(), [s]);
+        // Sin reglas que se puedan leer, avisa.
+        fs::write(&r, &d[..d.len() / 2]).unwrap();
+        assert!(abrir(&a, &r).is_err());
+        fs::remove_dir_all(raiz).unwrap();
     }
 
     #[test]

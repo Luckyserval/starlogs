@@ -57,6 +57,9 @@ new version when you open it, and Android asks you to confirm the installation. 
   Each one goes from 0 to 10 stars, up to the maximum you choose, and you can export an image with just the stats.
 - **Servers** keep bases with your server's rules: stars, points, a skill limit, and minimums and maximums depending on
   the clan. Create them in Characters, and a padlock on the sheet locks or unlocks them.
+  You can also write a skill for each clan, which its cats get ready-made. “Export server rules” creates a file for your
+  group: each person opens it with “Import”.
+- **Illnesses**, in Appearance, keeps your character's, with a name and an explanation of the symptoms.
 - **Likes and personality** brings together likes, dislikes and an optional box to describe your character's personality,
   which appears on the sheet only if you write something. Text boxes scroll, so you can write as much as you want.
 - **Home** shows your latest cat, the tab where you left off and your recent characters. If you prefer a simple menu,

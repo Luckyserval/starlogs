@@ -2,18 +2,21 @@
 //! y máximos de cada estadística según el clan). El personaje lleva una copia de las reglas, así
 //! también valen en otro dispositivo; el candado de la ficha las pone y las quita.
 
-use crate::modelo::Ficha;
+use crate::modelo::{ESTRELLAS_NUEVO, Ficha};
 use crate::{idioma, tema};
 use serde::{Deserialize, Serialize};
 
-/// Estrellas por estadística: las de siempre y hasta dónde se pueden subir.
+/// Entre cuántas estrellas por estadística se puede elegir.
 pub const ESTRELLAS: u8 = 5;
 pub const MAX_ESTRELLAS: u8 = 10;
 pub const MAX_PUNTOS: u32 = MAX_ESTRELLAS as u32 * crate::MAX_STATS as u32;
 pub const MAX_HABILIDADES: u32 = 50;
 pub const MAX_SERVIDORES: usize = 50;
 pub const MAX_REGLAS: usize = 100;
+pub const MAX_DONES: usize = 40;
 const MAX_NOMBRE: usize = 60;
+/// Largo de una habilidad de clan, en caracteres.
+const MAX_DON: usize = 400;
 
 /// Entre qué valores va una estadística para los gatos de un clan.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -32,6 +35,15 @@ impl Default for Regla {
     }
 }
 
+/// La habilidad que reciben los gatos de un clan, como la escribió quien armó el servidor.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Don {
+    /// Vacío: todos los clanes.
+    pub clan: String,
+    pub texto: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Servidor {
@@ -45,11 +57,13 @@ pub struct Servidor {
     pub limitar_habilidades: bool,
     pub habilidades: u32,
     pub reglas: Vec<Regla>,
+    #[serde(rename = "habilidades_clan")]
+    pub dones: Vec<Don>,
 }
 
 impl Default for Servidor {
     fn default() -> Self {
-        Self { id: String::new(), version: 1, nombre: String::new(), estrellas: ESTRELLAS, puntos: 24, limitar_habilidades: false, habilidades: 5, reglas: vec![] }
+        Self { id: String::new(), version: 1, nombre: String::new(), estrellas: ESTRELLAS_NUEVO, puntos: 24, limitar_habilidades: false, habilidades: 5, reglas: vec![], dones: vec![] }
     }
 }
 
@@ -76,6 +90,21 @@ impl Servidor {
             r.maximo = r.maximo.min(self.estrellas);
             r.minimo = r.minimo.min(r.maximo);
         }
+        self.dones.truncate(MAX_DONES);
+        for d in &mut self.dones {
+            corto(&mut d.clan);
+            // En la ficha cada habilidad es un renglón.
+            let t = d.texto.split_whitespace().collect::<Vec<_>>().join(" ");
+            d.texto = t.chars().take(MAX_DON).collect();
+        }
+        self.dones.retain(|d| !d.texto.is_empty());
+    }
+
+    /// La habilidad de los gatos de ese clan. La suya le gana a la de todos, y entre iguales vale la última.
+    pub fn don(&self, clan: &str) -> Option<&str> {
+        let clan = clave(clan);
+        let de = |c: &str| self.dones.iter().rev().find(|d| clave(&d.clan) == c);
+        de(&clan).or_else(|| de("")).map(|d| d.texto.as_str())
     }
 
     /// Mínimo y máximo de una estadística para ese clan, si hay una regla. La del clan le gana a la
@@ -84,6 +113,37 @@ impl Servidor {
         let (clan, stat) = (clave(clan), clave(stat));
         let de = |c: &str| self.reglas.iter().rev().find(|r| clave(&r.clan) == c && clave(&r.stat) == stat);
         de(&clan).or_else(|| de("")).map(|r| (r.minimo, r.maximo))
+    }
+}
+
+/// Qué pasó con las reglas que llegaron en un archivo.
+#[derive(Debug, PartialEq)]
+pub enum Llegada {
+    Nuevo,
+    Actualizado,
+    /// Ya estaba igual.
+    Repetido,
+    /// Ya estaba y con otras reglas, que no son más viejas: no se toca.
+    Distinto,
+    /// No entran más servidores.
+    Lleno,
+}
+
+/// Suma a la lista un servidor que llegó en un archivo, o le pone sus reglas si son más nuevas.
+pub fn recibir(v: &mut Vec<Servidor>, s: &Servidor) -> Llegada {
+    let lleno = v.len() >= MAX_SERVIDORES;
+    match v.iter_mut().find(|o| o.id == s.id) {
+        Some(o) if *o == *s => Llegada::Repetido,
+        Some(o) if s.version > o.version => {
+            *o = s.clone();
+            Llegada::Actualizado
+        }
+        Some(_) => Llegada::Distinto,
+        None if lleno => Llegada::Lleno,
+        None => {
+            v.push(s.clone());
+            Llegada::Nuevo
+        }
     }
 }
 
@@ -112,6 +172,16 @@ impl Ficha {
         self.reglas().filter(|s| s.limitar_habilidades).map(|s| s.habilidades)
     }
 
+    /// La habilidad que le da su clan en el servidor. Con el candado abierto se puede ocultar.
+    pub fn habilidad_clan(&self) -> Option<&str> {
+        self.servidor.as_ref().filter(|_| self.candado || self.ver_habilidad_clan)?.don(&self.afiliacion)
+    }
+
+    /// Las habilidades como salen en la ficha: la del clan primero y después las escritas.
+    pub fn lista_habilidades(&self) -> String {
+        self.habilidad_clan().into_iter().chain([self.habilidades.as_str()]).collect::<Vec<_>>().join("\n")
+    }
+
     /// Ajusta la ficha a las reglas en vigor. Devuelve si cambió alguna estadística.
     pub fn aplicar_reglas(&mut self) -> bool {
         if let Some((e, p)) = self.reglas().map(|s| (s.estrellas, s.puntos)) {
@@ -135,6 +205,25 @@ mod pruebas {
 
     fn regla(clan: &str, stat: &str, minimo: u8, maximo: u8) -> Regla {
         Regla { clan: clan.into(), stat: stat.into(), minimo, maximo }
+    }
+
+    #[test]
+    fn recibir_reglas() {
+        let s = |id: &str, version, puntos| Servidor { id: id.into(), nombre: "B".into(), version, puntos, ..Default::default() };
+        let mut v = vec![];
+        for (llega, da) in [
+            (s("1", 1, 20), Llegada::Nuevo),
+            (s("1", 1, 20), Llegada::Repetido),
+            (s("1", 3, 30), Llegada::Actualizado),
+            (s("1", 3, 31), Llegada::Distinto),
+            (s("1", 2, 20), Llegada::Distinto),
+            (s("2", 1, 20), Llegada::Nuevo),
+        ] {
+            assert_eq!(recibir(&mut v, &llega), da);
+        }
+        assert_eq!((v.len(), v[0].puntos), (2, 30));
+        v = (0..MAX_SERVIDORES).map(|i| s(&i.to_string(), 1, 20)).collect();
+        assert_eq!(recibir(&mut v, &s("x", 1, 20)), Llegada::Lleno);
     }
 
     #[test]
@@ -166,6 +255,29 @@ mod pruebas {
         f.candado = true;
         assert!(f.aplicar_reglas() && !f.aplicar_reglas());
         assert_eq!((f.stats[0].valor, f.stats[1].valor), (2, 3));
+    }
+
+    #[test]
+    fn habilidad_de_clan() {
+        let don = |clan: &str, texto: &str| Don { clan: clan.into(), texto: texto.into() };
+        let mut s = Servidor { dones: vec![don("Clan del Trueno", " Salto:\n alto "), don("", "Valor"), don("Clan del Río", "  ")], ..Default::default() };
+        s.sanear();
+        assert_eq!(s.dones, [don("Clan del Trueno", "Salto: alto"), don("", "Valor")]);
+        assert_eq!((s.don(idioma::en("Clan del Trueno")), s.don("Clan del Río")), (Some("Salto: alto"), Some("Valor")));
+        s.limitar_habilidades = true;
+        s.habilidades = 1;
+        let mut f = Ficha { afiliacion: "clan del trueno".into(), habilidades: "Rastreo".into(), servidor: Some(s), ..Default::default() };
+        assert_eq!(f.lista_habilidades(), "Salto: alto\nRastreo");
+        // Con el candado cerrado no se puede ocultar.
+        f.ver_habilidad_clan = false;
+        assert!(f.habilidad_clan().is_some());
+        f.candado = false;
+        assert_eq!(f.lista_habilidades(), "Rastreo");
+        let g = Ficha::desde_json(&f.a_json().unwrap()).unwrap();
+        assert!(!g.ver_habilidad_clan && g.servidor.unwrap().dones.len() == 2);
+        // Las reglas de la 0.9.4 no traen habilidades de clan.
+        assert!(serde_json::from_str::<Servidor>("{}").unwrap().dones.is_empty());
+        assert!(Ficha::desde_json(b"{}").unwrap().ver_habilidad_clan);
     }
 
     #[test]

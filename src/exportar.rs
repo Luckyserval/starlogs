@@ -147,7 +147,8 @@ fn armar(f: &Ficha) -> String {
             t += &format!("{}{} **{nombre}**\n", "★".repeat(v), "☆".repeat(total - v));
         }
     }
-    for (r, v) in [("Habilidades", &f.habilidades), ("Debilidades", &f.debilidades), ("Gustos", &f.gustos), ("Disgustos", &f.disgustos)] {
+    let habilidades = f.lista_habilidades();
+    for (r, v) in [("Habilidades", &habilidades), ("Debilidades", &f.debilidades), ("Gustos", &f.gustos), ("Disgustos", &f.disgustos)] {
         let mut items = v.lines().map(str::trim).filter(|l| !l.is_empty()).peekable();
         if items.peek().is_some() {
             t += &format!("## {}\n", tr!(r));
@@ -171,6 +172,14 @@ fn armar(f: &Ficha) -> String {
         }
         if !f.apariencia.trim().is_empty() {
             t += &format!("{}\n", f.apariencia.trim());
+        }
+    }
+    let mut males = f.enfermedades.iter().filter(|e| !e.vacia()).peekable();
+    if males.peek().is_some() {
+        t += &format!("## {}\n", tr!("Enfermedades"));
+        for e in males {
+            let (nombre, sintomas) = e.partes();
+            t += &if nombre.is_empty() { format!("- {sintomas}\n") } else { format!("- **{nombre}**{sintomas}\n") };
         }
     }
     t.trim_end().to_string()
@@ -276,6 +285,14 @@ mod pruebas {
         assert!(["", "  ", "-", "\"\""].into_iter().all(|t| cita(t).is_none()));
         assert_eq!(cita(&"ñ".repeat(400)).unwrap().chars().count(), 155);
         assert!(discord(&ejemplo(), false)[0].contains("*- \"El bosque recuerda a quien lo escucha.\"*"));
+    }
+
+    #[test]
+    fn enfermedades_en_discord() {
+        let mut f = ejemplo();
+        assert!(!discord(&f, false).concat().contains("Enfermedades"));
+        f.enfermedades = [("Tos verde", "Fiebre y tos."), ("Ceguera", ""), (" ", "")].map(|(n, s)| Enfermedad { nombre: n.into(), sintomas: s.into() }).into();
+        assert!(discord(&f, false).concat().ends_with("## Enfermedades\n- **Tos verde:** Fiebre y tos.\n- **Ceguera**"));
     }
 
     #[test]

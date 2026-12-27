@@ -55,6 +55,9 @@ versión nueva al abrirse y Android pide confirmar la instalación. Los personaj
   Cada una va de 0 a 10 estrellas, según el máximo que elijas, y «Exportar estadísticas» guarda una imagen sólo con ellas.
 - **Servidores** guarda bases con las reglas de tu servidor: estrellas, puntos, límite de habilidades, y mínimos y máximos
   según el clan. Se crean en Personajes, en «Añadir servidor», y un candado en la ficha las bloquea o desbloquea.
+  También puedes escribir una habilidad para cada clan, que sus gatos reciben ya puesta. «Exportar reglas del servidor» crea un
+  archivo para tu grupo: cada uno lo abre con «Importar».
+- **Enfermedades**, en Apariencia, guarda las de tu personaje con su nombre y la explicación de sus síntomas.
 - **Gustos y personalidad** reúne los gustos, los disgustos y un recuadro opcional para describir el carácter de tu personaje,
   que aparece en la ficha solo si escribes algo. Los recuadros de texto se deslizan, así que puedes escribir todo lo que quieras.
 - **Inicio** muestra tu último gato, en qué pestaña lo dejaste y tus personajes recientes. Si prefieres un menú simple,

@@ -6,6 +6,15 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.9.5",
+        &[
+            "Exportar reglas del servidor: guarda las reglas en un archivo y pásaselo a tu grupo; cada uno lo abre con «Importar» y le aparece el servidor. Está en Personajes, en «Añadir servidor».",
+            "Enfermedades: en Apariencia puedes agregar las de tu gato, con su nombre y la explicación de sus síntomas. Salen en la ficha y en el texto para Discord.",
+            "Habilidad de cada clan: en la base de un servidor puedes escribir una habilidad para cada clan, y los gatos de ese clan la reciben ya puesta.",
+            "Los personajes nuevos empiezan con 6 estrellas por estadística y con dos estadísticas más: Escalada y Nado. Los que ya tenías no cambian.",
+        ],
+    ),
+    (
         "0.9.4",
         &[
             "Servidores: crea una base con sus reglas (estrellas, puntos, habilidades, y mínimos y máximos según el clan) y haz personajes con ella. Está en Personajes, en «Añadir servidor».",

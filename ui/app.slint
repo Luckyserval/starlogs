@@ -5,6 +5,8 @@ import "../assets/fonts/StarlogsTitulos-Regular.ttf";
 /// `minimo` y `maximo`: entre qué valores puede ir; `fija`: lo decide una regla del servidor.
 export struct StatFila { nombre: string, valor: int, minimo: int, maximo: int, fija: bool }
 export struct ServidorFila { id: string, nombre: string, detalle: string }
+/// La habilidad que un servidor le da a los gatos de un clan.
+export struct DonFila { clan: string, texto: string }
 export struct ReglaFila { clan: string, stat: string, minimo: int, maximo: int }
 // Centro, ancho y alto en unidades de la ficha (1000 de ancho).
 export struct StickerFila { x: float, y: float, ancho: float, alto: float }
@@ -97,7 +99,7 @@ export global Datos {
     in-out property <int> limite: 24;
     in property <int> puntos;
     // Estrellas por estadística (5 a 10).
-    in property <int> estrellas: 5;
+    in property <int> estrellas: 6;
     callback cambiar-estrellas(int);
     // Servidores: bases de reglas para crear personajes. El candado cerrado las pone en vigor.
     in property <[ServidorFila]> servidores;
@@ -116,16 +118,25 @@ export global Datos {
     callback editar-servidor(string);
     callback personaje-de-servidor(string);
     callback borrar-servidor(string);
+    callback exportar-reglas(string);
+    // Habilidad que el servidor le da al clan del gato (vacía si no hay), y si sale en la ficha.
+    in property <string> habilidad-clan;
+    in-out property <bool> ver-habilidad-clan: true;
+    callback mostrar-habilidad-clan(bool);
     // Ventana para crear o cambiar un servidor.
     in-out property <bool> ver-servidor;
     in property <bool> borrador-nuevo;
     in-out property <string> borrador-nombre;
-    in property <int> borrador-estrellas: 5;
+    in property <int> borrador-estrellas: 6;
     in property <int> borrador-puntos: 24;
     in-out property <bool> borrador-limitar;
     in property <int> borrador-habilidades;
     in-out property <string> borrador-error;
     in property <[ReglaFila]> reglas;
+    in property <[DonFila]> dones;
+    callback don-agregar();
+    callback don-quitar(int);
+    callback don-texto(int, bool, string);
     in property <[string]> regla-clanes;
     in property <[string]> regla-stats;
     // Cuál (0: estrellas, 1: puntos, 2: habilidades, 3: si se limitan) y su valor nuevo.
@@ -377,6 +388,16 @@ export global Datos {
     callback suceso-editado();
     callback mover-suceso(int);
     callback borrar-suceso();
+
+    // Enfermedades: sus nombres; la abierta se edita con estos campos.
+    in property <[string]> enfermedades;
+    in-out property <int> enfermedad: -1;
+    in-out property <string> enfermedad-nombre;
+    in-out property <string> enfermedad-sintomas;
+    callback agregar-enfermedad();
+    callback elegir-enfermedad(int);
+    callback enfermedad-editada();
+    callback borrar-enfermedad();
 }
 
 export global Tono {
@@ -1047,7 +1068,7 @@ component Estrella inherits Path {
 component Estrellas inherits HorizontalLayout {
     in property <StatFila> s;
     in property <int> fila;
-    in property <length> paso: 27px;
+    in property <length> paso: Datos.estrellas > 5 ? 24px : 27px;
     in property <length> lado: 21px;
     for e in Datos.estrellas: TouchArea {
         width: root.paso;
@@ -1154,6 +1175,31 @@ component Accion inherits HorizontalLayout {
         Ayuda { text: root.ayuda; min-width: 0; }
     }
     VerticalLayout { alignment: center; Boton { min-width: 92px; text: root.boton; activo: root.activo; clicked => { root.clicked(); } } }
+}
+
+/// La habilidad que el servidor le da al clan del gato. Con el candado abierto se puede ocultar.
+component HabilidadClan inherits Rectangle {
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: Tono.borde;
+    background: Tono.tarjeta;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                Rotulo { text: @tr("Habilidad de su clan"); }
+                Text { text: Datos.habilidad-clan; color: Datos.ver-habilidad-clan ? Tono.texto : Tono.suave; font-size: 14px; wrap: word-wrap; min-width: 0; }
+            }
+            // Si hay un máximo de habilidades, el candado ya está arriba.
+            if Datos.habilidades-tope < 0: VerticalLayout { alignment: center; Candado { } }
+        }
+        if !Datos.candado: Interruptor { text: @tr("Mostrar en la ficha"); checked <=> Datos.ver-habilidad-clan; toggled => { Datos.mostrar-habilidad-clan(self.checked); } }
+    }
 }
 
 // ───────────── Páginas del formulario ─────────────
@@ -1276,8 +1322,8 @@ component PagStats inherits VerticalLayout {
         }
     }
     for s[n] in Datos.stats: Rectangle {
-        // Con más de cinco estrellas van en su propio renglón; al ordenar no se muestran.
-        property <bool> aparte: !Datos.editar-stats && Datos.estrellas > 5;
+        // Con más de seis estrellas van en su propio renglón; al ordenar no se muestran.
+        property <bool> aparte: !Datos.editar-stats && Datos.estrellas > 6;
         property <bool> regla: !Datos.editar-stats && s.fija;
         height: 36px + (aparte ? 32px : 0px) + (regla ? 18px : 0px);
         // La fila que se arrastra va por encima de las demás.
@@ -1335,7 +1381,7 @@ component PagStats inherits VerticalLayout {
                 }
                 Campo { text: s.nombre; fijo: s.fija; pista: @tr("Estadística"); horizontal-stretch: 1; editado => { Datos.stat-nombre(n, self.text); } }
                 if !Datos.editar-stats: Boton { text: "−"; activo: s.valor > s.minimo; clicked => { Datos.stat-valor(n, s.valor - 1); } }
-                if !Datos.editar-stats && Datos.estrellas == 5: Estrellas { s: s; fila: n; }
+                if !Datos.editar-stats && Datos.estrellas <= 6: Estrellas { s: s; fila: n; }
                 if aparte: Text { width: 24px; text: s.valor; color: Tono.texto; font-size: 16px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                 if !Datos.editar-stats: Boton { text: "+"; activo: s.valor < s.maximo; clicked => { Datos.stat-valor(n, s.valor + 1); } }
                 if Datos.editar-stats: Boton { text: @tr("Borrar"); activo: Datos.stats.length > 1 && !s.fija; clicked => { Datos.stat-quitar(n); } }
@@ -1383,6 +1429,7 @@ component PagHabilidades inherits VerticalLayout {
         }
         Candado { }
     }
+    if Datos.habilidad-clan != "": HabilidadClan { }
     Area { minimo: 190px; pista: @tr("Rastreo: sigue un olor aun después de la lluvia.\nSalto del trueno: cae sobre su presa desde lo alto."); text <=> Datos.habilidades; editado => { Datos.cambio(); } }
     Rectangle { height: 6px; }
     Seccion { text: @tr("Debilidades"); }
@@ -1448,8 +1495,10 @@ component PagPersonajes inherits VerticalLayout {
                         Boton { text: @tr("Editar"); clicked => { Datos.editar-servidor(v.id); } }
                         Boton { text: "×"; clicked => { Datos.borrar-servidor(v.id); } }
                     }
+                    Boton { text: @tr("Exportar reglas del servidor"); clicked => { Datos.exportar-reglas(v.id); } }
                 }
             }
+            if Datos.servidores.length > 0: Ayuda { text: @tr("Al exportar las reglas se crea un archivo para pasárselo a tu grupo: cada uno lo abre con «Importar» y le aparece el servidor."); }
             HorizontalLayout { alignment: start; Boton { text: @tr("+ Crear base de servidor"); clicked => { Datos.nuevo-servidor(); } } }
         }
     }
@@ -1582,6 +1631,49 @@ component PagApariencia inherits VerticalLayout {
     }
     Rotulo { text: @tr("Descripción física"); }
     Area { minimo: 200px; pista: @tr("Pelaje, ojos, cicatrices…"); text <=> Datos.apariencia; editado => { Datos.cambio(); } }
+    Rectangle { height: 4px; }
+    Seccion { text: @tr("Enfermedades"); }
+    Ayuda { text: @tr("Opcional. Escribe el nombre de cada una y explica sus síntomas; salen en la ficha, debajo de la apariencia."); }
+    for nombre[n] in Datos.enfermedades: Rectangle {
+        property <bool> abierta: Datos.enfermedad == n;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: abierta ? Tono.acento : Tono.borde;
+        background: Tono.tarjeta;
+        VerticalLayout {
+            Rectangle {
+                height: 44px;
+                Rectangle { x: 1.5px; y: 1.5px; width: parent.width - 3px; height: parent.height - 3px; border-radius: 7px; background: te.has-hover ? Tono.hover : transparent; }
+                accessible-role: button;
+                accessible-label: nombre;
+                accessible-action-default => { Datos.elegir-enfermedad(abierta ? -1 : n); }
+                te := TouchArea { mouse-cursor: pointer; clicked => { Datos.elegir-enfermedad(abierta ? -1 : n); } }
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 14px;
+                    spacing: 8px;
+                    Text { text: nombre != "" ? nombre : @tr("Sin nombre"); color: nombre != "" ? Tono.texto : Tono.suave; font-size: 14px; vertical-alignment: center; overflow: elide; min-width: 0; horizontal-stretch: 1; }
+                    Text { text: abierta ? "−" : "+"; color: Tono.acento; font-size: 18px; vertical-alignment: center; }
+                }
+            }
+            if abierta: VerticalLayout {
+                padding: 12px;
+                padding-top: 4px;
+                spacing: 6px;
+                Rotulo { text: @tr("Nombre de la enfermedad"); }
+                Campo { pista: @tr("Tos verde"); text <=> Datos.enfermedad-nombre; editado => { Datos.enfermedad-editada(); } }
+                Rotulo { text: @tr("Explicación y síntomas"); }
+                Area { minimo: 140px; pista: @tr("Fiebre, tos fuerte y cansancio. Empeora en la estación sin hojas…"); text <=> Datos.enfermedad-sintomas; editado => { Datos.enfermedad-editada(); } }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Boton { text: @tr("Borrar"); clicked => { Datos.borrar-enfermedad(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    Boton { text: @tr("Listo"); principal: true; clicked => { Datos.elegir-enfermedad(-1); } }
+                }
+            }
+        }
+    }
+    HorizontalLayout { alignment: start; Boton { text: @tr("+ Agregar enfermedad"); clicked => { Datos.agregar-enfermedad(); } } }
 }
 
 component PagHistoria inherits VerticalLayout {
@@ -2698,7 +2790,7 @@ component Asistente inherits Rectangle {
                                 font-weight: 700;
                             }
                             for s[n] in Datos.stats: Rectangle {
-                                property <bool> aparte: Datos.estrellas > 5;
+                                property <bool> aparte: Datos.estrellas > 6;
                                 height: aparte ? 64px : 38px;
                                 Text { x: 0; width: parent.width - (aparte ? 0px : 184px); height: aparte ? 26px : 38px; y: 0; text: s.fija ? @tr("{} (de {} a {})", s.nombre, s.minimo, s.maximo) : s.nombre; color: Tono.texto; font-size: 14px; vertical-alignment: center; overflow: elide; }
                                 Estrellas {
@@ -2717,6 +2809,7 @@ component Asistente inherits Rectangle {
                             titulo: @tr("¿En qué se destaca y qué le cuesta?");
                             ayuda: @tr("Una por renglón. Lo que va antes de los dos puntos sale en negrita.");
                             Rotulo { text: Datos.atado && Datos.habilidades-tope >= 0 ? @tr("Habilidades: {} de {}", Datos.habilidades-total, Datos.habilidades-tope) : @tr("Habilidades"); }
+                            if Datos.habilidad-clan != "": HabilidadClan { }
                             Area { minimo: 140px; pista: @tr("Rastreo: sigue un olor aun después de la lluvia.\nSalto del trueno: cae sobre su presa desde lo alto."); text <=> Datos.habilidades; editado => { Datos.cambio(); } }
                             Rotulo { text: @tr("Debilidades"); }
                             Area { minimo: 140px; pista: @tr("Agua profunda: entra en pánico.\nOído izquierdo dañado"); text <=> Datos.debilidades; editado => { Datos.cambio(); } }
@@ -3936,6 +4029,25 @@ export component App inherits Window {
                             }
                         }
                         HorizontalLayout { alignment: start; Boton { text: @tr("+ Agregar regla"); clicked => { Datos.regla-agregar(); } } }
+                        Seccion { text: @tr("Habilidad de cada clan"); }
+                        Ayuda { text: @tr("Elige un clan y escribe su habilidad: los gatos de ese clan la reciben ya puesta. No cuenta para el máximo."); }
+                        for h[n] in Datos.dones: Rectangle {
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Tono.borde;
+                            background: Tono.tarjeta;
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Lista { horizontal-stretch: 1; preferred-width: 0px; min-width: 0px; pista: @tr("Clan"); opciones: Datos.regla-clanes; text: h.clan; editado => { Datos.don-texto(n, true, self.text); } }
+                                    Boton { text: "×"; clicked => { Datos.don-quitar(n); } }
+                                }
+                                Area { minimo: 76px; pista: @tr("Nombre: qué puede hacer"); text: h.texto; editado => { Datos.don-texto(n, false, self.text); } }
+                            }
+                        }
+                        HorizontalLayout { alignment: start; Boton { text: @tr("+ Agregar habilidad de clan"); clicked => { Datos.don-agregar(); } } }
                     }
                 }
                 if Datos.borrador-error != "": Text { text: Datos.borrador-error; color: Tono.error; font-size: 13px; wrap: word-wrap; }
