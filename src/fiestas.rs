@@ -5,15 +5,15 @@
 //! para poder verlas antes de activarlas.
 
 /// La animación al abrir la app, con cualquier tema: `Normal`, `Navidad` o `AnioNuevo`.
-pub const ANIMACION: Animacion = Animacion::Navidad;
+pub const ANIMACION: Animacion = Animacion::AnioNuevo;
 
 /// Temas de fiesta que se pueden elegir en Configuración: "navidad", "anionuevo". Si se quita uno,
 /// quien lo tenía puesto vuelve al de Starlogs.
-pub const TEMAS: &[&str] = &["navidad"];
+pub const TEMAS: &[&str] = &["navidad", "anionuevo"];
 
 /// El tema que se puede poner con un botón desde las novedades de una versión, debajo de la primera.
 /// Sólo aparece si está entre los de arriba.
-pub const EN_NOVEDADES: &[(&str, &str)] = &[("0.9.0", "navidad")];
+pub const EN_NOVEDADES: &[(&str, &str)] = &[("0.9.8", "anionuevo"), ("0.9.0", "navidad")];
 
 /// El año que forman los fuegos artificiales y que lleva el nombre del tema.
 pub const ANIO: &str = "2027";

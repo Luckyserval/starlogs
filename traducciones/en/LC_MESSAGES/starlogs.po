@@ -2033,3 +2033,9 @@ msgstr "Too many links were created in a row. Wait a minute and try again."
 
 msgid "No se pudo crear el enlace. Prueba más tarde o usa «Exportar»."
 msgstr "The link couldn't be created. Try again later or use “Export”."
+
+msgid "Tema Año nuevo 2027: una ciudad de noche bajo los fuegos artificiales y una guirnalda de luces. Puedes ponerlo aquí mismo o en Configuración."
+msgstr "New Year 2027 theme: a city at night under the fireworks and a string of lights. You can turn it on right here or in Settings."
+
+msgid "Animación de Año nuevo al abrir la app: los fuegos artificiales dibujan el logo y el 2027 en el cielo."
+msgstr "New Year animation when the app opens: fireworks draw the logo and 2027 in the sky."

@@ -6,6 +6,13 @@ use crate::actualizar::es_mas_nueva;
 /// De la más nueva a la más vieja. Los textos van en castellano; el inglés está en el .po.
 pub const VERSIONES: &[(&str, &[&str])] = &[
     (
+        "0.9.8",
+        &[
+            "Tema Año nuevo 2027: una ciudad de noche bajo los fuegos artificiales y una guirnalda de luces. Puedes ponerlo aquí mismo o en Configuración.",
+            "Animación de Año nuevo al abrir la app: los fuegos artificiales dibujan el logo y el 2027 en el cielo.",
+        ],
+    ),
+    (
         "0.9.7",
         &["Compartir un personaje con un enlace vuelve a funcionar, y los enlaces son más cortos. Para abrirlos hace falta esta versión."],
     ),
